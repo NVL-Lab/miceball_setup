@@ -15804,9 +15804,11 @@ software-scope closure is recorded above, without authorizing existing-data tran
 ## Decision 458: Confirmed acquisition and recording failures follow actual Experiment participation
 
 **Status:** Accepted by the project owner through LLC; synchronized 2026-11-28.
-Implemented with targeted developer verification; independent validation and audit
-remain pending. See the Decision 458 implementation record in
-[code_map.md](code_map.md#decision-458-implementation-status).
+Implemented, independently validated and independently audited; CLOSED within the
+bounded software scope at `b8c4e1e1d608a0d43741654bf0334ece0b572898`, following
+correction of the original P2 and ICC acceptance of the targeted re-audit.
+See [verification history and limitations](validated_workflows.md#decision-458-software-scope)
+and the [implementation record](code_map.md#decision-458-implementation-status).
 G2 and Phase 16 remain CLOSED within their previously validated scopes.
 
 For confirmed inability to acquire or store scientific data, reuse the existing

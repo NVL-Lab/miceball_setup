@@ -7015,6 +7015,80 @@ questions/milestones retain their separate statuses.
 
 ---
 
+# Decision 458 Software Scope
+
+**Status:** CLOSED within the bounded implemented software scope on November 28,
+2026, after ICC accepted independent validation and the independent Codex re-audit
+PASS at `b8c4e1e1d608a0d43741654bf0334ece0b572898`. Accepted architecture is
+unchanged. This does not complete deployment qualification, expand earlier Q013/G4
+closures, close Q022 or broader milestones, or change Decision 459.
+
+## Implemented and validated boundary
+
+Confirmed scientific acquisition/recording failures use the actual Experiment's
+participating device identities and existing mandatory/optional classification,
+without requiring configured health mappings. Optional failures isolate the
+affected device and preserve partial science while unaffected devices, including
+those on another AcquisitionNode, continue. Mandatory and genuinely shared failures
+affecting mandatory participants cause Controller-owned failure of the affected
+Experiment, not failure of its Session. Nonparticipants do not independently cause
+Experiment failure. Configurable policies retain their consequences for other
+health conditions; missing synchronization mapping does not suppress confirmed
+scientific-failure evidence.
+
+Existing evidence identity, duplicate protection, delayed/historical evidence
+handling, subsequent-Experiment isolation, independent publication, receiving-owner
+acceptance, scientific preservation, Normal Stop/Release and sequential Session reuse
+remain. Canonical failure does not establish cleanup or preservation. Decisions 395
+and 456-457's timing, authority, accounting and native delivery protections remain.
+
+## Verification and correction history
+
+The counts describe separate stages and overlapping scope; they are not additive.
+
+| Stage | Recorded evidence |
+| --- | --- |
+| Original developer verification at `bf6287a917311e09ae7e787277607d88684420bd` | 24/24 targeted checks PASS: 14 new workflow tests and 10 selected existing regressions. |
+| Original ICC independent validation | 15/15 substantive checks PASS: thirteen numbered requirements plus configurable-policy precedence and persistent negative expiry. Authority, registration, native InterestPolicy and subsequent Experiment isolation also passed. |
+| Original independent Codex audit | FAIL with one confirmed P2: a valid ordinary configurable health interpretation named `decision_458` silently excluded a healthy device from subsequent scientific acquisition. |
+| Bounded correction at `b8c4e1e1d608a0d43741654bf0334ece0b572898` | Both AcquisitionNode exclusion and the equivalent Controller early canonical failure predicate now require confirmed scientific collection/recording observation types. Regression-first checks reproduced both defects. Policy names remain unrestricted; no public interfaces or architecture changed. |
+| Developer correction verification | 7/7 selected methods PASS, including sustained warning/informational collisions, ordinary configured fatal ordering, partial science and genuine optional/mandatory failure with cleanup uncertainty. |
+| ICC independent correction validation | 6/6 substantive checks PASS in three isolated environments. Warning collision: 77 collections/76 recorded rows. Informational collision: 30 collections/29 rows. Configured fatal finalization ordering, genuine optional isolation/partial preservation, mandatory Experiment failure and truthful cleanup uncertainty passed. Authority, current registration, native InterestPolicy and fixture cleanup passed in each environment. |
+| Independent Codex targeted re-audit | 7/7 review requirements PASS. Complete correction diff, classification sites/callers and narrow fixture change reviewed using existing independent runtime evidence; no additional runtime execution was required. Original P2 resolved, no new confirmed P0-P3 findings; original unaffected audit conclusions retained. Overall audit PASS at the corrected revision. |
+
+The initial persistent negative-expiry validation incorrectly required complete
+health-processing settlement while its injected scientific finalization fault was
+still active. Targeted investigation confirmed publication and durable acceptance
+of the negative report, dedicated expiry-receiver ACK, canonical Experiment failure
+with a running Session, and unresolved scientific cleanup/fatal-health accounting.
+The publication task remained alive; the reported NATS RuntimeError came from a
+subscription callback, not an established transport failure.
+
+Corrected independent validation passed with the persistent fault still active,
+without production changes, longer timeouts or forced ACKs. The dedicated expiry
+consumer had zero pending/ACK-pending messages; the broad health consumer retained
+two pending and one ACK-pending message. This establishes neither successful
+cleanup, complete health accounting, full delivery retirement nor recovery after
+fault removal.
+
+## Limitations and remaining scope
+
+Validation used simulated devices, actual scientific storage and isolated real NATS
+on Windows with `nats-py` 2.15.0. Physical hardware behavior, deployed communication
+interruptions and abrupt remote crashes remain outside established verification.
+Recovery following removal of persistent finalization faults remains runtime-
+unverified. Three legacy health tests fail in fixture preparation on both starting
+and implemented revisions; they remain missing regression coverage, not passing
+evidence, and were not repaired by this slice.
+
+Existing Q013/G4 software closure boundaries and their deployment limitations are
+preserved. Q022 and other broader outstanding obligations remain open. G2 and Phase
+16 retain their previous closures. No new recovery requirement, remote-crash
+detector, restart-durable outbox, deployment qualification or Decision 459 completion
+is established.
+
+---
+
 # Future Workflows
 
 The following workflows are expected to be added as the framework evolves.

@@ -1353,14 +1353,18 @@ producer messages. It does not resolve this publication-recovery question.
 
 ## Q013: What further framework behavior follows ControllerActionDecision execution?
 
-**Later accepted correction, not implementation closure (2026-11-28):**
+**Later bounded software correction CLOSED (2026-11-28):**
 [Decision 458](architecture_decisions.md#decision-458-confirmed-acquisition-and-recording-failures-follow-actual-experiment-participation)
 requires automatic actual-participant mandatory/optional consequences for confirmed
-acquisition/recording failures, without configured health mappings. Implementation
-and targeted developer verification are complete; independent validation and audit
-remain pending (see the Decision 458 implementation record in code_map.md).
-Earlier bounded Q013/G4 validation is
-preserved; G2 and Phase 16 remain CLOSED. No remote crash detector or new
+acquisition/recording failures, without configured health mappings. Implementation,
+independent validation and independent Codex re-audit PASS close that software slice
+at `b8c4e1e1d608a0d43741654bf0334ece0b572898`, after correction of the policy-name
+P2 and equivalent Controller predicate. See
+[evidence and limitations](validated_workflows.md#decision-458-software-scope).
+Earlier bounded Q013/G4 closures and remaining deployment limitations are preserved,
+not expanded. Physical hardware, deployed interruptions, abrupt remote crashes and
+fault-removal recovery are not established by this closure. Q022 remains OPEN;
+Decision 459 is unchanged. G2 and Phase 16 remain CLOSED. No remote crash detector or new
 publication/restart-recovery scope is introduced.
 
 **Status:** CLOSED within the accepted G4 software scope. G4-A, G4-B and G4-C are

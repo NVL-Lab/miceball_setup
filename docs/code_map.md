@@ -1752,7 +1752,7 @@ guarantee remain deferred. M014/W034 retain completed Slice 27 scope and status.
 - AcquisitionNode._stop_runtime: Stops only currently running adapters and retries existing shutdown/finalization obligations from authoritative adapter and stream states without repeating completed device Stop transitions.
 - AcquisitionNode.run_one_iteration(): Attempts local preservation of all completed scientific collections before operational intake, aggregating collection, persistence and evidence failures without replay or scientific-envelope intake.
 - AcquisitionNode._persist_product_collection: Validates selected product and observation provenance and returns saved-row counts plus identified recording errors while continuing other writable rows and products.
-- AcquisitionNode._failed_scientific_devices: Derives isolated devices for an Experiment from retained Session-scoped Decision 458 health evidence.
+- AcquisitionNode._failed_scientific_devices: Derives isolated devices from retained Session/Experiment-scoped confirmed scientific collection/recording failure evidence, never from a configurable policy identifier alone.
 - AcquisitionNode._record_scientific_failure: Stops and cleans up an identified failed participant, preserves available partial artifacts and cleanup uncertainty, and retains mandatory/optional observation and interpretation evidence through existing publication mechanisms.
 - AcquisitionNode.runtime_evidence: Returns the retained append-order operational messages for durable publication and retry.
 - AcquisitionNode._retain_runtime_evidence: Retains an immutable producer snapshot with identity/conflict checks before optional local operational-evidence acceptance.
@@ -3899,9 +3899,11 @@ consumer refuses retained administrative overrides without rewriting templates.
 
 ## Decision 458 implementation status
 
-Initial developer implementation and verification completed 2026-11-28; ICC
-subsequently reported independent validation PASS. The original audit and bounded
-P2 correction status follow; no closure is claimed.
+**Status:** CLOSED within the bounded software scope at
+`b8c4e1e1d608a0d43741654bf0334ece0b572898`, after implementation, independent ICC
+validation and independent Codex re-audit PASS. See the canonical
+[evidence, correction history and limitations](validated_workflows.md#decision-458-software-scope).
+Earlier Q013/G4 scopes and broader outstanding deployment obligations are unchanged.
 
 The subsequent independent audit at `bf6287a917311e09ae7e787277607d88684420bd`
 reported FAIL (P2): an ordinary configured health policy named `decision_458`
@@ -3911,7 +3913,8 @@ collection/recording observation types for exclusion and Controller's special
 early canonical failure path. Policy identifiers remain unrestricted. Regression-first
 checks reproduced warning/informational exclusion and the equivalent Controller
 ordering error; focused post-correction developer verification is recorded below.
-Independent validation and re-audit of this correction remain pending.
+Independent correction validation and re-audit subsequently passed; the original
+failed audit remains historical evidence, not overwritten by the corrected PASS.
 
 Bounded P2 developer verification: 7/7 selected methods PASS (two new regression
 methods, including warning and informational sustained-acquisition cases, and five
