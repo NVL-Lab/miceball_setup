@@ -233,14 +233,59 @@ class RealPayloadTransportTests(CommunicationPayloadTests):
         self.assertEqual(result.payload["accepted_evidence"], [{"session_id": None, "evidence_id": message["evidence_id"]}])
         self.assertNotIn("evidence", result.payload)
         self.assertNotIn("request_payload", result.payload)
-        subscription = await requests.subscribe_command_results(None)
+        journal_before = (f.root / "framework.jsonl").read_bytes()
+        rejection_received = asyncio.Event()
+        owner_rejections = []
+        async def observe(result):
+            if result.command_id == "same-boundary" and not result.success:
+                rejection_received.set()
+        subscription = await requests.subscribe_command_results(None, callback=observe)
         try:
+            payload = {"evidence": [message], "acceptance_window_s": 2,
+                       "request_nonce": result.payload["request_nonce"]}
+            identical = await requests.request_command(RuntimeParticipant("ingestor", "ingestor"),
+                "preserve_service_evidence", None, payload, 2, command_id="same-boundary")
+            self.assertIsNotNone(identical)
+            self.assertTrue(identical.success, identical.reason)
+            self.assertEqual(identical.payload, result.payload)
+
+            reached, resume, published = asyncio.Event(), asyncio.Event(), asyncio.Event()
+            publish_result = f.intake._boundary.publish_command_result
+            publish_command = boundary.publish_command
+            async def delay_rejection(response, operation):
+                if operation == "preserve_service_evidence" and response.command_id == "same-boundary" and not response.success:
+                    owner_rejections.append(response)
+                    reached.set()
+                    await resume.wait()
+                await publish_result(response, operation)
+            async def submitted(command, component_type):
+                await publish_command(command, component_type)
+                published.set()
+            from unittest.mock import patch
+            with patch.object(f.intake._boundary, "publish_command_result", side_effect=delay_rejection), \
+                    patch.object(boundary, "publish_command", side_effect=submitted):
+                task = asyncio.create_task(requests.request_command(RuntimeParticipant("ingestor", "ingestor"),
+                    "preserve_service_evidence", None, {**payload, "acceptance_window_s": 2.0},
+                    .1, command_id="same-boundary"))
+                try:
+                    await asyncio.wait_for(reached.wait(), 3)
+                    await asyncio.wait_for(published.wait(), 3)
+                    self.assertFalse(task.done(), "Cached success completed the conflicting submission")
+                    self.assertIsNone(await asyncio.wait_for(task, 3))
+                    self.assertFalse(rejection_received.is_set())
+                finally:
+                    resume.set()
+                    if not task.done():
+                        task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+                await asyncio.wait_for(rejection_received.wait(), 3)
+            self.assertIn("conflicts", owner_rejections[0].reason)
+            self.assertTrue(any(r.success for r in requests.command_results))
+            self.assertTrue(any(not r.success for r in requests.command_results))
             conflict = await requests.request_command(RuntimeParticipant("ingestor", "ingestor"),
-                "preserve_service_evidence", None, {"evidence": [message], "acceptance_window_s": 2.0,
-                    "request_nonce": result.payload["request_nonce"]}, 2, command_id="same-boundary")
-            self.assertIsNotNone(conflict)
-            self.assertFalse(conflict.success)
-            self.assertIn("conflicts", conflict.reason)
+                "preserve_service_evidence", None, {**payload, "acceptance_window_s": 2.0},
+                2, command_id="same-boundary")
+            self.assertIsNone(conflict, "Contradictory retained resolutions must remain unconfirmed")
         finally:
             await subscription.unsubscribe()
         changed = deepcopy(message)
@@ -250,6 +295,7 @@ class RealPayloadTransportTests(CommunicationPayloadTests):
             2, command_id="changed-boundary")
         self.assertFalse(conflict.success)
         self.assertTrue(f.ingestor.has_durable_runtime_evidence(RuntimeEvidenceMessage.from_dict(message)))
+        self.assertEqual((f.root / "framework.jsonl").read_bytes(), journal_before)
 
     async def test_delayed_stale_confirmation_and_duplicate_retry(self):
         f = self.workflow

@@ -1693,6 +1693,9 @@ class NatsControllerCommunication:
             if command_type in {"read_operational_instance", "register_operational_dependent", "check_readiness"}:
                 _deployment_diagnostic("command.submitted", command_id=command_id, operation=command_type,
                     source=self._boundary.component_id, target=participant.component_id, budget_s=result_window_s)
+            # Retain the objects during this call: a new delivery may have the
+            # same result ID and contents, but cached replies cannot finish it.
+            received_before = {id(reply): reply for reply in self._command_results}
             if command_type in _TRANSIENT_READS:
                 reply = await self._boundary._request_read(command, participant, result_window_s)
                 if (reply is None or reply.command_id != command.command_id or reply.session_id != command.session_id
@@ -1713,7 +1716,8 @@ class NatsControllerCommunication:
                     and reply.status in {"succeeded", "failed"})
 
             deadline = asyncio.get_running_loop().time() + result_window_s
-            while not any(matches_attempt(reply) for reply in self._command_results):
+            while not any(matches_attempt(reply) and id(reply) not in received_before
+                          for reply in self._command_results):
                 event.clear()
                 await asyncio.wait_for(event.wait(), max(0, deadline - asyncio.get_running_loop().time()))
             replies = [reply for reply in self._command_results if matches_attempt(reply)]
