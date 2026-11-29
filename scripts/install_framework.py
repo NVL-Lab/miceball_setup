@@ -23,6 +23,7 @@ from urllib.parse import urlsplit, urlunsplit
 _NATS_HELPER_PATH = Path(__file__).resolve().parents[1] / "src" / "lab_sync_acquisition" / "nats_configuration.py"
 _NATS_HELPERS = runpy.run_path(str(_NATS_HELPER_PATH))
 _PUBLICATION = runpy.run_path(str(_NATS_HELPER_PATH.with_name('configuration_publication.py')))
+_FILESYSTEM = runpy.run_path(str(_NATS_HELPER_PATH.with_name('acquisition_filesystem.py')))
 
 
 FILES = {
@@ -209,6 +210,67 @@ def _device_parameter_plan(python, checkout, directory, existing, configured, *,
         return []
     print('Proposed device settings update: ' + str(path) + '; unrelated fields preserved; takes effect on normal node restart.')
     return [(path, original, (json.dumps(candidate, indent=2, allow_nan=False) + '\n').encode())]
+
+
+def _node_mount_plan(hardware_source):
+    """Review an explicitly declared node mount without changing OS or hardware files."""
+    if hardware_source is None:
+        return None
+    declaration = json.loads(hardware_source[1]).get('required_filesystem')
+    _FILESYSTEM['validate_required_filesystem'](declaration)
+    if declaration is None or not declaration['required']:
+        return None
+    if sys.platform != 'linux':
+        raise ValueError('Required AcquisitionNode filesystem setup currently supports Linux only')
+    path = Path('/etc/fstab')
+    original = _PUBLICATION['read_configuration_bytes'](path)
+    candidate = _FILESYSTEM['required_filesystem_fstab'](original, declaration)
+    print('Required node filesystem: UUID=' + declaration['uuid'] + ' at ' + declaration['mount_point'])
+    print('The node uses ordinary-user standard mounting at startup only. Existing data and directory permissions are not replaced.')
+    if candidate != original:
+        print('Proposed /etc/fstab addition: ' + candidate[len(original):].decode('utf-8').strip())
+        if not _confirm('Administrator authorizes this standard OS mount configuration addition'):
+            raise RuntimeError('Required mount configuration declined; no installation changes made')
+    return path, original, candidate, declaration
+
+
+def _apply_node_mount_plan(plan):
+    """Publish only an approved additive mount entry with existing protected publication."""
+    if plan is None:
+        return
+    path, original, candidate, declaration = plan
+    if _PUBLICATION['read_configuration_bytes'](path) != original:
+        raise RuntimeError('OS mount configuration changed during setup; review before retrying')
+    if candidate != original:
+        # Requires ordinary OS administrator permissions; never invoke sudo or a helper service.
+        Path(declaration['mount_point']).mkdir(parents=True, exist_ok=True)
+        _PUBLICATION['publish_configuration'](path, _PUBLICATION['configuration_revision'](original), candidate)
+
+
+def _prepare_node_directories(hardware, settings):
+    """Do not create scientific/error directories beneath an absent or wrong mount."""
+    paths = [hardware.parent / settings[key] for key in ('local_storage_root', 'error_evidence_location')]
+    try:
+        _FILESYSTEM['verify_required_filesystem'](settings.get('required_filesystem'), *paths)
+    except OSError as error:
+        print('AcquisitionNode storage PENDING / NOT VERIFIED: ' + str(error)
+              + '; no protected directories created. Administrator must mount the correct filesystem and grant the service account access.')
+        return
+    account = None
+    declaration = settings.get('required_filesystem')
+    if declaration and declaration['required'] and getattr(os, 'geteuid', lambda: -1)() == 0:
+        import pwd
+        account = pwd.getpwnam(_ask('Ordinary AcquisitionNode service account for storage directory access'))
+        if account.pw_uid == 0:
+            raise ValueError('AcquisitionNode must use an ordinary service account, not root')
+        if not _confirm('Administrator authorizes granting this account owner access to the two configured storage directories only'):
+            raise RuntimeError('Storage permission setup declined; no directory ownership changed')
+    for path in paths:
+        path.mkdir(parents=True, exist_ok=True)
+        if account is not None:
+            import stat
+            os.chown(path, account.pw_uid, -1)
+            os.chmod(path, stat.S_IMODE(path.stat().st_mode) | 0o700)
 
 
 def _initialize_gui_synchronization(python, path):
@@ -445,16 +507,17 @@ def _scientific_storage(directory, existing, *, select):
         for key in ('storage_root', 'global_artifact_root', 'recovery_journal_root', 'framework_journal'):
             if key in data:
                 path = directory / data[key]
-                protected.append((role + ' ' + key, path, path.parent if key == 'framework_journal' else path))
+                protected.append((role + ' ' + key, path, path.parent if key == 'framework_journal' else path, None))
         if role == 'acquisition-node':
             hardware = directory / data['node_config']
             settings = json.loads(hardware.read_text(encoding='utf-8'))
             for key in ('local_storage_root', 'error_evidence_location'):
                 path = hardware.parent / settings[key]
-                protected.append(('AcquisitionNode ' + key, path, path))
-    for label, path, destination in protected:
+                protected.append(('AcquisitionNode ' + key, path, path, settings.get('required_filesystem')))
+    for label, path, destination, declaration in protected:
         print('Preserved ' + label + ': ' + str(path))
         try:
+            _FILESYSTEM['verify_required_filesystem'](declaration, destination)
             facts = _inspect_storage_destination(destination)
             capacity = str(facts['free']) if facts['free'] is not None else 'unverified'
             print('  Free bytes at existing directory: ' + capacity + '; storage readiness remains unverified.')
@@ -942,6 +1005,7 @@ def main(argv=None):
         if 'acquisition-node' in configured:
             path = (directory / configured['acquisition-node']['node_config']).absolute()
             hardware_source = (path, _PUBLICATION['read_configuration_bytes'](path))
+        node_mount_plan = _node_mount_plan(hardware_source)
         hardware_updates = _device_parameter_plan(preflight_python, checkout, directory, existing, configured)
         hardware_deferred = hardware_updates is None
         hardware_updates = hardware_updates or []
@@ -1029,6 +1093,7 @@ def main(argv=None):
                 print("DEFERRED: setup declined; no changes made")
                 return 2
             installation_started = True
+            _apply_node_mount_plan(node_mount_plan)
             if storage_destination is not None:
                 _require_storage_destination(storage_destination)
             directory.mkdir(parents=True, exist_ok=True)
@@ -1081,8 +1146,7 @@ def main(argv=None):
                 if role == "acquisition-node":
                     hardware = Path(data["node_config"])
                     settings = json.loads(hardware.read_text(encoding="utf-8"))
-                    for key in ("local_storage_root", "error_evidence_location"):
-                        (hardware.parent / settings[key]).mkdir(parents=True, exist_ok=True)
+                    _prepare_node_directories(hardware, settings)
             for role, _, contents in staged:
                 if role == 'acquisition-node':
                     for target, expected, candidate in hardware_updates:

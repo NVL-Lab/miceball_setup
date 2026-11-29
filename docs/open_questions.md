@@ -2838,8 +2838,10 @@ permits optional explicitly configured AcquisitionNode filesystem mounting throu
 standard OS installation authorization and startup mechanisms. It requires exact
 filesystem verification before scientific/failure-evidence directory access,
 Not Ready on absence/wrong identity, and manual readiness restoration without
-restart. Implementation and independent verification, including physical Jetson
-verification, are pending. Configuration placement/standard OS integration are
+restart. The optional hardware declaration, standard fstab integration and node
+storage guards are implemented with developer software checks; independent
+validation/audit and physical Linux/Jetson mount verification remain pending.
+Configuration placement/standard OS integration are
 implementation choices. Decision 453 graphical installer remains deferred; Q022
 remains OPEN and no Q035 reset behavior is authorized.
 

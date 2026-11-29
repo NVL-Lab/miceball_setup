@@ -19,6 +19,37 @@ from tests.nats_server_fixture import NATS_SERVER, restartable_jetstream_server
 
 
 class FrameworkInstallerTests(unittest.TestCase):
+    def test_required_node_mount_preserves_hardware_and_defers_underlying_directories(self):
+        self.answers['Local roles'] = 'acquisition-node'
+        self.platform = 'linux'
+        path = self.hardware()
+        document = json.loads(path.read_bytes())
+        target = self.root.as_posix()
+        if sys.platform == 'win32':
+            target = target[2:]
+        document['required_filesystem'] = {
+            'required': True, 'uuid': 'fixture-uuid', 'mount_point': target}
+        document['local_storage_root'] = str(self.root / 'scientific')
+        document['error_evidence_location'] = str(self.root / 'errors')
+        path.write_text(json.dumps(document))
+        before = path.read_bytes()
+        read = installer._PUBLICATION['read_configuration_bytes']
+        def read_configuration(source):
+            if str(source).replace('\\', '/') == '/etc/fstab':
+                return f'UUID=fixture-uuid {target} ext4 noauto,user 0 2\n'.encode()
+            return read(source)
+        def unavailable(*args):
+            raise OSError('Required filesystem is not mounted')
+        with patch.dict(installer._PUBLICATION, read_configuration_bytes=read_configuration), \
+                patch.dict(installer._FILESYSTEM, verify_required_filesystem=unavailable):
+            code, output, errors = self.run_setup()
+        self.assertEqual(code, 0, errors)
+        self.assertIn('no protected directories created', output)
+        self.assertFalse((self.root / 'scientific').exists())
+        self.assertFalse((self.root / 'errors').exists())
+        self.assertEqual(path.read_bytes(), before)
+        self.assertTrue((self.config / 'acquisition-node-service.json').is_file())
+
     def test_camera_estimation_metadata_initialized_without_changing_settings(self):
         from lab_sync_acquisition.local_storage import camera_storage_estimate
         self.answers['Local roles'] = 'acquisition-node'

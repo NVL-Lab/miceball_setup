@@ -9,6 +9,7 @@ from lab_sync_acquisition.nats_configuration import AUTH_FIELDS, nats_connect_op
 
 from lab_sync_acquisition.communication import RuntimeParticipant, build_runtime_subject
 from lab_sync_acquisition.storage import SshRetrievalEndpoint
+from lab_sync_acquisition.acquisition_filesystem import validate_required_filesystem
 
 
 def _unique_object(pairs):
@@ -32,8 +33,12 @@ def create_installed_adapter(name, declaration):
 def validate_acquisition_node_configuration(data, *, adapters=None):
     """Validate the complete existing hardware document using adapter-owned constraints."""
     from lab_sync_acquisition.device import DeviceDeclaration
-    if not isinstance(data, dict) or set(data) != {'node_id', 'role', 'local_storage_root', 'error_evidence_location', 'devices'}:
+    required = {'node_id', 'role', 'local_storage_root', 'error_evidence_location', 'devices'}
+    if not isinstance(data, dict) or not required <= set(data) or set(data) - required - {'required_filesystem'}:
         raise ValueError('Node installation requires identity, role, local storage, errors and devices')
+    if 'required_filesystem' in data and data['required_filesystem'] is None:
+        raise ValueError('required_filesystem must be a declaration when provided')
+    validate_required_filesystem(data.get('required_filesystem'))
     for key in ('node_id', 'role', 'local_storage_root', 'error_evidence_location'):
         if not isinstance(data[key], str) or not data[key].strip():
             raise ValueError('Node installation requires nonempty ' + key)

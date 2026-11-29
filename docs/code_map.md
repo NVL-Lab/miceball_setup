@@ -1711,7 +1711,8 @@ guarantee remain deferred. M014/W034 retain completed Slice 27 scope and status.
 - AcquisitionNode: Owns bounded acquisition runtime execution and timestamping, stores separate active Experiment timing and health context, and emits explicitly linked ExperimentScopedHealthObservation and HealthInterpretationEvidence records without executing framework actions.
 - AcquisitionNode.status(): Includes existing local cleanup confirmation as `cleanup_confirmed` for safe Session-binding release, alongside runtime, reservation, and active-context status.
 - AcquisitionNode.scientific_acquisition_active: Reports a healthy running node with an active Experiment selecting scientific outputs, without claiming that hardware has delivered a frame.
-- AcquisitionNode.__init__(session_id=None, device_manager=None, synchronization_manager=None, ingestor=None, node_id=None, role=None, acquisition_health_policies=(), error_evidence_location=None, *, default_local_storage_root=None, device_declarations=None, synchronization_source_id=None, deployment_device_configurations=None, configuration_source_path=None): Configures runtime collaborators, detached installation baselines and an optional actual persistent hardware source for owner-side updates.
+- AcquisitionNode.__init__(session_id=None, device_manager=None, synchronization_manager=None, ingestor=None, node_id=None, role=None, acquisition_health_policies=(), error_evidence_location=None, *, default_local_storage_root=None, device_declarations=None, synchronization_source_id=None, deployment_device_configurations=None, configuration_source_path=None, required_filesystem=None): Configures runtime collaborators and optional mounted-storage protection, attempting only an absent authorized standard mount during construction and retaining failure as Not Ready.
+- AcquisitionNode._require_storage_filesystem(*paths): Verifies optional mounted identity before node-owned storage access without mounting during reassessment/preparation.
 - AcquisitionNode.maintenance_evidence(): Returns retained node operational, health and manifest evidence required at service retirement.
 - AcquisitionNode.declared_devices: Returns the node's declared DeviceDeclaration/ScientificProductDeclaration inventory independently of Session selection and device availability.
 - AcquisitionNode.get_inventory(): Returns declarations, classified definitions, scoped configured values and filtered administrative saved/loaded readback, without measured hardware properties.
@@ -2981,7 +2982,23 @@ Storage GUI integration and remaining deployment validation.
 - LocalStorageManager.cleanup: Flushes and closes open local stream resources without deletion and records cleanup completion or failure evidence.
 - LocalStorageManager._jsonl_completion_details: Reports JSONL row accounting and write status for failure evidence, manifests, and summaries, leaving `row_count` unknown when a write or file flush leaves an uncertain tail.
 
+## src/lab_sync_acquisition/acquisition_filesystem.py
+
+- `validate_required_filesystem(declaration)`: Validates optional required/UUID/absolute mount-point hardware fields without filesystem probes.
+- `required_filesystem_fstab(contents, declaration)`: Preserves a matching UUID mount entry or proposes an additive ordinary-user entry, rejecting conflicting/duplicate targets.
+- `verify_required_filesystem(declaration, *protected_paths)`: Confirms exact Linux mount-point UUID before resolving containment of protected storage paths.
+- `startup_required_filesystem(declaration, *protected_paths)`: Attempts an absent fstab-authorized mount once at node construction and verifies actual identity before storage use.
+- `_fstab_fields(line)` / `_fstab_entry(contents, declaration)`: Decode standard fstab escapes and identify a single compatible stable-UUID target entry.
+- `_mounted_uuid(declaration)`: Reads exact mount-point identity through findmnt, distinguishing absence from inspection failure.
+
+Decision 459 developer checks simulate OS mounting and use disposable files;
+independent validation/audit and physical Linux/Jetson verification remain pending.
+
 ## scripts/install_framework.py
+
+- `_node_mount_plan(hardware_source)`: Reviews a declared Linux node filesystem and obtains explicit administrator approval for an additive fstab proposal without modifying hardware configuration.
+- `_apply_node_mount_plan(plan)`: Rechecks and publishes only the approved OS mount addition through existing protected configuration publication without privilege escalation.
+- `_prepare_node_directories(hardware, settings)`: Verifies declared mount identity before directory creation and, when already elevated, requires approval for ordinary-account access to only the configured roots.
 
 **Deferred planned boundary (Decision 453; no implementation yet):** Technical
 investigation, implementation design review and preliminary Windows packaging

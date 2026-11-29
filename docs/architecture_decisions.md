@@ -15865,7 +15865,9 @@ authorized.
 ## Decision 459: Explicit AcquisitionNode mounted storage uses standard startup mounting
 
 **Status:** Accepted by the project owner through LLC; synchronized 2026-11-28.
-Implementation and independent verification are pending. Decision 453 graphical
+Implementation includes optional hardware configuration, standard Linux mount
+integration and node storage/readiness guards with developer software checks;
+independent validation, audit and physical mount verification are pending. Decision 453 graphical
 installer development remains deferred.
 
 AcquisitionNode installation optionally declares a required separately mounted

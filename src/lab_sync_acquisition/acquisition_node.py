@@ -28,6 +28,9 @@ from lab_sync_acquisition.device_manager import (
 from lab_sync_acquisition.device import DeviceDeclaration
 from lab_sync_acquisition.device_adapter import DeviceAdapterState, DeviceReadiness
 from lab_sync_acquisition.local_storage import LocalStorageManager, ArtifactManifest
+from lab_sync_acquisition.acquisition_filesystem import (
+    startup_required_filesystem, validate_required_filesystem, verify_required_filesystem,
+)
 from lab_sync_acquisition.session import ScientificOutputSelection, ExperimentConfiguration
 from lab_sync_acquisition.experiment_runtime import (
     ActiveExperimentRuntimeContext,
@@ -71,6 +74,7 @@ class AcquisitionNode:
         synchronization_source_id: str | None = None,
         deployment_device_configurations: dict[str, Any] | None = None,
         configuration_source_path: str | Path | None = None,
+        required_filesystem: dict[str, Any] | None = None,
     ) -> None:
         self._session_id = session_id
         self._configuration_source_path = Path(configuration_source_path).absolute() if configuration_source_path is not None else None
@@ -126,6 +130,14 @@ class AcquisitionNode:
         self._artifact_manifest_evidence: list[RuntimeEvidenceMessage] = []
         self._role = role
         self._error_evidence_location = error_evidence_location
+        validate_required_filesystem(required_filesystem)
+        self._required_filesystem = deepcopy(required_filesystem)
+        self._filesystem_startup_error = None
+        try:
+            startup_required_filesystem(self._required_filesystem,
+                self._default_local_storage_root, self._error_evidence_location)
+        except OSError as error:
+            self._filesystem_startup_error = str(error)
         self._acquisition_health_policies = {
             policy.policy_id: policy
             for policy in acquisition_health_policies
@@ -284,6 +296,7 @@ class AcquisitionNode:
         """
         if self._default_local_storage_root is None or not self._node_id:
             raise ValueError("Node local storage root and identity must be configured")
+        self._require_storage_filesystem(self._default_local_storage_root)
         return LocalStorageManager.read_historical_artifacts(
             self._default_local_storage_root, self._node_id, session_id=session_id)
 
@@ -307,6 +320,7 @@ class AcquisitionNode:
         with self._reservation_lock:
             if self._default_local_storage_root is None:
                 raise ValueError("Node local storage root must be configured")
+            self._require_storage_filesystem(self._default_local_storage_root)
             sid = request.get("session_id")
             if sid in {self._session_id, self._reserved_for_session_id}:
                 raise RuntimeError("Originals still belong to active participation or cleanup obligations")
@@ -319,6 +333,7 @@ class AcquisitionNode:
         import json
         if self._default_local_storage_root is None:
             return ()
+        self._require_storage_filesystem(self._default_local_storage_root)
         history = LocalStorageManager.read_deletion_operations(
             self._default_local_storage_root, self._node_id, session_id=session_id)
         if history["issues"]:
@@ -384,6 +399,7 @@ class AcquisitionNode:
         root = root_path if root_path is not None else self._default_local_storage_root
         if root is None or not self._node_id:
             raise ValueError("Node local storage root and identity must be configured")
+        self._require_storage_filesystem(root)
         manager = LocalStorageManager(root, session_id, self._node_id)
         self.attach_local_storage_manager(manager, declarations)
         return manager
@@ -552,6 +568,7 @@ class AcquisitionNode:
         device_declarations: Iterable[DeviceDeclaration],
     ) -> None:
         """Attach Session-authorized storage without taking persistence ownership."""
+        self._require_storage_filesystem(manager.root_path)
         if manager.session_id != self._session_id or manager.acquisition_node_id != self._node_id:
             raise ValueError("Local storage Session/node identity does not match AcquisitionNode")
         if self._local_storage_manager is not None and self._local_storage_manager is not manager:
@@ -762,6 +779,7 @@ class AcquisitionNode:
         try:
             if not isinstance(configuration, ExperimentConfiguration) or self._local_storage_manager is None:
                 raise ValueError("Prepared local storage and Experiment configuration are required")
+            self._require_storage_filesystem(self._local_storage_manager.root_path)
             self._experiment_device_parameters(configuration)
             estimate = self.estimate_experiment_storage(scientific_outputs, configuration)
             if not estimate["valid"]:
@@ -1716,6 +1734,13 @@ class AcquisitionNode:
         self._timing_quality_reported = True
 
 
+    def _require_storage_filesystem(self, *paths) -> None:
+        try:
+            verify_required_filesystem(self._required_filesystem, *paths)
+        except OSError as error:
+            detail = f'; startup: {self._filesystem_startup_error}' if self._filesystem_startup_error else ''
+            raise OSError(str(error) + detail) from error
+
     def _failure_evidence_readiness(self) -> ServiceReadiness:
         if not self._error_evidence_location:
             return ServiceReadiness(
@@ -1726,6 +1751,7 @@ class AcquisitionNode:
                 reason="missing_error_evidence_location",
             )
         try:
+            self._require_storage_filesystem(self._default_local_storage_root, self._error_evidence_location)
             evidence_directory = Path(self._error_evidence_location)
             evidence_directory.mkdir(parents=True, exist_ok=True)
             with NamedTemporaryFile(

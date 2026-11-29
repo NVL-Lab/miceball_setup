@@ -1,6 +1,6 @@
 # Installation And Deployment
 
-**Accepted AcquisitionNode mounted-storage scope, not yet implemented:**
+**AcquisitionNode mounted-storage implementation (Decision 459; independent verification pending):**
 [Decision 459](architecture_decisions.md#decision-459-explicit-acquisitionnode-mounted-storage-uses-standard-startup-mounting)
 narrowly qualifies Decisions 447/453: optional required filesystem identity and
 mount point reuse existing data/evidence paths. Explicit administrator approval
@@ -11,10 +11,52 @@ authorized mount. Missing/wrong mounts produce specific Not Ready diagnostics,
 never silent writes to the underlying filesystem or automatic replacement of a
 wrong mount. Manual mounting must restore readiness without restart; no continuous
 automatic mount/remount is authorized. Existing valid entries and installations
-without a mount requirement are preserved. Current installer/runtime behavior does
-not yet provide this contract; implementation and physical verification are pending.
+without a mount requirement are preserved. Developer verification uses simulated
+Linux OS responses and disposable configuration files; actual Linux/Jetson mount
+operation, independent validation and audit remain pending.
 The installation-specific November 24 Jetson values are recorded in Decision 459,
 not defaults. Graphical installer development remains deferred.
+
+In the existing node hardware JSON, optionally add:
+
+```json
+"required_filesystem": {
+  "required": true,
+  "uuid": "REPLACE-WITH-ACTUAL-FILESYSTEM-UUID",
+  "mount_point": "/mnt/acquisition-storage"
+}
+```
+
+These are example placeholders, not defaults. Keep `local_storage_root` and
+`error_evidence_location` in their existing fields, beneath that mount. Omitting
+the declaration (or explicitly setting `required` false) retains legacy behavior.
+The CLI installer reads the declaration from the selected hardware file; it does
+not invent a device or alter that file's mount settings. On Linux it preserves a
+matching UUID-based `/etc/fstab` entry, including existing boot-time entries.
+Conflicting/duplicate entries require administrator resolution. A missing entry
+is proposed as `UUID=... <mount> auto noauto,user 0 0` and published only after
+explicit administrator approval and the final installation confirmation, using
+the existing protected configuration publisher. OS write permission is required;
+the installer never invokes `sudo`, formats a disk or escalates the service.
+
+Startup uses `findmnt --json --mountpoint` to confirm the exact UUID. Only an
+absent mount with an existing `user`/`users` fstab authorization permits one
+ordinary-account `mount -- <mount-point>` attempt. A boot-only entry is preserved
+but does not authorize an ordinary-account mount attempt when absent. Missing
+tools, denied mounting, wrong identity and unconfirmed inspection remain Not
+Ready. Readiness, capacity, history and storage preparation verify but never
+mount; they resolve protected paths only after mount identity confirmation.
+
+Installation does not mount the device. If it is absent/wrong, protected directory
+creation is deferred and explicitly reported PENDING / NOT VERIFIED. The
+administrator must prepare ordinary-service-account directory access on the
+correct filesystem. If the installer is already running as an OS administrator
+and the correct mount is present, it asks for the ordinary account and separate
+approval before granting owner access to the two configured directories only;
+it does not recursively change scientific files. Existing ordinary-user
+permission/usability checks remain authoritative. Manual correct mounting and
+permission repair can restore readiness without node restart. This is not
+continuous mount-loss detection or a guarantee against external concurrent unmounts.
 
 **Decisions 456-457 bounded software closure (November 28, 2026), not deployment conversion instructions:**
 [Decision 456](architecture_decisions.md#decision-456-communication-retention-scientific-preservation-and-operational-recovery-have-distinct-lifetimes)

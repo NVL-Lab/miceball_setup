@@ -70,7 +70,8 @@ def load_acquisition_node(path, synchronization_source_id):
         synchronization_source_id=synchronization_source_id, device_declarations=declarations,
         default_local_storage_root=path.parent / data["local_storage_root"],
         error_evidence_location=str(path.parent / data["error_evidence_location"]),
-        deployment_device_configurations=configurations, configuration_source_path=path)
+        deployment_device_configurations=configurations, configuration_source_path=path,
+        required_filesystem=data.get('required_filesystem'))
 
 
 async def launch_independent_service(*, role, servers, service_id, ingestor_id, storage_id,
