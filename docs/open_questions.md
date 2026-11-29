@@ -2838,9 +2838,12 @@ permits optional explicitly configured AcquisitionNode filesystem mounting throu
 standard OS installation authorization and startup mechanisms. It requires exact
 filesystem verification before scientific/failure-evidence directory access,
 Not Ready on absence/wrong identity, and manual readiness restoration without
-restart. The optional hardware declaration, standard fstab integration and node
-storage guards are implemented with developer software checks; independent
-validation/audit and physical Linux/Jetson mount verification remain pending.
+restart. Decision 459 is CLOSED within validated software scope at
+`6dba3af1e79857cbd2cb0bbdad1276742702e183` after independent validation and re-audit
+PASS; see the [scope, correction history and limitations](validated_workflows.md#decision-459-software-scope).
+Actual Linux/Jetson inspection, mounting and ordinary-user authorization, distributed
+deployment and complete Controller-routed deletion regression coverage remain
+outstanding. This does not close Q022, Q034 or broader storage/deployment work.
 Configuration placement/standard OS integration are
 implementation choices. Decision 453 graphical installer remains deferred; Q022
 remains OPEN and no Q035 reset behavior is authorized.

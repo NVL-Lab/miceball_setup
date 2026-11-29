@@ -2990,7 +2990,8 @@ metadata, manifest and local evidence paths use the existing shared verifier bef
 creation/opening. Appends/flushes use verified open handles without per-observation
 inspection. The separate configured failure directory retains node readiness/start
 checks; historical traversal and deletion propagate the same optional requirement.
-Developer verification is not independent validation/audit or deployment closure.
+Storage ownership and lifecycle contracts remain unchanged; closure is bounded
+to the software evidence referenced below, not deployment certification.
 
 ## src/lab_sync_acquisition/acquisition_filesystem.py
 
@@ -3002,8 +3003,11 @@ Developer verification is not independent validation/audit or deployment closure
 - `_fstab_fields(line)` / `_fstab_entry(contents, declaration)`: Decode standard fstab escapes and identify a single compatible stable-UUID target entry.
 - `_mounted_uuid(declaration, *, backing_path=None)`: Uses findmnt for exact mount-point identity or a protected ancestor's backing filesystem, rejecting invalid/unconfirmed inspection.
 
-Decision 459 developer checks simulate OS mounting and use disposable files;
-independent validation/audit and physical Linux/Jetson verification remain pending.
+Decision 459 software scope is CLOSED at
+`6dba3af1e79857cbd2cb0bbdad1276742702e183` after independent validation and re-audit
+PASS; see the [canonical evidence and limitations](validated_workflows.md#decision-459-software-scope).
+OS responses were simulated; actual Linux/Jetson and distributed deployment remain
+unverified, as do the three blocked Controller-level deletion regressions.
 
 ## scripts/install_framework.py
 
@@ -3989,4 +3993,5 @@ preparation, with subsequent cleanup errors. The identical failures were reprodu
 using the starting revision 575ca052b009fb9f7a3ee07cd8645581fe5d9194 production
 package; these tests are not passing coverage and were not repaired in this scope.
 No hardware, deployment, restart-durable unpublished-evidence or remote crash
-detection validation is claimed. Decision 459 is not implemented here.
+detection validation is claimed. That Decision 458 slice did not implement Decision
+459; the later, separate Decision 459 software closure is recorded above.

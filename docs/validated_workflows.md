@@ -7089,6 +7089,91 @@ is established.
 
 ---
 
+# Decision 459 Software Scope
+
+**Status:** CLOSED within validated software scope on November 29, 2026, after
+ICC accepted the independent re-audit PASS at
+`6dba3af1e79857cbd2cb0bbdad1276742702e183`. Accepted architecture is unchanged.
+Physical and distributed deployment verification remains outstanding; Q022, Q034
+and broader deployment/storage/framework milestones are not closed by this slice.
+
+## Implemented and validated boundary
+
+- Optional AcquisitionNode hardware declaration specifies required/disabled status,
+  stable filesystem UUID and mount point, reusing existing scientific/error paths.
+  Absent or disabled requirements preserve legacy behavior.
+- Standard OS mount configuration requires explicit administrator authorization
+  for additions and preserves compatible existing and unrelated entries. Only
+  startup may attempt an absent, authorized standard mount; the service remains
+  an ordinary-user process. Wrong mounts are not replaced automatically.
+- Shared verification checks the declared mount and actual backing identity of
+  resolved protected destinations, using nearest existing ancestors without
+  creating missing directories. Unsafe root/mount relationships are rejected
+  before installer mutation, with hardware-file-relative path semantics retained.
+- LocalStorageManager retains path/persistence ownership and enforces the same
+  requirement at concrete stream, JSONL/HDF5, metadata, manifest and local evidence
+  creation/opening boundaries. Preconstructed managers inherit the requirement
+  without silent removal or conflicting replacement. Historical inventory prunes
+  unverified subtrees; concrete historical sources and deletion originals, intent,
+  temporary and outcome destinations are checked.
+- Manual restoration can recover readiness without restarting or automatically
+  remounting. Valid scientific preparation remains distinct from overall node
+  readiness when only the separate failure-evidence destination is incorrect.
+  Appends/flushes reuse verified open handles without per-observation inspection.
+
+Existing Controller authority, storage ownership, lifecycle, historical identity,
+deletion authorization/durability, exact duplicate outcomes and interrupted-operation
+uncertainty contracts remain unchanged. No new filesystem-management subsystem,
+privileged service or persistent mounting state was introduced.
+
+## Verification and correction history
+
+These stages overlap and their counts are not additive. Evidence below was retained
+for documentation closure; no validation or audit was repeated during closure.
+
+| Stage | Recorded evidence |
+| --- | --- |
+| Original implementation `622de543ad3cc8bf37cdd168307e65ba4f344d16` | Developer verification: 27 new focused methods and seven affected regression methods PASS. ICC independent validation: 14/14 PASS. |
+| Initial implementation review | FAIL: two P2 findings, nested backing-filesystem bypass at configured roots and premature installer creation of protected parent directories. This review was performed by the original implementation chat and explicitly qualified as non-independent; it did not satisfy the independent audit gate. |
+| First correction `aa1bf89b94de8bc99bb2f3380a315166ff61ce43` | Both defects reproduced before correction. Shared backing-identity checks and pre-mutation path validation added. Developer verification: 36 distinct selected methods PASS. ICC independent correction validation: 7/7 PASS. |
+| Independent audit of first correction | FAIL: one remaining P2, a concrete scientific artifact destination beneath a verified root could lie on a foreign filesystem. A static foreign Session mount allowed preparation and one recorded scientific row; this was not concurrent mount loss. |
+| Second correction `6dba3af1e79857cbd2cb0bbdad1276742702e183` | Concrete destination enforcement moved to the existing storage owner, including failure evidence, historical access and deletion. Developer verification: 14 new workflow methods PASS, included within 26 distinct selected methods PASS. |
+| ICC independent second correction validation | 12/12 PASS: concrete Session/Experiment/stream/scientific/metadata/manifest destinations, real disposable HDF5 frame readback without per-frame inspection, historical inventory protection/recovery, original deletion, deletion evidence/recovery/exact duplicate outcome after replacement, preconstructed manager enforcement/recovery and legacy behavior. |
+| Independent re-audit of final revision | All five audit areas PASS. Two newly executed targeted runtime checks PASS: the original foreign-Session reproduction was rejected before attachment/creation; declaration mutation, disabled/None rebinding and conflicting replacement could not bypass protection. Previous P2 resolved; no new confirmed P0-P3 findings. Overall PASS within bounded software scope. |
+
+Validation harness corrections were not production defects. First-correction
+C459-02 initially required scientific preparation to fail when only the separate
+error destination was incorrect, then attempted duplicate manager attachment after
+recovery. Corrected assertions retained the valid manager and distinguished
+scientific preparation from node readiness. Second-correction validation limited
+its no-write assertion to the foreign subtree (allowing legitimate evidence
+elsewhere), imported NumPy before Linux-on-Windows simulation, supplied an
+adapter to DeviceManager and corrected the selected IPython history entry.
+No production changes were needed for these harness corrections.
+
+## Limitations and remaining scope
+
+Runtime verification used simulated OS mount responses and real disposable
+scientific files. Actual Linux/Jetson filesystem inspection, mounting and
+ordinary-user mount authorization remain unverified. Distributed deployment
+verification is pending. Continuous mount-change detection and automatic
+remounting remain outside the accepted scope.
+
+Three methods in `tests/test_storage_backend.py` remain blocked by their unchanged
+fixture's missing confirmed Controller claim:
+`test_entire_session_and_duplicate_after_owner_restart_do_not_repeat_unlink`,
+`test_intent_write_failure_prevents_all_destructive_work`, and
+`test_interrupted_outcome_write_retains_uncertainty_after_owner_restart`.
+They are missing Controller-routed regression coverage, not passing evidence.
+Owner-level intent-failure, duplicate/replacement and interrupted-outcome workflows,
+ICC validation and source review support this bounded closure but do not replace
+that missing Controller-level runtime evidence.
+
+Q022, Q034, M015 and broader deployment/storage/framework obligations remain open.
+G2 and Phase 16 retain their previously closed scopes; Decision 453 remains deferred.
+
+---
+
 # Future Workflows
 
 The following workflows are expected to be added as the framework evolves.

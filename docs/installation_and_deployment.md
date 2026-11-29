@@ -1,6 +1,6 @@
 # Installation And Deployment
 
-**AcquisitionNode mounted-storage implementation (Decision 459; independent verification pending):**
+**AcquisitionNode mounted storage (Decision 459; CLOSED within validated software scope):**
 [Decision 459](architecture_decisions.md#decision-459-explicit-acquisitionnode-mounted-storage-uses-standard-startup-mounting)
 narrowly qualifies Decisions 447/453: optional required filesystem identity and
 mount point reuse existing data/evidence paths. Explicit administrator approval
@@ -11,9 +11,12 @@ authorized mount. Missing/wrong mounts produce specific Not Ready diagnostics,
 never silent writes to the underlying filesystem or automatic replacement of a
 wrong mount. Manual mounting must restore readiness without restart; no continuous
 automatic mount/remount is authorized. Existing valid entries and installations
-without a mount requirement are preserved. Developer verification uses simulated
-Linux OS responses and disposable configuration files; actual Linux/Jetson mount
-operation, independent validation and audit remain pending.
+without a mount requirement are preserved. Implementation at
+`6dba3af1e79857cbd2cb0bbdad1276742702e183` passed independent software validation
+and re-audit. Runtime checks used simulated OS responses and real disposable files;
+actual Linux/Jetson inspection, mounting, ordinary-user mount authorization and
+distributed deployment remain unverified. See the canonical
+[evidence, correction history and limits](validated_workflows.md#decision-459-software-scope).
 The installation-specific November 24 Jetson values are recorded in Decision 459,
 not defaults. Graphical installer development remains deferred.
 
@@ -71,13 +74,7 @@ permission/usability checks remain authoritative. Manual correct mounting and
 permission repair can restore readiness without node restart. This is not
 continuous mount-loss detection or a guarantee against external concurrent unmounts.
 
-The initial implementation review identified two P2 defects (nested backing-volume
-acceptance and premature protected-parent creation). Bounded corrections have
-developer regression coverage; independent correction validation and the separate
-independent audit remain pending. That review was not the required independent audit.
-
-The subsequent audit found an additional concrete artifact-path bypass beneath a
-valid scientific root. Its correction binds the node's existing requirement to
+The completed concrete-destination correction binds the node's existing requirement to
 LocalStorageManager: concrete stream directories/files, metadata, manifest and local
 failure-evidence file opens are verified, and historical traversal/deletion rejects
 unverified subtrees and originals. Existing open scientific handles are reused;
@@ -85,8 +82,10 @@ there is no per-frame inspection or continuous mount monitoring. Standalone stor
 managers remain legacy by default and can explicitly bind the same declaration via
 `require_filesystem(declaration)`. Static historical/deletion APIs accept optional
 `required_filesystem`; node callers supply it automatically. Separate error-directory
-readiness remains distinct from valid scientific preparation. Independent validation
-and audit of this correction, and actual Linux/Jetson verification, remain pending.
+readiness remains distinct from valid scientific preparation. Three Controller-level
+deletion regression methods remain blocked by their unchanged authority fixture:
+owner-level verification supports bounded closure, not complete Controller-routed
+runtime coverage. Q022, Q034 and broader deployment/storage work remain OPEN.
 
 **Decisions 456-457 bounded software closure (November 28, 2026), not deployment conversion instructions:**
 [Decision 456](architecture_decisions.md#decision-456-communication-retention-scientific-preservation-and-operational-recovery-have-distinct-lifetimes)

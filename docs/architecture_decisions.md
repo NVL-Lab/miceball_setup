@@ -14819,8 +14819,9 @@ Decision 445 retains its separate CLOSED scope; broader Q022 remains OPEN.
 
 **Later qualification:** Decision 459 permits standard OS installation authorization
 and startup mounting only for explicitly declared AcquisitionNode storage. The
-general no-mounting restriction below otherwise remains in force; implementation
-of that exception is pending.
+general no-mounting restriction below otherwise remains in force. That exception
+is CLOSED within its validated software scope; physical mount verification remains
+outstanding (see Decision 459's closure reference).
 
 **Status:** Accepted
 
@@ -15865,10 +15866,13 @@ authorized.
 ## Decision 459: Explicit AcquisitionNode mounted storage uses standard startup mounting
 
 **Status:** Accepted by the project owner through LLC; synchronized 2026-11-28.
-Implementation includes optional hardware configuration, standard Linux mount
-integration and node storage/readiness guards with developer software checks;
-independent validation, audit and physical mount verification are pending. Decision 453 graphical
-installer development remains deferred.
+Implemented, independently validated and independently re-audited; CLOSED within
+bounded software scope on 2026-11-29 at
+`6dba3af1e79857cbd2cb0bbdad1276742702e183`. See the canonical
+[scope, correction history and verification limits](validated_workflows.md#decision-459-software-scope).
+Actual Linux/Jetson inspection, mounting, ordinary-user authorization and distributed
+deployment verification remain outstanding. Decision 453 graphical installer
+development remains deferred; Q022 and Q034 remain OPEN.
 
 AcquisitionNode installation optionally declares a required separately mounted
 filesystem: whether mounting is required, stable filesystem identity (such as UUID),
@@ -15920,8 +15924,9 @@ and correctly owned. This observation is not verification of automatic mounting.
 # Accepted Architectural Principles
 
 Decisions 458–459 qualify earlier health-mapping and installer mounting restrictions
-only within their explicitly accepted scopes; both await implementation and
-independent verification.
+only within their explicitly accepted scopes; both are CLOSED within their recorded
+validated/audited software boundaries. Their hardware and deployment limitations
+remain; see the respective records in `validated_workflows.md`.
 
 The following principles summarize the accepted decisions so far.
 

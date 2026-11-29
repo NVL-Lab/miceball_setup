@@ -1,5 +1,15 @@
 # Framework Milestones
 
+**Decision 459 software slice CLOSED (November 29, 2026):** Implementation, ICC
+independent validation and Codex independent re-audit PASS at
+`6dba3af1e79857cbd2cb0bbdad1276742702e183`, after the configured-root/installer and
+concrete-artifact destination corrections. See the canonical
+[scope, chronological evidence and limits](validated_workflows.md#decision-459-software-scope).
+No new milestone identifier is created. Actual Linux/Jetson mount behavior,
+ordinary-user authorization and distributed deployment remain unverified;
+Controller-routed deletion regression coverage remains incomplete. Q022, Q034,
+M015 and broader G5 remain OPEN; G2 and Phase 16 retain their previous closures.
+
 **Decision 458 software slice CLOSED (November 28, 2026):** Implementation,
 independent ICC validation and Codex re-audit PASS at
 `b8c4e1e1d608a0d43741654bf0334ece0b572898`, after correction of the P2 policy-name
@@ -1831,7 +1841,8 @@ are not verified. Distributed operational verification remains outstanding.
 G2/G3 and Phase 16 retain their existing closures. No broader deployment,
 synchronization, recovery or hardware milestone was closed by that earlier slice.
 Decision 458's subsequent bounded software closure is recorded above; Decision 459
-retains its separate pending implementation status.
+has its separately recorded software closure above, with physical and distributed
+deployment verification still outstanding.
 
 ## Completed Sustained Acquisition Execution (G3)
 
