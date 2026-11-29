@@ -39,7 +39,20 @@ explicit administrator approval and the final installation confirmation, using
 the existing protected configuration publisher. OS write permission is required;
 the installer never invokes `sudo`, formats a disk or escalates the service.
 
-Startup uses `findmnt --json --mountpoint` to confirm the exact UUID. Only an
+Configuration validation resolves relative storage paths against the hardware
+file's directory and rejects roots outside or strictly containing the declared mount
+before OS preparation. Direct construction applies the same relationship check;
+standalone document validation accepts `base_directory` for that source context.
+Installer preparation rechecks the reviewed hardware file and revalidates the
+paths before changing mount configuration.
+If a mount point is itself a protected root, installation does not create it on
+the underlying filesystem; an absent target requires separate administrator setup.
+
+Startup uses `findmnt --json --mountpoint` to confirm the exact UUID. The shared
+guard also uses `findmnt --target` to confirm each resolved destination's actual
+backing UUID, using its nearest existing ancestor when directories are absent.
+A different nested filesystem or unconfirmed backing identity blocks access and
+directory creation. Path containment alone is not sufficient. Only an
 absent mount with an existing `user`/`users` fstab authorization permits one
 ordinary-account `mount -- <mount-point>` attempt. A boot-only entry is preserved
 but does not authorize an ordinary-account mount attempt when absent. Missing
@@ -57,6 +70,11 @@ it does not recursively change scientific files. Existing ordinary-user
 permission/usability checks remain authoritative. Manual correct mounting and
 permission repair can restore readiness without node restart. This is not
 continuous mount-loss detection or a guarantee against external concurrent unmounts.
+
+The initial implementation review identified two P2 defects (nested backing-volume
+acceptance and premature protected-parent creation). Bounded corrections have
+developer regression coverage; independent correction validation and the separate
+independent audit remain pending. That review was not the required independent audit.
 
 **Decisions 456-457 bounded software closure (November 28, 2026), not deployment conversion instructions:**
 [Decision 456](architecture_decisions.md#decision-456-communication-retention-scientific-preservation-and-operational-recovery-have-distinct-lifetimes)

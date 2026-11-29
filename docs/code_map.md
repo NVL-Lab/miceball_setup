@@ -838,7 +838,7 @@ No authentication mechanism or credential store is added.
 - _identity(value, kind, field): Validates configured participant identities through the existing runtime subject contract.
 - _validate_service_configuration(data, directory, role): Validates existing role-specific constructor settings, separate node installation references and local SSH/SFTP endpoint references.
 - create_installed_adapter(name, declaration): Constructs an explicitly supported adapter for hardware configuration validation or startup without opening hardware.
-- validate_acquisition_node_configuration(data, *, adapters=None): Validates the complete hardware document through concrete adapter validation, optionally confirming its correspondence with loaded adapters.
+- validate_acquisition_node_configuration(data, *, adapters=None, base_directory=None): Validates the complete hardware document and mounted-storage path relationships, interpreting relative paths against the supplied hardware directory (CWD for standalone document validation) and optionally confirming loaded adapters.
 - read_acquisition_node_configuration(path): Reads hardware JSON with duplicate-field rejection and complete validation; re-exported by service_startup for compatibility.
 
 ## tests/test_deployment_configuration.py
@@ -2985,19 +2985,20 @@ Storage GUI integration and remaining deployment validation.
 ## src/lab_sync_acquisition/acquisition_filesystem.py
 
 - `validate_required_filesystem(declaration)`: Validates optional required/UUID/absolute mount-point hardware fields without filesystem probes.
+- `validate_required_filesystem_paths(declaration, *protected_paths, base_directory=None)`: Resolves configuration paths without creating them and rejects protected roots outside or strictly containing the required mount, returning the resolved mount and destinations when enabled.
 - `required_filesystem_fstab(contents, declaration)`: Preserves a matching UUID mount entry or proposes an additive ordinary-user entry, rejecting conflicting/duplicate targets.
-- `verify_required_filesystem(declaration, *protected_paths)`: Confirms exact Linux mount-point UUID before resolving containment of protected storage paths.
+- `verify_required_filesystem(declaration, *protected_paths)`: Confirms the declared Linux mount UUID, resolved path containment and each destination's backing UUID through its nearest existing ancestor without creating directories.
 - `startup_required_filesystem(declaration, *protected_paths)`: Attempts an absent fstab-authorized mount once at node construction and verifies actual identity before storage use.
 - `_fstab_fields(line)` / `_fstab_entry(contents, declaration)`: Decode standard fstab escapes and identify a single compatible stable-UUID target entry.
-- `_mounted_uuid(declaration)`: Reads exact mount-point identity through findmnt, distinguishing absence from inspection failure.
+- `_mounted_uuid(declaration, *, backing_path=None)`: Uses findmnt for exact mount-point identity or a protected ancestor's backing filesystem, rejecting invalid/unconfirmed inspection.
 
 Decision 459 developer checks simulate OS mounting and use disposable files;
 independent validation/audit and physical Linux/Jetson verification remain pending.
 
 ## scripts/install_framework.py
 
-- `_node_mount_plan(hardware_source)`: Reviews a declared Linux node filesystem and obtains explicit administrator approval for an additive fstab proposal without modifying hardware configuration.
-- `_apply_node_mount_plan(plan)`: Rechecks and publishes only the approved OS mount addition through existing protected configuration publication without privilege escalation.
+- `_node_mount_plan(hardware_source)`: Validates source-relative storage relationships before reviewing a declared Linux node filesystem and obtaining administrator approval for an additive fstab proposal.
+- `_apply_node_mount_plan(plan)`: Revalidates path relationships and current OS configuration before mount-point preparation and protected publication, never creating a mount point that is itself an absent protected storage root.
 - `_prepare_node_directories(hardware, settings)`: Verifies declared mount identity before directory creation and, when already elevated, requires approval for ordinary-account access to only the configured roots.
 
 **Deferred planned boundary (Decision 453; no implementation yet):** Technical

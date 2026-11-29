@@ -176,7 +176,7 @@ else:
             for name, definition in fields.items():
                 if name not in item['configuration'] and 'initial_value' in definition:
                     item['configuration'][name] = definition['initial_value']
-    validate_acquisition_node_configuration(data)
+    validate_acquisition_node_configuration(data, base_directory=request.get('base_directory'))
     print(json.dumps({'document': data, 'definitions': definitions}, allow_nan=False))
 """
 
@@ -190,7 +190,7 @@ def _device_parameter_plan(python, checkout, directory, existing, configured, *,
     document = json.loads(original, object_pairs_hook=_NATS_HELPERS['_unique_fields'])
     def validate(data, initialize=False):
         result = _run([python, '-I', '-B', '-c', NODE_PARAMETERS, checkout / 'src'],
-            input=json.dumps({'document': data, 'initialize': initialize}))
+            input=json.dumps({'document': data, 'initialize': initialize, 'base_directory': str(path.parent)}))
         if result.strip() == 'DEPENDENCIES_UNAVAILABLE':
             return None
         return json.loads(result)
@@ -216,10 +216,14 @@ def _node_mount_plan(hardware_source):
     """Review an explicitly declared node mount without changing OS or hardware files."""
     if hardware_source is None:
         return None
-    declaration = json.loads(hardware_source[1]).get('required_filesystem')
+    document = json.loads(hardware_source[1])
+    declaration = document.get('required_filesystem')
     _FILESYSTEM['validate_required_filesystem'](declaration)
     if declaration is None or not declaration['required']:
         return None
+    protected_paths = tuple(hardware_source[0].parent / document[key]
+                            for key in ('local_storage_root', 'error_evidence_location'))
+    _FILESYSTEM['validate_required_filesystem_paths'](declaration, *protected_paths)
     if sys.platform != 'linux':
         raise ValueError('Required AcquisitionNode filesystem setup currently supports Linux only')
     path = Path('/etc/fstab')
@@ -231,17 +235,20 @@ def _node_mount_plan(hardware_source):
         print('Proposed /etc/fstab addition: ' + candidate[len(original):].decode('utf-8').strip())
         if not _confirm('Administrator authorizes this standard OS mount configuration addition'):
             raise RuntimeError('Required mount configuration declined; no installation changes made')
-    return path, original, candidate, declaration
+    return path, original, candidate, declaration, protected_paths
 
 
 def _apply_node_mount_plan(plan):
     """Publish only an approved additive mount entry with existing protected publication."""
     if plan is None:
         return
-    path, original, candidate, declaration = plan
+    path, original, candidate, declaration, protected_paths = plan
+    target, paths = _FILESYSTEM['validate_required_filesystem_paths'](declaration, *protected_paths)
     if _PUBLICATION['read_configuration_bytes'](path) != original:
         raise RuntimeError('OS mount configuration changed during setup; review before retrying')
     if candidate != original:
+        if target in paths and not target.exists():
+            raise ValueError('A mount point used as a protected storage root must already exist; no protected directory created')
         # Requires ordinary OS administrator permissions; never invoke sudo or a helper service.
         Path(declaration['mount_point']).mkdir(parents=True, exist_ok=True)
         _PUBLICATION['publish_configuration'](path, _PUBLICATION['configuration_revision'](original), candidate)
@@ -1029,7 +1036,10 @@ def main(argv=None):
                 validation_data = dict(data)
                 if role == 'acquisition-node' and hardware_updates:
                     hardware = Path(staging) / 'validated-hardware.json'
-                    hardware.write_bytes(hardware_updates[0][2])
+                    document = json.loads(hardware_updates[0][2])
+                    for key in ('local_storage_root', 'error_evidence_location'):
+                        document[key] = str(Path(data['node_config']).parent / document[key])
+                    hardware.write_text(json.dumps(document), encoding='utf-8')
                     validation_data['node_config'] = str(hardware)
                 path.write_text(json.dumps(validation_data, indent=2) + '\n', encoding="utf-8")
                 staged.append((role, path, contents))
@@ -1092,6 +1102,8 @@ def main(argv=None):
             if not _confirm("Install the displayed local checkout and dependencies, preserving existing configuration/data"):
                 print("DEFERRED: setup declined; no changes made")
                 return 2
+            if node_mount_plan is not None and _PUBLICATION['read_configuration_bytes'](hardware_source[0]) != hardware_source[1]:
+                raise RuntimeError('Node storage configuration changed during review; no OS mount preparation authorized')
             installation_started = True
             _apply_node_mount_plan(node_mount_plan)
             if storage_destination is not None:
@@ -1129,9 +1141,9 @@ def main(argv=None):
                 if path.read_bytes() != contents:
                     raise RuntimeError("Existing configuration changed during setup; rerun explicitly")
                 _validate(python, checkout, path, role)
-            for _, _, candidate in hardware_updates:
+            for target, _, candidate in hardware_updates:
                 verified = _run([python, '-I', '-B', '-c', NODE_PARAMETERS, checkout / 'src'],
-                    input=json.dumps({'document': json.loads(candidate)}))
+                    input=json.dumps({'document': json.loads(candidate), 'base_directory': str(target.parent)}))
                 if verified.strip() == 'DEPENDENCIES_UNAVAILABLE':
                     raise RuntimeError('Device configuration validation unavailable after installation')
                 if json.loads(verified)['document'] != json.loads(candidate):

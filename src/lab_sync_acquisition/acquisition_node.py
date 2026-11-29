@@ -220,7 +220,8 @@ class AcquisitionNode:
             raise ValueError('No persistent configuration source')
         contents = read_configuration_bytes(self._configuration_source_path)
         data = validate_acquisition_node_configuration(json.loads(contents, object_pairs_hook=_unique_object),
-            adapters={a.device_id: a for a in self._device_manager.adapters})
+            adapters={a.device_id: a for a in self._device_manager.adapters},
+            base_directory=self._configuration_source_path.parent)
         if (data['node_id'] != self._node_id or tuple(DeviceDeclaration.from_dict(item['declaration'])
                 for item in data['devices']) != self._declared_devices):
             raise ValueError('Saved configuration identity or declarations differ from this node')
@@ -273,7 +274,8 @@ class AcquisitionNode:
                     raise ValueError('Saved configuration revision changed; refresh and review')
                 item = next(item for item in data['devices'] if item['declaration']['device_id'] == device_id)
                 item['configuration'].update(deepcopy(parameters))
-                validate_acquisition_node_configuration(data, adapters=adapters)
+                validate_acquisition_node_configuration(data, adapters=adapters,
+                    base_directory=self._configuration_source_path.parent)
                 contents = (json.dumps(data, indent=2, allow_nan=False) + '\n').encode('utf-8')
                 try:
                     published_revision = publish_configuration(self._configuration_source_path, expected_revision, contents)

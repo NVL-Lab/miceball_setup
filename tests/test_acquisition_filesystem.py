@@ -35,10 +35,24 @@ class RequiredAcquisitionFilesystemTests(unittest.TestCase):
         self.mounts = 0
         self.mount_status = 0
         self.mount_identity = self.declaration['uuid']
+        self.backing_identity = self.identity
+        self.backing_overrides = {}
+        self.inspected_backing_paths = []
         self.fstab = filesystem.required_filesystem_fstab(b'# existing unrelated entry\n', self.declaration)
 
     def run_os(self, arguments, **kwargs):
         if arguments[0] == 'findmnt':
+            if '--target' in arguments:
+                path = Path(arguments[arguments.index('--target') + 1])
+                self.inspected_backing_paths.append(path)
+                identity = self.backing_identity
+                target = self.declaration['mount_point']
+                for parent, value in self.backing_overrides.items():
+                    if path.is_relative_to(parent):
+                        identity = value
+                        target = parent.as_posix()[2:] if parent.drive else parent.as_posix()
+                return SimpleNamespace(returncode=0, stdout=json.dumps({'filesystems': [{
+                    'target': target, 'uuid': identity}]}))
             if self.identity is None:
                 return SimpleNamespace(returncode=1, stdout='')
             return SimpleNamespace(returncode=0, stdout=json.dumps({'filesystems': [{
@@ -80,6 +94,79 @@ class RequiredAcquisitionFilesystemTests(unittest.TestCase):
             self.assertTrue(self.storage_readiness(node).ready)
             self.assertTrue(node.prepare_local_storage('session', []).check_ready().ready)
         self.assertEqual(self.mounts, 0)
+
+    def test_nested_scientific_filesystem_blocks_existing_and_missing_destinations(self):
+        nested = self.root / 'nested-scientific-volume'
+        nested.mkdir()
+        self.backing_overrides[nested] = 'another-filesystem'
+        for existing in (False, True):
+            with self.subTest(existing=existing), self.operating_system():
+                self.data = nested / ('existing' if existing else 'missing')
+                if existing:
+                    self.data.mkdir()
+                node = self.node()
+                self.assertFalse(self.storage_readiness(node).ready)
+                with self.assertRaises(OSError):
+                    node.prepare_local_storage('session', [])
+                if not existing:
+                    self.assertFalse(self.data.exists())
+        self.assertFalse(self.errors.exists())
+
+    def test_nested_failure_evidence_filesystem_prevents_directory_creation(self):
+        nested = self.root / 'nested-errors-volume'
+        nested.mkdir()
+        self.errors = nested / 'errors'
+        self.backing_overrides[nested] = 'another-filesystem'
+        with self.operating_system():
+            node = self.node()
+            self.assertFalse(self.storage_readiness(node).ready)
+        self.assertFalse(self.errors.exists())
+
+    def test_unknown_backing_identity_is_not_ready(self):
+        self.backing_identity = None
+        with self.operating_system():
+            node = self.node()
+            self.assertFalse(self.storage_readiness(node).ready)
+            with self.assertRaises(OSError):
+                node.prepare_local_storage('session', [])
+        self.assertFalse(self.errors.exists())
+        self.assertFalse(self.data.exists())
+
+    def test_missing_destination_uses_existing_ancestor_without_creating_it(self):
+        self.data = self.root / 'not-created' / 'scientific'
+        with self.operating_system():
+            node = self.node()
+            node.prepare_local_storage('session', [])
+        self.assertIn(self.root, self.inspected_backing_paths)
+        self.assertTrue(all(path.exists() for path in self.inspected_backing_paths))
+        self.assertFalse(self.data.parent.exists())
+
+    def test_installer_prepares_valid_directories_with_verified_backing(self):
+        settings = dict(required_filesystem=self.declaration,
+                        local_storage_root=self.data.name, error_evidence_location=self.errors.name)
+        with self.operating_system(), patch.object(installer.os, 'geteuid', return_value=1001, create=True):
+            installer._prepare_node_directories(self.root / 'node.json', settings)
+        self.assertTrue(self.data.is_dir())
+        self.assertTrue(self.errors.is_dir())
+        self.assertTrue(self.inspected_backing_paths)
+
+    def test_manual_backing_filesystem_recovery_restores_same_node(self):
+        self.backing_identity = 'wrong-volume'
+        with self.operating_system():
+            node = self.node()
+            self.assertFalse(self.storage_readiness(node).ready)
+            self.backing_identity = self.declaration['uuid']
+            self.assertTrue(self.storage_readiness(node).ready)
+            self.assertTrue(node.prepare_local_storage('session', []).check_ready().ready)
+        self.assertEqual(self.mounts, 0)
+
+    def test_direct_construction_rejects_protected_ancestor_before_mount_attempt(self):
+        self.data = self.root.parent
+        with self.operating_system():
+            with self.assertRaises(ValueError):
+                self.node()
+        self.assertEqual(self.mounts, 0)
+        self.assertFalse(self.errors.exists())
 
     def test_absent_authorized_mount_is_attempted_once_and_verified(self):
         self.identity = None
@@ -233,6 +320,29 @@ class RequiredAcquisitionFilesystemTests(unittest.TestCase):
         finally:
             fixture.doCleanups()
 
+    def test_relative_hardware_paths_use_hardware_directory_not_working_directory(self):
+        from tests.test_install_framework import FrameworkInstallerTests
+        fixture = FrameworkInstallerTests()
+        fixture.setUp()
+        try:
+            document = json.loads(fixture.hardware().read_bytes())
+            document.update(required_filesystem=self.declaration,
+                            local_storage_root=self.data.name, error_evidence_location=self.errors.name)
+            hardware = self.root / 'node.json'
+            hardware.write_text(json.dumps(document))
+            with self.operating_system():
+                node = load_acquisition_node(hardware, 'clock')
+                self.assertEqual(node.default_local_storage_root, self.data)
+                self.assertTrue(self.storage_readiness(node).ready)
+            document['local_storage_root'] = '..'
+            hardware.write_text(json.dumps(document))
+            with patch.object(filesystem.subprocess, 'run') as run:
+                with self.assertRaises(ValueError):
+                    load_acquisition_node(hardware, 'clock')
+                run.assert_not_called()
+        finally:
+            fixture.doCleanups()
+
     def test_inspection_failure_is_not_treated_as_absence_or_mount_authority(self):
         with patch.object(filesystem.sys, 'platform', 'linux'), \
                 patch.object(filesystem.subprocess, 'run', side_effect=subprocess.TimeoutExpired('findmnt', 10)) as run:
@@ -255,6 +365,34 @@ class NodeMountInstallationTests(unittest.TestCase):
         contents = self.original + b'UUID=fixture-uuid /fixture-storage ext4 noauto,user 0 2\n'
         self.assertEqual(filesystem.required_filesystem_fstab(contents, self.declaration), contents)
 
+    def test_invalid_protected_parent_is_rejected_before_mount_preparation(self):
+        for field in ('local_storage_root', 'error_evidence_location'):
+            with self.subTest(field=field):
+                protected = self.root / field
+                target = (protected / 'mount').as_posix()
+                if sys.platform == 'win32':
+                    target = target[2:]
+                declaration = dict(self.declaration, mount_point=target)
+                document = dict(required_filesystem=declaration,
+                    local_storage_root=str(protected / 'mount' / 'science'),
+                    error_evidence_location=str(protected / 'mount' / 'errors'))
+                document[field] = field  # Relative to the hardware file, not the installer CWD.
+                publications = []
+                with patch.object(installer.sys, 'platform', 'linux'), \
+                        patch.object(installer, '_confirm', return_value=True), \
+                        patch.dict(installer._PUBLICATION, read_configuration_bytes=lambda path: self.original,
+                            publish_configuration=lambda *args: publications.append(args)), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    rejected = False
+                    try:
+                        plan = installer._node_mount_plan((self.root / 'node.json', json.dumps(document).encode()))
+                        installer._apply_node_mount_plan(plan)
+                    except ValueError:
+                        rejected = True
+                self.assertFalse(protected.exists(), 'Protected parent created before mount verification')
+                self.assertTrue(rejected)
+                self.assertEqual(publications, [])
+
     def test_conflicting_entries_require_administrator_resolution(self):
         for entry in (b'UUID=wrong /fixture-storage ext4 user 0 2\n',
                       b'UUID=fixture-uuid /fixture-storage ext4 user 0 2\n' * 2):
@@ -272,18 +410,57 @@ class NodeMountInstallationTests(unittest.TestCase):
             target = target[2:]
         declaration = dict(self.declaration, mount_point=target)
         candidate = filesystem.required_filesystem_fstab(self.original, declaration)
-        installer._apply_node_mount_plan((self.fstab, self.original, candidate, declaration))
+        installer._apply_node_mount_plan((self.fstab, self.original, candidate, declaration,
+                                         (Path(target) / 'science', Path(target) / 'errors')))
         self.assertEqual(self.fstab.read_bytes(), self.original + f'UUID=fixture-uuid {target} auto noauto,user 0 0\n'.encode())
 
     def test_changed_configuration_is_not_overwritten(self):
         candidate = filesystem.required_filesystem_fstab(self.original, self.declaration)
         self.fstab.write_bytes(self.original + b'# another administrator\n')
         with self.assertRaisesRegex(RuntimeError, 'changed during setup'):
-            installer._apply_node_mount_plan((self.fstab, self.original, candidate, self.declaration))
+            installer._apply_node_mount_plan((self.fstab, self.original, candidate, self.declaration,
+                                             (Path('/fixture-storage/science'), Path('/fixture-storage/errors'))))
         self.assertEqual(self.fstab.read_bytes(), self.original + b'# another administrator\n')
 
+    def test_redirected_paths_are_revalidated_before_mount_configuration_mutation(self):
+        mount = self.root / 'mount'
+        target = mount.as_posix()[2:] if mount.drive else mount.as_posix()
+        declaration = dict(self.declaration, mount_point=target)
+        science, errors = mount / 'science', mount / 'errors'
+        candidate = filesystem.required_filesystem_fstab(self.original, declaration)
+        resolve = Path.resolve
+        def redirected(path, *args, **kwargs):
+            return self.root if path == science else resolve(path, *args, **kwargs)
+        with patch.object(Path, 'resolve', redirected):
+            with self.assertRaises(ValueError):
+                installer._apply_node_mount_plan((self.fstab, self.original, candidate, declaration, (science, errors)))
+        self.assertEqual(self.fstab.read_bytes(), self.original)
+        self.assertFalse(mount.exists())
+
+    def test_mount_point_used_as_storage_root_is_never_created_on_underlying_filesystem(self):
+        for existing in (False, True):
+            with self.subTest(existing=existing):
+                mount = self.root / ('existing-mount' if existing else 'absent-mount')
+                target = mount.as_posix()[2:] if mount.drive else mount.as_posix()
+                declaration = dict(self.declaration, mount_point=target)
+                if existing:
+                    mount.mkdir()
+                candidate = filesystem.required_filesystem_fstab(self.original, declaration)
+                plan = (self.fstab, self.original, candidate, declaration, (mount, mount / 'errors'))
+                if existing:
+                    installer._apply_node_mount_plan(plan)
+                    self.assertEqual(self.fstab.read_bytes(), candidate)
+                else:
+                    with self.assertRaises(ValueError):
+                        installer._apply_node_mount_plan(plan)
+                    self.assertEqual(self.fstab.read_bytes(), self.original)
+                    self.assertFalse(mount.exists())
+                self.assertFalse((mount / 'errors').exists())
+
     def test_declined_administrator_authorization_does_not_publish(self):
-        document = json.dumps({'required_filesystem': self.declaration}).encode()
+        document = json.dumps({'required_filesystem': self.declaration,
+                               'local_storage_root': '/fixture-storage/science',
+                               'error_evidence_location': '/fixture-storage/errors'}).encode()
         with patch.object(installer.sys, 'platform', 'linux'), \
                 patch.dict(installer._PUBLICATION, read_configuration_bytes=lambda path: self.original), \
                 patch.object(installer, '_confirm', return_value=False), contextlib.redirect_stdout(io.StringIO()):

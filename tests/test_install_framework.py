@@ -19,6 +19,72 @@ from tests.nats_server_fixture import NATS_SERVER, restartable_jetstream_server
 
 
 class FrameworkInstallerTests(unittest.TestCase):
+    def test_changed_hardware_after_mount_review_blocks_before_os_preparation(self):
+        self.answers['Local roles'] = 'acquisition-node'
+        self.platform = 'linux'
+        path = self.hardware()
+        document = json.loads(path.read_bytes())
+        target = self.root.as_posix()[2:] if sys.platform == 'win32' else self.root.as_posix()
+        document['required_filesystem'] = dict(required=True, uuid='fixture-uuid', mount_point=target)
+        document['local_storage_root'] = str(self.root / 'scientific')
+        document['error_evidence_location'] = str(self.root / 'errors')
+        path.write_text(json.dumps(document))
+        read = installer._PUBLICATION['read_configuration_bytes']
+        confirm = installer._confirm
+        def read_configuration(source):
+            if str(source).replace('\\', '/') == '/etc/fstab':
+                return b'# no mount entry yet\n'
+            return read(source)
+        def confirmation(label):
+            if label.startswith('Administrator authorizes this standard OS'):
+                return True
+            if label.startswith('Install the displayed'):
+                changed = dict(document, local_storage_root=str(self.root.parent))
+                path.write_text(json.dumps(changed))
+            return confirm(label)
+        with patch.dict(installer._PUBLICATION, read_configuration_bytes=read_configuration), \
+                patch.object(installer, '_confirm', side_effect=confirmation), \
+                patch.object(installer, '_apply_node_mount_plan') as prepare:
+            code, _, errors = self.run_setup()
+        self.assertEqual(code, 1)
+        self.assertIn('changed during review', errors)
+        prepare.assert_not_called()
+        self.assertFalse((self.root / 'scientific').exists())
+        self.assertFalse((self.root / 'errors').exists())
+
+    def test_declared_mount_preserves_relative_hardware_paths_during_staged_update(self):
+        self.answers['Local roles'] = 'acquisition-node'
+        self.platform = 'linux'
+        path = self.hardware()
+        document = json.loads(path.read_bytes())
+        target = self.root.as_posix()[2:] if sys.platform == 'win32' else self.root.as_posix()
+        document['required_filesystem'] = dict(required=True, uuid='fixture-uuid', mount_point=target)
+        del document['devices'][0]['configuration']['frames_per_collect']
+        path.write_text(json.dumps(document))
+        read = installer._PUBLICATION['read_configuration_bytes']
+        run = subprocess.run
+        def read_configuration(source):
+            if str(source).replace('\\', '/') == '/etc/fstab':
+                return f'UUID=fixture-uuid {target} ext4 noauto,user 0 2\n'.encode()
+            return read(source)
+        def operating_system(arguments, **kwargs):
+            if str(arguments[0]) == 'findmnt':
+                return SimpleNamespace(returncode=0, stdout=json.dumps({'filesystems': [
+                    {'target': target, 'uuid': 'fixture-uuid'}]}))
+            return run(arguments, **kwargs)
+        with patch.dict(installer._PUBLICATION, read_configuration_bytes=read_configuration), \
+                patch.object(subprocess, 'run', side_effect=operating_system), \
+                patch.object(installer.os, 'geteuid', return_value=1001, create=True):
+            code, _, errors = self.run_setup()
+        self.assertEqual(code, 0, errors)
+        saved = json.loads(path.read_bytes())
+        self.assertEqual(saved['local_storage_root'], 'scientific')
+        self.assertEqual(saved['error_evidence_location'], 'errors')
+        self.assertEqual(saved['required_filesystem'], document['required_filesystem'])
+        self.assertEqual(saved['devices'][0]['configuration']['frames_per_collect'], 1)
+        self.assertTrue((self.root / 'scientific').is_dir())
+        self.assertTrue((self.root / 'errors').is_dir())
+
     def test_required_node_mount_preserves_hardware_and_defers_underlying_directories(self):
         self.answers['Local roles'] = 'acquisition-node'
         self.platform = 'linux'

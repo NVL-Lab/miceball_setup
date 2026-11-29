@@ -25,6 +25,22 @@ def validate_required_filesystem(declaration):
         raise ValueError('Required filesystem mount_point must be a concrete absolute Linux path')
 
 
+def validate_required_filesystem_paths(declaration, *protected_paths, base_directory=None):
+    """Resolve configuration paths without creating them and reject invalid mount relationships."""
+    validate_required_filesystem(declaration)
+    if declaration is None or not declaration['required']:
+        return None
+    try:
+        target = Path(declaration['mount_point']).resolve()
+        base = Path(base_directory) if base_directory is not None else Path.cwd()
+        paths = tuple((base / path).resolve() for path in protected_paths if path is not None)
+        if len(paths) != len(protected_paths) or any(not path.is_relative_to(target) for path in paths):
+            raise ValueError('Protected storage paths must remain within the required filesystem')
+        return target, paths
+    except RuntimeError as error:
+        raise ValueError('Protected storage path resolution is unconfirmed') from error
+
+
 def _fstab_fields(line):
     return [re.sub(r'\\([0-7]{3})', lambda m: chr(int(m[1], 8)), field)
             for field in line.split('#', 1)[0].split()]
@@ -53,11 +69,13 @@ def required_filesystem_fstab(contents, declaration):
     return contents + (b'\n' if contents and not contents.endswith(b'\n') else b'') + entry.encode('utf-8')
 
 
-def _mounted_uuid(declaration):
+def _mounted_uuid(declaration, *, backing_path=None):
     if sys.platform != 'linux':
         raise OSError('Required filesystem verification is supported on Linux only')
     try:
-        result = subprocess.run(['findmnt', '--json', '--mountpoint', declaration['mount_point'],
+        option = '--mountpoint' if backing_path is None else '--target'
+        location = declaration['mount_point'] if backing_path is None else str(backing_path)
+        result = subprocess.run(['findmnt', '--json', option, location,
                                  '--output', 'TARGET,UUID'], capture_output=True, text=True,
                                 check=False, timeout=10)
     except (OSError, UnicodeError, subprocess.TimeoutExpired) as error:
@@ -66,12 +84,17 @@ def _mounted_uuid(declaration):
         return None
     try:
         entries = json.loads(result.stdout)['filesystems']
-        if (result.returncode != 0 or len(entries) != 1
-                or entries[0]['target'] != declaration['mount_point']
-                or not entries[0]['uuid']):
+        if result.returncode != 0 or len(entries) != 1 or not entries[0]['uuid']:
+            raise ValueError()
+        if not PurePosixPath(entries[0]['target']).is_absolute():
+            raise ValueError()
+        if backing_path is None:
+            if entries[0]['target'] != declaration['mount_point']:
+                raise ValueError()
+        elif not backing_path.is_relative_to(Path(entries[0]['target']).resolve()):
             raise ValueError()
         return entries[0]['uuid']
-    except (ValueError, KeyError, TypeError) as error:
+    except (ValueError, KeyError, TypeError, RuntimeError) as error:
         raise OSError('Required filesystem identity is unconfirmed') from error
 
 
@@ -86,12 +109,21 @@ def verify_required_filesystem(declaration, *protected_paths):
     if identity != declaration['uuid']:
         raise OSError('Different filesystem mounted at ' + declaration['mount_point'])
     try:
-        target = Path(declaration['mount_point']).resolve()
-        for path in protected_paths:
-            if path is None or not Path(path).resolve().is_relative_to(target):
-                raise OSError('Protected storage paths must remain within the required filesystem')
-    except RuntimeError as error:
-        raise OSError('Protected storage path resolution is unconfirmed') from error
+        _, paths = validate_required_filesystem_paths(declaration, *protected_paths)
+    except ValueError as error:
+        raise OSError(str(error)) from error
+    for path in paths:
+        ancestor = path
+        while True:
+            try:
+                ancestor.stat()
+                break
+            except FileNotFoundError:
+                if ancestor == ancestor.parent:
+                    raise OSError('Protected storage backing filesystem is unconfirmed')
+                ancestor = ancestor.parent
+        if _mounted_uuid(declaration, backing_path=ancestor) != declaration['uuid']:
+            raise OSError('Protected storage backing filesystem is incorrect or unconfirmed: ' + str(path))
 
 
 def startup_required_filesystem(declaration, *protected_paths):
@@ -99,6 +131,7 @@ def startup_required_filesystem(declaration, *protected_paths):
     validate_required_filesystem(declaration)
     if declaration is None or not declaration['required']:
         return
+    validate_required_filesystem_paths(declaration, *protected_paths)
     identity = _mounted_uuid(declaration)
     if identity is None:
         try:

@@ -9,7 +9,7 @@ from lab_sync_acquisition.nats_configuration import AUTH_FIELDS, nats_connect_op
 
 from lab_sync_acquisition.communication import RuntimeParticipant, build_runtime_subject
 from lab_sync_acquisition.storage import SshRetrievalEndpoint
-from lab_sync_acquisition.acquisition_filesystem import validate_required_filesystem
+from lab_sync_acquisition.acquisition_filesystem import validate_required_filesystem, validate_required_filesystem_paths
 
 
 def _unique_object(pairs):
@@ -30,7 +30,7 @@ def create_installed_adapter(name, declaration):
         declaration.declared_capabilities, declaration.required)
 
 
-def validate_acquisition_node_configuration(data, *, adapters=None):
+def validate_acquisition_node_configuration(data, *, adapters=None, base_directory=None):
     """Validate the complete existing hardware document using adapter-owned constraints."""
     from lab_sync_acquisition.device import DeviceDeclaration
     required = {'node_id', 'role', 'local_storage_root', 'error_evidence_location', 'devices'}
@@ -42,6 +42,8 @@ def validate_acquisition_node_configuration(data, *, adapters=None):
     for key in ('node_id', 'role', 'local_storage_root', 'error_evidence_location'):
         if not isinstance(data[key], str) or not data[key].strip():
             raise ValueError('Node installation requires nonempty ' + key)
+    validate_required_filesystem_paths(data.get('required_filesystem'),
+        data['local_storage_root'], data['error_evidence_location'], base_directory=base_directory)
     build_runtime_subject(None, 'command', 'acquisition_node', data['node_id'], 'stop')
     if not isinstance(data['devices'], list) or not data['devices']:
         raise ValueError('Node installation requires a nonempty installed-device list')
@@ -68,7 +70,7 @@ def validate_acquisition_node_configuration(data, *, adapters=None):
 def read_acquisition_node_configuration(path):
     """Read and validate hardware JSON without opening hardware or constructing a node."""
     data = json.loads(Path(path).read_text(encoding='utf-8'), object_pairs_hook=_unique_object)
-    return validate_acquisition_node_configuration(data)
+    return validate_acquisition_node_configuration(data, base_directory=Path(path).absolute().parent)
 
 
 def _local_path(directory, value, field):
