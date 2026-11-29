@@ -300,7 +300,8 @@ class AcquisitionNode:
             raise ValueError("Node local storage root and identity must be configured")
         self._require_storage_filesystem(self._default_local_storage_root)
         return LocalStorageManager.read_historical_artifacts(
-            self._default_local_storage_root, self._node_id, session_id=session_id)
+            self._default_local_storage_root, self._node_id, session_id=session_id,
+            required_filesystem=self._required_filesystem)
 
     @service_operation()
     def read_storage_history(self, *, session_id: str) -> dict[str, Any]:
@@ -314,7 +315,8 @@ class AcquisitionNode:
             except OSError as error:
                 capacity = {"confirmed": False, "reason": str(error)}
             return {"inventory": inventory, "deletions": LocalStorageManager.read_deletion_operations(
-                self._default_local_storage_root, self._node_id, session_id=session_id), "capacity": capacity}
+                self._default_local_storage_root, self._node_id, session_id=session_id,
+                required_filesystem=self._required_filesystem), "capacity": capacity}
 
     @service_operation(new_work=True)
     def delete_original_artifacts(self, *, operation_id: str, request: dict[str, Any]) -> dict[str, Any]:
@@ -322,12 +324,12 @@ class AcquisitionNode:
         with self._reservation_lock:
             if self._default_local_storage_root is None:
                 raise ValueError("Node local storage root must be configured")
-            self._require_storage_filesystem(self._default_local_storage_root)
             sid = request.get("session_id")
             if sid in {self._session_id, self._reserved_for_session_id}:
                 raise RuntimeError("Originals still belong to active participation or cleanup obligations")
             return LocalStorageManager.delete_original_artifacts(
-                self._default_local_storage_root, self._node_id, operation_id=operation_id, request=request)
+                self._default_local_storage_root, self._node_id, operation_id=operation_id, request=request,
+                required_filesystem=self._required_filesystem)
 
     def deletion_evidence(self, *, session_id: str | None = None) -> tuple[RuntimeEvidenceMessage, ...]:
         """Reconstruct stable framework evidence from durable per-file outcomes after restart."""
@@ -335,9 +337,9 @@ class AcquisitionNode:
         import json
         if self._default_local_storage_root is None:
             return ()
-        self._require_storage_filesystem(self._default_local_storage_root)
         history = LocalStorageManager.read_deletion_operations(
-            self._default_local_storage_root, self._node_id, session_id=session_id)
+            self._default_local_storage_root, self._node_id, session_id=session_id,
+            required_filesystem=self._required_filesystem)
         if history["issues"]:
             raise RuntimeError("Deletion evidence history is damaged")
         return tuple(RuntimeEvidenceMessage(
@@ -401,7 +403,6 @@ class AcquisitionNode:
         root = root_path if root_path is not None else self._default_local_storage_root
         if root is None or not self._node_id:
             raise ValueError("Node local storage root and identity must be configured")
-        self._require_storage_filesystem(root)
         manager = LocalStorageManager(root, session_id, self._node_id)
         self.attach_local_storage_manager(manager, declarations)
         return manager
@@ -570,7 +571,6 @@ class AcquisitionNode:
         device_declarations: Iterable[DeviceDeclaration],
     ) -> None:
         """Attach Session-authorized storage without taking persistence ownership."""
-        self._require_storage_filesystem(manager.root_path)
         if manager.session_id != self._session_id or manager.acquisition_node_id != self._node_id:
             raise ValueError("Local storage Session/node identity does not match AcquisitionNode")
         if self._local_storage_manager is not None and self._local_storage_manager is not manager:
@@ -581,6 +581,7 @@ class AcquisitionNode:
                               if device.device_id == declaration.device_id), None)
             if installed is None or installed.scientific_products != declaration.scientific_products:
                 raise ValueError("Scientific products differ from installed device declarations")
+        manager.require_filesystem(self._required_filesystem)
         self._local_storage_manager = manager
         self._device_declarations = declarations
 
@@ -781,7 +782,6 @@ class AcquisitionNode:
         try:
             if not isinstance(configuration, ExperimentConfiguration) or self._local_storage_manager is None:
                 raise ValueError("Prepared local storage and Experiment configuration are required")
-            self._require_storage_filesystem(self._local_storage_manager.root_path)
             self._experiment_device_parameters(configuration)
             estimate = self.estimate_experiment_storage(scientific_outputs, configuration)
             if not estimate["valid"]:

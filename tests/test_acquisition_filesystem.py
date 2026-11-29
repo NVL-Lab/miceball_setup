@@ -16,6 +16,9 @@ from lab_sync_acquisition import acquisition_filesystem as filesystem
 from lab_sync_acquisition.local_storage import LocalStorageManager
 from lab_sync_acquisition.service_startup import load_acquisition_node
 from lab_sync_acquisition.session import ExperimentConfiguration
+from lab_sync_acquisition import (DeviceDeclaration, ScientificProductDeclaration,
+    ScientificOutputSelection, SynchronizationManager, ActiveExperimentRuntimeContext)
+from tests.test_scientific_acquisition_persistence import ScientificEventAdapter
 from scripts import install_framework as installer
 from tests.fakes import ReadyFakeAdapter
 
@@ -500,6 +503,267 @@ class NodeMountInstallationTests(unittest.TestCase):
                 installer._prepare_node_directories(self.root / 'node.json', settings)
         self.assertFalse((self.root / 'scientific').exists())
         self.assertFalse((self.root / 'errors').exists())
+
+
+class ConcreteStorageFilesystemTests(unittest.TestCase):
+    def setUp(self):
+        self.fixture = RequiredAcquisitionFilesystemTests()
+        self.fixture.setUp()
+        self.addCleanup(self.fixture.doCleanups)
+        self.root = self.fixture.root
+        self.data = self.fixture.data
+
+    def node(self, *, session='session', enabled=True):
+        adapter = ScientificEventAdapter()
+        adapter.initialize({})
+        product = ScientificProductDeclaration('events', 'events', {'value': 'number'}, 'jsonl')
+        declaration = DeviceDeclaration('camera', 'fake', True, True, ('events',), (product,))
+        node = AcquisitionNode(session, DeviceManager([adapter]), SynchronizationManager(),
+            node_id='node', role='acquisition', device_declarations=(declaration,),
+            default_local_storage_root=self.data, error_evidence_location=str(self.fixture.errors),
+            required_filesystem=self.fixture.declaration if enabled else None)
+        return node, declaration
+
+    def prepare(self, node, declaration, experiment='experiment'):
+        manager = node.prepare_local_storage('session', (declaration,))
+        node.start_runtime()
+        return manager, node.prepare_experiment_scientific_outputs(experiment,
+            (ScientificOutputSelection('camera', 'node', 'events'),),
+            configuration=ExperimentConfiguration(60, {'node': 1000000},
+                                                 participating_devices={'node': ['camera']}))
+
+    def seed_artifact(self):
+        manager = LocalStorageManager(self.data, 'old', 'node')
+        self.assertTrue(manager.check_ready().ready)
+        artifact = manager.create_stream(session_id='old', experiment_id='experiment', acquisition_node_id='node',
+            source_component_id='camera', data_product_id='events', artifact_type='events', schema={})
+        manager.finalize_all()
+        manager.cleanup()
+        return artifact
+
+    def deletion_request(self):
+        return {'session_id': 'old', 'experiment_ids': None, 'policy': 'manual',
+                'administrator_mode': True, 'confirmed': True, 'warning_acknowledged': True}
+
+    def test_foreign_session_and_experiment_destinations_never_create_streams(self):
+        for name, suffix in (('session', ('session',)), ('experiment', ('session', 'experiment'))):
+            with self.subTest(destination=name):
+                foreign = self.data.joinpath(*suffix)
+                foreign.mkdir(parents=True, exist_ok=True)
+                self.fixture.backing_overrides = {foreign: 'foreign-volume'}
+                with self.fixture.operating_system():
+                    node, declaration = self.node()
+                    rejected = False
+                    try:
+                        manager, report = self.prepare(node, declaration)
+                        rejected = not report.ready
+                    except OSError:
+                        rejected = True
+                    finally:
+                        if node.status()['is_running']:
+                            node.stop_runtime()
+                        if node.local_storage_manager is not None:
+                            node.local_storage_manager.cleanup()
+                self.assertTrue(rejected)
+                self.assertFalse(list(foreign.rglob('rows.jsonl')))
+
+    def test_foreign_stream_destination_is_identified_before_creation(self):
+        foreign = self.data / 'session' / 'experiment' / 'fixed-stream'
+        foreign.mkdir(parents=True)
+        self.fixture.backing_overrides[foreign] = 'foreign-volume'
+        with self.fixture.operating_system(), patch('lab_sync_acquisition.local_storage.uuid4',
+                                                     return_value=SimpleNamespace(hex='fixed-stream')):
+            node, declaration = self.node()
+            try:
+                _, report = self.prepare(node, declaration)
+                self.assertFalse(report.ready)
+                self.assertIn('filesystem', report.reason)
+            finally:
+                node.stop_runtime()
+                node.local_storage_manager.cleanup()
+        self.assertEqual(list(foreign.iterdir()), [])
+
+    def test_failure_evidence_file_on_foreign_filesystem_is_not_appended(self):
+        self.data.mkdir()
+        evidence = self.data / 'local_storage_evidence.jsonl'
+        evidence.write_text('preserved\n')
+        self.fixture.backing_overrides[evidence] = 'foreign-volume'
+        with self.fixture.operating_system():
+            node, declaration = self.node()
+            try:
+                _, report = self.prepare(node, declaration)
+                self.assertFalse(report.ready)
+            except OSError:
+                pass
+        self.assertEqual(evidence.read_text(), 'preserved\n')
+        self.assertFalse((self.data / 'session').exists())
+
+    def test_recording_preserves_rows_without_per_observation_inspection(self):
+        with self.fixture.operating_system():
+            node, declaration = self.node()
+            manager, report = self.prepare(node, declaration)
+            self.assertTrue(report.ready, report.reason)
+            try:
+                node.activate_experiment_runtime(ActiveExperimentRuntimeContext('experiment', 0, 60), ())
+                before = len(self.fixture.inspected_backing_paths)
+                for _ in range(3):
+                    self.assertEqual(node.run_one_iteration().scientific_observations, 1)
+                self.assertEqual(len(self.fixture.inspected_backing_paths), before)
+                manifest, = manager.manifests
+                manager.flush(manifest.storage_id)
+                self.assertEqual(len(Path(manifest.local_storage_path).read_text().splitlines()), 3)
+            finally:
+                node.stop_runtime()
+                manager.cleanup()
+
+    def test_historical_foreign_subtree_is_not_read_or_deleted(self):
+        artifact = self.seed_artifact()
+        foreign = self.data / 'old'
+        self.fixture.backing_overrides[foreign] = 'foreign-volume'
+        original = Path(artifact.local_storage_path)
+        with self.fixture.operating_system():
+            node, _ = self.node()
+            report = node.read_historical_artifacts(session_id='old')
+            self.assertTrue(report['issues'])
+            self.assertFalse(any(e['identity_confirmed'] for e in report['artifacts']))
+            with self.assertRaises((OSError, RuntimeError)):
+                node.delete_original_artifacts(operation_id='blocked', request=self.deletion_request())
+        self.assertTrue(original.exists())
+        self.assertFalse((self.data / 'deletion_operations').exists())
+
+    def test_legacy_recording_never_requires_mount_inspection(self):
+        with patch.object(filesystem.subprocess, 'run', side_effect=AssertionError('Unexpected filesystem inspection')):
+            node, declaration = self.node(enabled=False)
+            manager, report = self.prepare(node, declaration)
+            self.assertTrue(report.ready, report.reason)
+            try:
+                node.activate_experiment_runtime(ActiveExperimentRuntimeContext('experiment', 0, 60), ())
+                self.assertEqual(node.run_one_iteration().scientific_observations, 1)
+            finally:
+                node.stop_runtime()
+                manager.cleanup()
+
+    def test_hdf5_recording_keeps_verified_handle_without_per_frame_inspection(self):
+        import h5py
+        import numpy as np
+        with self.fixture.operating_system():
+            manager = LocalStorageManager(self.data, 'session', 'node')
+            manager.require_filesystem(self.fixture.declaration)
+            self.assertTrue(manager.check_ready().ready)
+            artifact = manager.create_stream(session_id='session', experiment_id='experiment',
+                acquisition_node_id='node', source_component_id='camera', data_product_id='frames',
+                artifact_type='camera_frames', schema={'frame_shape': [2, 2], 'frame_dtype': 'uint8'},
+                storage_format='hdf5')
+            try:
+                before = len(self.fixture.inspected_backing_paths)
+                for index in range(2):
+                    manager.append_rows(artifact.storage_id, [{'session_time_s': float(index),
+                        'experiment_time_s': float(index), 'acquisition_node_local_time_s': float(index),
+                        'timestamp_status': 'runtime_timestamped', 'experiment_id': 'experiment',
+                        'frame_index': index, 'frame': np.full((2, 2), index, dtype='uint8')}])
+                self.assertEqual(len(self.fixture.inspected_backing_paths), before)
+                manager.finalize_all()
+                with h5py.File(artifact.local_storage_path, 'r') as saved:
+                    self.assertEqual(saved['frames'].shape, (2, 2, 2))
+                    np.testing.assert_array_equal(saved['frames'][1], np.ones((2, 2), dtype='uint8'))
+            finally:
+                manager.cleanup()
+
+    def test_separate_failure_destination_does_not_block_valid_scientific_preparation(self):
+        self.fixture.errors.mkdir()
+        self.fixture.backing_overrides[self.fixture.errors] = 'foreign-volume'
+        with self.fixture.operating_system():
+            node, declaration = self.node()
+            manager = node.prepare_local_storage('session', (declaration,))
+            self.assertTrue(manager.check_ready().ready)
+            self.assertFalse(node.check_ready()['ready'])
+            with self.assertRaisesRegex(RuntimeError, 'failure evidence location'):
+                node.start_runtime()
+            self.assertEqual(list(self.fixture.errors.iterdir()), [])
+            self.fixture.backing_overrides.clear()
+            self.assertTrue(node.check_ready()['ready'])
+            self.assertIs(node.local_storage_manager, manager)
+            manager.cleanup()
+
+    def test_historical_readback_and_deletion_keep_authoritative_outcomes(self):
+        artifact = self.seed_artifact()
+        with self.fixture.operating_system():
+            node, _ = self.node()
+            report = node.read_historical_artifacts(session_id='old')
+            self.assertTrue(report['artifacts'][0]['identity_confirmed'])
+            outcome = node.delete_original_artifacts(operation_id='delete-old', request=self.deletion_request())
+            self.assertTrue(outcome['finished'])
+            self.assertEqual(outcome['files'][0]['status'], 'deleted')
+            history = node.read_storage_history(session_id='old')['deletions']
+            self.assertEqual(history['issues'], [])
+            self.assertEqual(history['operations'][0], outcome)
+        self.assertFalse(Path(artifact.local_storage_path).exists())
+
+    def test_deletion_intent_failure_keeps_original_untouched(self):
+        artifact = self.seed_artifact()
+        from lab_sync_acquisition import local_storage
+        with self.fixture.operating_system():
+            node, _ = self.node()
+            with patch.object(local_storage.os, 'fsync', side_effect=OSError('durability unavailable')):
+                with self.assertRaises(OSError):
+                    node.delete_original_artifacts(operation_id='failed-intent', request=self.deletion_request())
+        self.assertTrue(Path(artifact.local_storage_path).exists())
+
+    def test_deletion_duplicate_after_replacement_reads_exact_outcome_without_unlink(self):
+        artifact = self.seed_artifact()
+        with self.fixture.operating_system():
+            node, _ = self.node()
+            first = node.delete_original_artifacts(operation_id='duplicate', request=self.deletion_request())
+            replacement, _ = self.node()
+            unlink = Path.unlink
+            def no_repeated_unlink(path, *args, **kwargs):
+                self.assertNotEqual(path, Path(artifact.local_storage_path))
+                return unlink(path, *args, **kwargs)
+            with patch.object(Path, 'unlink', no_repeated_unlink):
+                repeated = replacement.delete_original_artifacts(operation_id='duplicate', request=self.deletion_request())
+            self.assertEqual(repeated, first)
+
+    def test_interrupted_deletion_outcome_remains_unconfirmed_after_replacement(self):
+        artifact = self.seed_artifact()
+        from lab_sync_acquisition import local_storage
+        with self.fixture.operating_system():
+            node, _ = self.node()
+            with patch.object(local_storage.os, 'replace', side_effect=OSError('outcome publication interrupted')):
+                with self.assertRaises(OSError):
+                    node.delete_original_artifacts(operation_id='interrupted', request=self.deletion_request())
+            replacement, _ = self.node()
+            history = replacement.read_storage_history(session_id='old')['deletions']
+            self.assertFalse(history['operations'][0]['finished'])
+            self.assertEqual(history['reconciliation'][0]['status'], 'missing_deletion_unconfirmed')
+        self.assertFalse(Path(artifact.local_storage_path).exists())
+
+    def test_foreign_deletion_directory_cannot_receive_intent_or_hide_uncertainty(self):
+        self.data.mkdir()
+        foreign = self.data / 'deletion_operations'
+        foreign.mkdir()
+        self.fixture.backing_overrides[foreign] = 'foreign-volume'
+        with self.fixture.operating_system():
+            node, _ = self.node()
+            with self.assertRaises(OSError):
+                node.deletion_evidence()
+            with self.assertRaises(OSError):
+                node.delete_original_artifacts(operation_id='blocked', request={'session_id': 'old'})
+        self.assertEqual(list(foreign.iterdir()), [])
+
+    def test_preconstructed_manager_inherits_requirement_without_allowing_removal(self):
+        with self.fixture.operating_system():
+            node, declaration = self.node()
+            manager = LocalStorageManager(self.data, 'session', 'node')
+            node.attach_local_storage_manager(manager, (declaration,))
+            manager.require_filesystem(None)
+            foreign = self.data / 'session' / 'experiment'
+            foreign.mkdir(parents=True)
+            self.fixture.backing_overrides[foreign] = 'foreign-volume'
+            with self.assertRaises(OSError):
+                manager.create_stream(session_id='session', experiment_id='experiment', acquisition_node_id='node',
+                    source_component_id='camera', data_product_id='events', artifact_type='events', schema={})
+            self.assertEqual(list(foreign.iterdir()), [])
+            manager.cleanup()
 
 
 if __name__ == '__main__':

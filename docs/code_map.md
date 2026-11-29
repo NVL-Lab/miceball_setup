@@ -399,14 +399,14 @@ contradictory historical ownership requires administrator mode, not inference.
 - AcquisitionNode.read_storage_history(*, session_id): Reads historical exact-original inventory, capacity and durable deletion operations without device preparation or Session rebinding.
 - AcquisitionNode.delete_original_artifacts(*, operation_id, request): Applies current node participation/cleanup safety under its existing reservation lock and delegates physical deletion to LocalStorageManager.
 - AcquisitionNode.deletion_evidence(*, session_id=None): Reconstructs stable persistent framework-scoped evidence from durable local operation records, including after restart.
-- LocalStorageManager.read_deletion_operations(root_path, acquisition_node_id, *, session_id=None): Validates complete admitted per-file history and reconciles pending originals by their recorded file identity, retaining missing/replacement uncertainty without modifying files or automatically retrying deletion.
-- LocalStorageManager.delete_original_artifacts(root_path, acquisition_node_id, *, operation_id, request): Revalidates exact original files, durably records admitted intent before unlink, records per-file outcomes and never repeats physical execution for a duplicate operation ID.
-- local_storage._deletion_record_path: Validates operation identifiers and contains operation records within the configured node storage root.
-- local_storage._write_deletion_record: Fsyncs initial intent and atomically replaces/readback-checks subsequent local outcomes.
+- LocalStorageManager.read_deletion_operations(root_path, acquisition_node_id, *, session_id=None, required_filesystem=None): Checks optional backing identity before reading admitted per-file history and reconciling pending originals without automatic retries.
+- LocalStorageManager.delete_original_artifacts(root_path, acquisition_node_id, *, operation_id, request, required_filesystem=None): Verifies concrete original and operation-record filesystems, preserves durable intent/outcomes and never repeats physical execution for a duplicate operation ID.
+- local_storage._deletion_record_path(root, operation_id, required_filesystem=None): Validates operation identifiers and contains/verifies operation-record paths before access.
+- local_storage._write_deletion_record(path, record, *, initial=False, required_filesystem=None): Verifies intent/temporary/outcome destinations before directory creation, preserving existing fsync, atomic replacement and readback.
 - local_storage._sync_deletion_directories: Confirms local operation-file directory entries where supported, shared by writes and duplicate-outcome durability confirmation.
-- local_storage._read_deletion_record: Validates durable operation scope, file identities and outcomes without inventing success for damaged or contradictory records.
+- local_storage._read_deletion_record(root, node_id, path, required_filesystem=None): Checks concrete backing identities while validating durable scope, file identities and outcomes without inventing success.
 - local_storage._validate_deletion_request: Shares existing Session/Experiment selection, cooperative operator, confirmation and policy validation between admission and retained-record checks.
-- local_storage._deletion_inventory_scope: Establishes the complete local subset from authoritative cross-Session inventory and rejects changed or incomplete scoped targets.
+- local_storage._deletion_inventory_scope(root, node_id, request, required_filesystem=None): Uses guarded cross-Session inventory to establish the complete local subset and reject changed, unavailable or incomplete targets.
 - local_storage.validate_deletion_operation(record, *, manifests=None): Checks complete admitted-target and per-file outcome coverage, optionally against an independently obtained exact inventory, without claiming physical success.
 - local_storage.validate_deletion_evidence(message): Checks the complete operation payload, original producer/framework scope and existing content-derived evidence identity before intake, preservation or historical archive confirmation.
 - PersistentStorageManager.list_storage_sessions(): Enumerates existing candidates and capacity through existing saved-Session mechanisms without another registry.
@@ -1743,7 +1743,7 @@ guarantee remain deferred. M014/W034 retain completed Slice 27 scope and status.
 - AcquisitionNode.default_local_storage_root: Exposes the explicitly configured persistent root without mutation by Session overrides.
 - AcquisitionNode.node_id: Exposes the configured AcquisitionNode identity used by scientific output selections.
 - AcquisitionNode.local_storage_manager: Exposes the Session-attached local persistence collaborator without transferring persistence ownership.
-- AcquisitionNode.attach_local_storage_manager: Attaches one Session-authorized LocalStorageManager after checking Session/node and installed product identities and preventing manager replacement.
+- AcquisitionNode.attach_local_storage_manager: Checks Session/node/product identity, binds the existing mounted-storage requirement to the storage owner and prevents manager replacement.
 - AcquisitionNode.prepare_experiment_scientific_outputs: Serializes preparation with cleanup under the existing reservation lock, rejects a stopped Session runtime, and returns ServiceReadiness after preparing explicit products without replacing the Session baseline.
 - AcquisitionNode._prepare_experiment_scientific_outputs: Performs admitted device and scientific-stream preparation while its public caller holds the reservation lock, retaining partial products and cleanup failures.
 - AcquisitionNode.scientific_output_storage_ids: Returns a readback copy of Experiment/device/product associations with LocalStorageManager runtime write handles.
@@ -2968,12 +2968,13 @@ Storage GUI integration and remaining deployment validation.
 - LocalStorageEvidence: Immutable plain-data evidence for local stream, manifest, write, finalization, and cleanup operations.
 - LocalStorageCompletionSummary: Immutable plain-data summary of local finalization without implying global Session Record completion.
 - LocalStorageManager: Owns explicitly selected JSONL or fixed-shape HDF5 incremental local stream persistence with bounded buffering, append-time flush intervals, manifests, evidence, readiness, cleanup, and finalization for one Session and co-located AcquisitionNode.
+- LocalStorageManager.require_filesystem(declaration): Binds a copied optional node requirement for future concrete file operations without allowing its replacement or removal; the constructor is unchanged.
 - LocalStorageManager.check_ready: Verifies that the configured local persistence root is writable using the shared ServiceReadiness contract.
-- LocalStorageManager.read_historical_artifacts(root_path, acquisition_node_id, *, session_id=None): Statelessly reads historical artifact manifests and metadata, checks identities and exact scientific source paths across the configured root before Session filtering, and reports missing, inconsistent or aliased sources without claiming logical recording membership, preservation or deletion eligibility.
-- _historical_path: Checks a persisted inventory path for configured-root containment and unresolved aliases without relocating it.
+- LocalStorageManager.read_historical_artifacts(root_path, acquisition_node_id, *, session_id=None, required_filesystem=None): Prunes unverified filesystem subtrees before descent and verifies concrete records/sources while retaining existing identity reconciliation before Session filtering.
+- _historical_path(path, root, required_filesystem=None): Checks configured-root containment, aliases and optional backing identity before historical path access.
 - _read_inventory_record: Reads an inventory JSON object while rejecting duplicate fields and nonfinite values.
-- _register_historical_source: Registers exact source paths and regular-file identities after checking manifest ownership, directory identity and path safety, independently of auxiliary manifest fields and sidecars.
-- _read_historical_artifact: Reads the manifest, retains safely established source claims before complete artifact validation, and cross-checks remaining manifest and metadata requirements before confirming identity.
+- _register_historical_source(entry, manifest_path, root, node_id, sources, required_filesystem=None): Verifies concrete source backing before registering safe source claims independently of auxiliary fields.
+- _read_historical_artifact(entry, root, node_id, claims, sources, required_filesystem=None): Guards concrete manifest/sidecar/managed/source paths while preserving existing scientific identity reconciliation.
 - LocalStorageManager.create_stream: Creates one framework scientific file and manifest using keyword-only `storage_format="jsonl"` or `"hdf5"` (explicit HDF5 shape/dtype), with `external_artifact_path=None`; the obsolete combined external-file argument is removed and external files/timing files require separate manifests.
 - LocalStorageManager.append_rows: Validates scientific timing/context and appends JSONL plain-data rows or HDF5 rows containing a NumPy `frame`, integer `frame_index`, and plain per-frame metadata by storage ID.
 - LocalStorageManager.flush: Flushes current writes without finalizing, counting complete JSONL file writes separately from rows whose durability is confirmed by successful file flush and `fsync`.
@@ -2981,6 +2982,15 @@ Storage GUI integration and remaining deployment validation.
 - LocalStorageManager.finalize_all: Finalizes all created streams and returns a local-only completion summary.
 - LocalStorageManager.cleanup: Flushes and closes open local stream resources without deletion and records cleanup completion or failure evidence.
 - LocalStorageManager._jsonl_completion_details: Reports JSONL row accounting and write status for failure evidence, manifests, and summaries, leaving `row_count` unknown when a write or file flush leaves an uncertain tail.
+- LocalStorageManager._write_manifest: Verifies the concrete manifest destination before path-based manifest publication, independently of the open scientific handle.
+- LocalStorageManager._record_evidence: Retains evidence in memory and verifies the concrete local evidence-file destination before opening it, including failure reporting.
+
+Decision 459 concrete-destination correction: stream directories and JSONL/HDF5,
+metadata, manifest and local evidence paths use the existing shared verifier before
+creation/opening. Appends/flushes use verified open handles without per-observation
+inspection. The separate configured failure directory retains node readiness/start
+checks; historical traversal and deletion propagate the same optional requirement.
+Developer verification is not independent validation/audit or deployment closure.
 
 ## src/lab_sync_acquisition/acquisition_filesystem.py
 

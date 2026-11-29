@@ -76,6 +76,18 @@ acceptance and premature protected-parent creation). Bounded corrections have
 developer regression coverage; independent correction validation and the separate
 independent audit remain pending. That review was not the required independent audit.
 
+The subsequent audit found an additional concrete artifact-path bypass beneath a
+valid scientific root. Its correction binds the node's existing requirement to
+LocalStorageManager: concrete stream directories/files, metadata, manifest and local
+failure-evidence file opens are verified, and historical traversal/deletion rejects
+unverified subtrees and originals. Existing open scientific handles are reused;
+there is no per-frame inspection or continuous mount monitoring. Standalone storage
+managers remain legacy by default and can explicitly bind the same declaration via
+`require_filesystem(declaration)`. Static historical/deletion APIs accept optional
+`required_filesystem`; node callers supply it automatically. Separate error-directory
+readiness remains distinct from valid scientific preparation. Independent validation
+and audit of this correction, and actual Linux/Jetson verification, remain pending.
+
 **Decisions 456-457 bounded software closure (November 28, 2026), not deployment conversion instructions:**
 [Decision 456](architecture_decisions.md#decision-456-communication-retention-scientific-preservation-and-operational-recovery-have-distinct-lifetimes)
 separates broker delivery obligations, permanent scientific evidence and temporary

@@ -17,6 +17,7 @@ from typing import Any, Iterable
 from uuid import uuid4
 
 from lab_sync_acquisition.service_readiness import ServiceReadiness
+from lab_sync_acquisition.acquisition_filesystem import validate_required_filesystem, verify_required_filesystem
 
 
 REQUIRED_SCIENTIFIC_ROW_FIELDS = frozenset(
@@ -350,13 +351,14 @@ class _OpenStream:
     durable_row_count: int = 0
 
 
-def _historical_path(path: Path, root: Path) -> Path:
+def _historical_path(path: Path, root: Path, required_filesystem=None) -> Path:
     """Reject escaped or aliased persisted paths rather than remapping originals."""
     resolved = path.resolve()
     if not resolved.is_relative_to(root):
         raise ValueError("path_outside_storage_root")
     if resolved != path.absolute():
         raise ValueError("path_alias_unresolved")
+    verify_required_filesystem(required_filesystem, resolved)
     return resolved
 
 
@@ -383,11 +385,11 @@ def _read_inventory_record(path: Path) -> dict[str, Any]:
     return value
 
 
-def _deletion_record_path(root: Path, operation_id: str) -> Path:
+def _deletion_record_path(root: Path, operation_id: str, required_filesystem=None) -> Path:
     if (not isinstance(operation_id, str) or not operation_id.strip()
             or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for c in operation_id)):
         raise ValueError("Deletion operation_id must be a nonempty safe identifier")
-    return _historical_path(root / "deletion_operations" / (operation_id + ".json"), root)
+    return _historical_path(root / "deletion_operations" / (operation_id + ".json"), root, required_filesystem)
 
 
 def _sync_deletion_directories(path: Path) -> None:
@@ -401,11 +403,12 @@ def _sync_deletion_directories(path: Path) -> None:
                 os.close(descriptor)
 
 
-def _write_deletion_record(path: Path, record: dict, *, initial=False) -> None:
+def _write_deletion_record(path: Path, record: dict, *, initial=False, required_filesystem=None) -> None:
     """Fsync intent before unlink; atomically replace outcomes without losing intent."""
-    path.parent.mkdir(exist_ok=True)
     temporary = path.with_suffix(".pending")
-    _historical_path(temporary, path.parent.parent)
+    _historical_path(temporary, path.parent.parent, required_filesystem)
+    verify_required_filesystem(required_filesystem, path, path.parent)
+    path.parent.mkdir(exist_ok=True)
     destination = path if initial else temporary
     with destination.open("x" if initial else "w", encoding="utf-8") as output:
         json.dump(record, output, sort_keys=True, allow_nan=False)
@@ -502,9 +505,10 @@ def validate_deletion_evidence(message) -> None:
         raise ValueError("Deletion evidence identity or producer scope is inconsistent")
 
 
-def _deletion_inventory_scope(root, node_id, request):
+def _deletion_inventory_scope(root, node_id, request, required_filesystem=None):
     sid, experiments = _validate_deletion_request(request)
-    inventory = LocalStorageManager.read_historical_artifacts(root, node_id, session_id=sid)
+    inventory = LocalStorageManager.read_historical_artifacts(root, node_id, session_id=sid,
+                                                           required_filesystem=required_filesystem)
     selected = [e for e in inventory["artifacts"] if experiments is None
                 or Path(e["manifest_path"]).relative_to(root).parts[1] in experiments]
     if (inventory["issues"] or not selected or any(not e["identity_confirmed"] for e in selected)
@@ -517,21 +521,22 @@ def _deletion_inventory_scope(root, node_id, request):
     return selected
 
 
-def _read_deletion_record(root: Path, node_id: str, path: Path) -> dict:
-    record = _read_inventory_record(_historical_path(path, root))
+def _read_deletion_record(root: Path, node_id: str, path: Path, required_filesystem=None) -> dict:
+    record = _read_inventory_record(_historical_path(path, root, required_filesystem))
     if (record.get("acquisition_node_id") != node_id
             or path != _deletion_record_path(root, record.get("operation_id"))):
         raise ValueError("Invalid deletion operation identity")
-    selected = _deletion_inventory_scope(root, node_id, record["request"])
+    selected = _deletion_inventory_scope(root, node_id, record["request"], required_filesystem)
     validate_deletion_operation(record, manifests=[e["manifest"] for e in selected])
     for item in record["files"]:
-        original = _historical_path(Path(item["original_path"]), root)
+        original = _historical_path(Path(item["original_path"]), root, required_filesystem)
         if item["status"] == "deleted" and original.exists():
             raise ValueError("A confirmed deleted original has reappeared")
     return record
 
 
-def _register_historical_source(entry, manifest_path: Path, root: Path, node_id: str, sources: dict) -> Path:
+def _register_historical_source(entry, manifest_path: Path, root: Path, node_id: str, sources: dict,
+                                required_filesystem=None) -> Path:
     """Retain a safely scoped source claim independently of artifact completeness."""
     data = entry["manifest"]
     expected = tuple(data.get(key) for key in ("session_id", "experiment_id", "storage_id"))
@@ -542,7 +547,7 @@ def _register_historical_source(entry, manifest_path: Path, root: Path, node_id:
     source = data.get("local_storage_path") if external is None else external
     if not isinstance(source, str) or not source.strip():
         raise ValueError("invalid_scientific_source")
-    original = _historical_path(Path(source), root)
+    original = _historical_path(Path(source), root, required_filesystem)
     if external is None and original.parent != manifest_path.parent:
         raise ValueError("inconsistent_local_scientific_source")
     entry["original_path"] = str(original)
@@ -560,9 +565,10 @@ def _register_historical_source(entry, manifest_path: Path, root: Path, node_id:
     return original
 
 
-def _read_historical_artifact(entry, root: Path, node_id: str, claims: dict, sources: dict) -> None:
+def _read_historical_artifact(entry, root: Path, node_id: str, claims: dict, sources: dict,
+                              required_filesystem=None) -> None:
     """Retain safe claims first; only a complete manifest/sidecar can confirm identity."""
-    manifest_path = _historical_path(Path(entry["manifest_path"]), root)
+    manifest_path = _historical_path(Path(entry["manifest_path"]), root, required_filesystem)
     if not manifest_path.exists():
         raise ValueError("missing_manifest")
     data = _read_inventory_record(manifest_path)
@@ -571,7 +577,7 @@ def _read_historical_artifact(entry, root: Path, node_id: str, claims: dict, sou
         value = data.get(field)
         if isinstance(value, str) and value.strip():
             claims.setdefault((field, value), []).append(entry)
-    original = _register_historical_source(entry, manifest_path, root, node_id, sources)
+    original = _register_historical_source(entry, manifest_path, root, node_id, sources, required_filesystem)
 
     fields = ("artifact_manifest_id", "source_component_id", "artifact_type", "lifecycle_state",
               "local_storage_path")
@@ -585,8 +591,8 @@ def _read_historical_artifact(entry, root: Path, node_id: str, claims: dict, sou
     manifest = ArtifactManifest.from_dict(data)
     if manifest.lifecycle_state not in {"open", "finalized"}:
         raise ValueError("unknown_artifact_lifecycle_state")
-    metadata_path = _historical_path(manifest_path.with_name("metadata.json"), root)
-    managed = [_historical_path(Path(p), root) for p in manifest.local_managed_paths]
+    metadata_path = _historical_path(manifest_path.with_name("metadata.json"), root, required_filesystem)
+    managed = [_historical_path(Path(p), root, required_filesystem) for p in manifest.local_managed_paths]
     if manifest_path not in managed or metadata_path not in managed or len(set(managed)) != len(managed):
         raise ValueError("inconsistent_managed_paths")
     if manifest.external_artifact_path is None and original not in managed:
@@ -637,6 +643,20 @@ class LocalStorageManager:
         self._max_flush_interval_s = max_flush_interval_s
         self._streams: dict[str, _OpenStream] = {}
         self._evidence: tuple[LocalStorageEvidence, ...] = ()
+        self._required_filesystem = None
+
+    def require_filesystem(self, declaration) -> None:
+        """Bind the node's existing storage requirement without permitting its removal or replacement."""
+        validate_required_filesystem(declaration)
+        if declaration is None or not declaration['required']:
+            return
+        if self._required_filesystem is not None and self._required_filesystem != declaration:
+            raise ValueError('Local storage filesystem requirement cannot be replaced')
+        paths = [self._root_path, self._root_path / self._session_id,
+                 self._root_path / "local_storage_evidence.jsonl"]
+        paths.extend(Path(path) for stream in self._streams.values() for path in stream.manifest.local_managed_paths)
+        verify_required_filesystem(declaration, *paths)
+        self._required_filesystem = deepcopy(declaration)
 
     @property
     def root_path(self) -> Path:
@@ -664,6 +684,7 @@ class LocalStorageManager:
         acquisition_node_id: str,
         *,
         session_id: str | None = None,
+        required_filesystem=None,
     ) -> dict[str, Any]:
         """Inspect persisted manifests without creating or attaching a Session owner.
 
@@ -686,6 +707,7 @@ class LocalStorageManager:
                   "artifacts": [], "issues": [],
                   "recording_associations": "unresolved: manifests identify files, not logical recordings"}
         try:
+            verify_required_filesystem(required_filesystem, root)
             root = root.resolve()
             report["root_path"] = str(root)
             if not root.is_dir():
@@ -695,8 +717,12 @@ class LocalStorageManager:
             return report
         administrative = {root / "local_storage_evidence.jsonl"}
         operation_directory = root / "deletion_operations"
-        if operation_directory.is_dir() and not operation_directory.is_symlink() and not operation_directory.is_junction():
-            administrative.update(operation_directory.iterdir())
+        try:
+            verify_required_filesystem(required_filesystem, operation_directory)
+            if operation_directory.is_dir() and not operation_directory.is_symlink() and not operation_directory.is_junction():
+                administrative.update(operation_directory.iterdir())
+        except (OSError, ValueError, RuntimeError) as error:
+            report['issues'].append({'path': str(operation_directory), 'reason': str(error)})
         entries = report["artifacts"]
         claims: dict[tuple, list] = {}
         sources: dict[tuple, list] = {}
@@ -713,6 +739,12 @@ class LocalStorageManager:
                 if child.is_symlink() or child.is_junction():
                     children.remove(name)
                     report["issues"].append({"path": str(child), "reason": "directory_alias_not_followed"})
+                    continue
+                try:
+                    verify_required_filesystem(required_filesystem, child)
+                except (OSError, ValueError, RuntimeError) as error:
+                    children.remove(name)
+                    report['issues'].append({'path': str(child), 'reason': str(error)})
             depth = len(location.relative_to(root).parts)
             if depth != 3 and not {"artifact_manifest.json", "metadata.json"}.intersection(files):
                 continue
@@ -723,7 +755,7 @@ class LocalStorageManager:
             entries.append(entry)
             administrative.update((location / "artifact_manifest.json", location / "metadata.json"))
             try:
-                _read_historical_artifact(entry, root, acquisition_node_id, claims, sources)
+                _read_historical_artifact(entry, root, acquisition_node_id, claims, sources, required_filesystem)
             except (OSError, ValueError, TypeError, KeyError, RuntimeError) as error:
                 entry["issues"].append(str(error))
 
@@ -737,6 +769,7 @@ class LocalStorageManager:
         admin_files = set()
         for path in administrative:
             try:
+                verify_required_filesystem(required_filesystem, path)
                 info = path.stat(follow_symlinks=False)
                 if stat.S_ISREG(info.st_mode) and info.st_ino:
                     admin_files.add((info.st_dev, info.st_ino))
@@ -762,21 +795,22 @@ class LocalStorageManager:
 
     @staticmethod
     def read_deletion_operations(root_path: str | Path, acquisition_node_id: str,
-                                 *, session_id: str | None = None) -> dict[str, Any]:
+                                 *, session_id: str | None = None, required_filesystem=None) -> dict[str, Any]:
         """Read durable outcomes; interrupted unlink is uncertainty, never automatic retry."""
+        verify_required_filesystem(required_filesystem, root_path)
         root = Path(root_path).resolve()
-        directory = _historical_path(root / "deletion_operations", root)
+        directory = _historical_path(root / "deletion_operations", root, required_filesystem)
         report = {"operations": [], "issues": [], "reconciliation": []}
         if not directory.exists():
             return report
         for path in sorted(directory.glob("*.json")):
             try:
-                record = _read_deletion_record(root, acquisition_node_id, path)
+                record = _read_deletion_record(root, acquisition_node_id, path, required_filesystem)
                 if session_id is None or record["request"]["session_id"] == session_id:
                     report["operations"].append(record)
                     for item in record["files"]:
                         if item["status"] == "pending":
-                            original = _historical_path(Path(item["original_path"]), root)
+                            original = _historical_path(Path(item["original_path"]), root, required_filesystem)
                             status = "missing_deletion_unconfirmed"
                             if original.exists():
                                 info = original.stat()
@@ -792,29 +826,31 @@ class LocalStorageManager:
 
     @staticmethod
     def delete_original_artifacts(root_path: str | Path, acquisition_node_id: str, *,
-                                  operation_id: str, request: dict[str, Any]) -> dict[str, Any]:
+                                  operation_id: str, request: dict[str, Any], required_filesystem=None) -> dict[str, Any]:
         """Execute one admitted exact scope; the AcquisitionNode serializes local safety.
 
         Duplicate operation IDs only read outcomes. A new linked explicit request is
         required to retry remaining originals after failure, interruption or restart.
         """
+        verify_required_filesystem(required_filesystem, root_path)
         root = Path(root_path).resolve(strict=True)
-        path = _deletion_record_path(root, operation_id)
+        path = _deletion_record_path(root, operation_id, required_filesystem)
         request = deepcopy(request)
-        selected = _deletion_inventory_scope(root, acquisition_node_id, request)
+        selected = _deletion_inventory_scope(root, acquisition_node_id, request, required_filesystem)
         sid = request["session_id"]
         request["artifact_manifests"] = [e["manifest"] for e in selected]
         if path.exists():
-            record = _read_deletion_record(root, acquisition_node_id, path)
+            record = _read_deletion_record(root, acquisition_node_id, path, required_filesystem)
             if record["request"] != request:
                 raise ValueError("Conflicting deletion operation identity")
             with path.open("r+b") as saved:
                 os.fsync(saved.fileno())
             _sync_deletion_directories(path)
-            if _read_deletion_record(root, acquisition_node_id, path) != record:
+            if _read_deletion_record(root, acquisition_node_id, path, required_filesystem) != record:
                 raise RuntimeError("Deletion outcome changed during durability confirmation")
             return record
-        history = LocalStorageManager.read_deletion_operations(root, acquisition_node_id)
+        history = LocalStorageManager.read_deletion_operations(root, acquisition_node_id,
+                                                             required_filesystem=required_filesystem)
         if history["issues"]:
             raise RuntimeError("Deletion operation history is damaged; outcomes are unconfirmed")
         prior_id = request.get("retry_of")
@@ -865,12 +901,12 @@ class LocalStorageManager:
                   "request": request, "files": targets, "finished": False, "recorded_at": time(),
                   "admission": {"exact_originals_confirmed": True, "local_safety_confirmed": True}}
         validate_deletion_operation(record)
-        _write_deletion_record(path, record, initial=True)
+        _write_deletion_record(path, record, initial=True, required_filesystem=required_filesystem)
         for item in record["files"]:
             if item["status"] != "pending":
                 continue
             try:
-                original = _historical_path(Path(item["original_path"]), root)
+                original = _historical_path(Path(item["original_path"]), root, required_filesystem)
                 info = original.stat()
                 if [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns] != item["file_identity"]:
                     raise RuntimeError("Original changed after admission")
@@ -888,17 +924,19 @@ class LocalStorageManager:
                 item.update(status="failed", error=str(error))
             except RuntimeError as error:
                 item.update(status="unconfirmed", error=str(error))
-            _write_deletion_record(path, record)
+            _write_deletion_record(path, record, required_filesystem=required_filesystem)
         record["finished"] = True
-        _write_deletion_record(path, record)
+        _write_deletion_record(path, record, required_filesystem=required_filesystem)
         return record
 
     def check_ready(self) -> ServiceReadiness:
         """Verify that the configured local root can preserve data."""
 
         try:
-            self._root_path.mkdir(parents=True, exist_ok=True)
             probe = self._root_path / f".readiness-{uuid4().hex}"
+            verify_required_filesystem(self._required_filesystem, self._root_path,
+                self._root_path / self._session_id, self._root_path / "local_storage_evidence.jsonl", probe)
+            self._root_path.mkdir(parents=True, exist_ok=True)
             probe.write_text("ready", encoding="utf-8")
             probe.unlink()
         except OSError as error:
@@ -982,6 +1020,8 @@ class LocalStorageManager:
         )
         rows_file: IO[str] | None = None
         try:
+            verify_required_filesystem(self._required_filesystem, stream_dir, rows_path,
+                                      metadata_path, manifest_path, self._root_path / "local_storage_evidence.jsonl")
             stream_dir.mkdir(parents=True, exist_ok=False)
             metadata_path.write_text(
                 json.dumps(metadata, indent=2), encoding="utf-8"
@@ -1370,6 +1410,7 @@ class LocalStorageManager:
 
     def _write_manifest(self, manifest: ArtifactManifest) -> None:
         manifest_path = Path(manifest.local_managed_paths[2])
+        verify_required_filesystem(self._required_filesystem, manifest_path)
         manifest_path.write_text(
             json.dumps(manifest.to_dict(), indent=2), encoding="utf-8"
         )
@@ -1439,6 +1480,7 @@ class LocalStorageManager:
         )
         self._evidence += (evidence,)
         evidence_path = self._root_path / "local_storage_evidence.jsonl"
+        verify_required_filesystem(self._required_filesystem, evidence_path)
         with evidence_path.open("a", encoding="utf-8") as evidence_file:
             evidence_file.write(json.dumps(evidence.to_dict()))
             evidence_file.write("\n")
