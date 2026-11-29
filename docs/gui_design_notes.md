@@ -1,5 +1,47 @@
 # Future GUI Design Notes
 
+## Connected preparation and autonomous completion corrections (developer implementation)
+
+The 2026-11-29 bounded correction reuses one launch-payload builder for Setup
+feedback and submission. Missing Experimenter, Project, Animal, Session identity,
+acquisition devices or required configuration cannot be described as ready.
+The summary distinguishes complete local preparation from Controller admission;
+after launch it presents accepted Session context and returns to preparation on
+confirmed release. Generic service status remains in Services.
+
+Controller-confirmed configured-duration completion is projected into the existing
+informative Activity History with Session/Experiment identity, deduplicated by
+Controller instance, Session and lifecycle sequence. No persistence, lifecycle
+command, automatic retry or scientific authority is added.
+
+Readback now fixes a newly observed executed attempt even when the GUI never saw
+it running. This corrects the missing Prepare repeat action after short Experiments;
+explicit repeat preparation still edits a separate working configuration, and
+subsequent readback preserves it. Accepted Session settings remain fixed.
+
+Device Validation duration already uses Parameters, a five-second page-local
+default, positive-value validation, shared View Only enforcement and per-operation
+capture. Those mechanisms are retained without another guard or connected
+Validation execution. Independent validation and audit remain pending; this is
+implementation status, not closure of Q030 or any deployment/hardware scope.
+
+Developer verification: 41 focused JavaScript model/presentation regressions and
+two rendered real-backend workflows passed, using disposable real NATS/JetStream,
+Controller and existing service owners with simulated camera input. Both Protocol
+and Free Mode cover incomplete/complete preparation, launch/release transitions,
+autonomous completion without a GUI expiry command, navigation/poll deduplication,
+repeat editing, fixed executed/Session values, ordinary Validation-duration editing,
+View Only refusal, positive-duration validation, both themes and a narrower viewport.
+Regression-first checks reproduced misleading readiness and terminal-first
+readback leaving an executed attempt editable. These are developer checks, not
+physical distributed deployment validation or an independent audit.
+
+One immediate automated field fill during Take Over repaint was lost; incomplete
+configuration remained unsent with Experiment launch disabled. The final workflows
+enter preparation before handover and verify retained values afterward. Typing
+through that repaint remains a physical-validation concern, not an established
+physical-use defect or a corrected behavior claimed by this batch.
+
 ## Accepted global Administrator mode and synchronization defaults (Decision 451)
 
 Decision 451 makes Administrator mode and its once-entered name client-wide across

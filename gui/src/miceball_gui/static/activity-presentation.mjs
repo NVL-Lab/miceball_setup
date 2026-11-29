@@ -16,6 +16,7 @@ const operations = {
   start_launched_session: ['Session start', 'Session started.'],
   start_launched_experiment: ['Experiment start', 'Experiment started.'],
   stop_launched_experiment: ['Experiment stop', 'Experiment stopped.'],
+  experiment_completed: ['Experiment completion', 'Experiment completed.'],
   prepare_experiment: ['Experiment preparation', 'Experiment prepared locally.'],
   normal_stop_session: ['Session Stop', 'Session stopped.'],
   kill_session: ['Session Kill', 'Session Kill completed.'],
@@ -52,6 +53,7 @@ export function activityPresentation(entry) {
   else if (['uncertain', 'unknown'].includes(entry.status)) {
     message = `${label} could not be confirmed.${entry.operation === 'launch_session' ? ' Check Session status.' : ''} ${reason || 'The outcome is unavailable.'} No automatic retry.`;
   } else message = `${label} ${entry.source === 'local' ? 'could not proceed locally' : entry.source === 'submission' ? 'was not accepted for submission' : entry.status === 'rejected' ? 'was rejected by Controller' : 'failed'}: ${reason || 'No further reason was provided.'}`;
+  if (entry.operation === 'experiment_completed') message += ` Session: ${entry.session_id}; Experiment: ${entry.experiment_id}.`;
   if (entry.operation === 'collect_saved_session_artifacts_remote') {
     const details = entry.result?.outcome?.details, collection = details?.collection_outcome, deletion = details?.deletion;
     const collected = details?.session_id === entry.session_id && collection?.session_id === entry.session_id

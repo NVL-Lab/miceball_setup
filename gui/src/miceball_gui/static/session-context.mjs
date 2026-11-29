@@ -49,6 +49,8 @@ export function applyControllerSnapshot(state, snapshot) {
     const last = events.at(-1)?.event_type || '';
     record.status = snapshot.status.active_experiment_id === descriptor.experiment_id ? 'running'
       : last.includes('fail') ? 'error' : last.includes('stop') || last.includes('complete') ? 'completed' : 'unavailable';
+    const newlyExecuted = ['running', 'completed', 'error'].includes(record.status)
+      && !['running', 'completed', 'error'].includes(record.attempts[attemptIndex].status);
     record.attempts[attemptIndex].status = record.status;
     record.history = lifecycle.filter(event => record.attempts.some(attempt => attempt.id === event.experiment_id))
       .map(event => `${event.experiment_id} / ${event.sequence}: ${event.event_type} · Session time ${event.session_time_s ?? 'unavailable'}`);
@@ -61,7 +63,9 @@ export function applyControllerSnapshot(state, snapshot) {
         preservationBudget: executed.preservation_budget_bytes, outputs: clone(descriptor.scientific_outputs || []) };
       const bundle = record.experiment ??= { working: clone(configuration), startingConfiguration: clone(configuration), editing: false, templateId: '', attempts: [] };
       bundle.attempts[attemptIndex] = configuration;
-      if (record.status === 'running') bundle.editing = false;
+      // A short attempt can finish before its first GUI readback. Its accepted
+      // configuration is still executed, even when no running frame was seen.
+      if (newlyExecuted || record.status === 'running') bundle.editing = false;
       if (descriptor.experiment_id === monitoredId) context.experimentMonitor = {
         protocolId: context.protocolId, stepId: step.id, name: step.name, attemptId: descriptor.experiment_id,
         configuration, identity: context.identity };

@@ -6,7 +6,7 @@ globalThis.document = {documentElement: {dataset: {runtime: 'connected'}}};
 const {createDemo, devices, operations} = await import('../src/miceball_gui/static/protocol-demo.mjs');
 const {applyControllerSnapshot, launchSessionDemo} = await import('../src/miceball_gui/static/session-context.mjs');
 const {prepareFreeOperation, selectedStepContext, actOnSessionStep, requestExperimentStop} = await import('../src/miceball_gui/static/session-demo.mjs');
-const {experimentView, updateExperiment, experimentIssues, experimentEstimateKey, deviceExamples} = await import('../src/miceball_gui/static/experiment-demo.mjs');
+const {experimentView, updateExperiment, prepareExperimentRepeat, experimentIssues, experimentEstimateKey, deviceExamples} = await import('../src/miceball_gui/static/experiment-demo.mjs');
 const {activeParameterSnapshot} = await import('../src/miceball_gui/static/experiment-parameters.mjs');
 const {createStorageDemo} = await import('../src/miceball_gui/static/storage-demo.mjs');
 const {createServicesDemo, beginShutdownPreview} = await import('../src/miceball_gui/static/services-demo.mjs');
@@ -86,6 +86,12 @@ test('accepted identity and executed values survive working edits, completion an
   const detached = activeParameterSnapshot(state); detached.configuration.durationSeconds = 500;
   assert.equal(activeParameterSnapshot(state).configuration.durationSeconds, 12);
   const first = structuredClone(record.experiment.attempts[0]);
+  prepareExperimentRepeat(state, step, record);
+  updateExperiment(state, step, record, {durationSeconds: 18, experimentId: 'next-preparation'});
+  applyControllerSnapshot(state, running);
+  assert.equal(experimentView(state, step, record).readOnly, false);
+  assert.equal(experimentView(state, step, record).configuration.durationSeconds, 18);
+  assert.deepEqual(record.experiment.attempts[0], first);
   state.submittedExperiment = {stepId: step.id, experimentId: 'second-recording'};
   running.experiments.push({...structuredClone(running.experiments[0]), experiment_id: 'second-recording',
     configuration: {...structuredClone(running.experiments[0].configuration), duration_s: 15}});
@@ -109,6 +115,34 @@ test('missing application definitions and ambiguous node ownership never invent 
   assert.notEqual(state.activeSession.protocolId, null);
   assert.deepEqual(state.activeSession.selectedDevices, []);
   assert.equal(state.controllerSnapshot.configuration.protocol_reference, 'Unavailable application protocol');
+});
+
+test('first readback after autonomous completion fixes executed values and permits explicit repeat preparation', () => {
+  const state = createDemo(), accepted = snapshot();
+  applyControllerSnapshot(state, accepted);
+  prepareFreeOperation(state, 'acquisition');
+  const {step, record} = selectedStepContext(state);
+  updateExperiment(state, step, record, {durationSeconds: 99});
+  state.submittedExperiment = {stepId: step.id, experimentId: 'short'};
+  accepted.experiments = [{experiment_id: 'short', scientific_outputs: [], configuration: {
+    duration_s: 1, participating_devices: {node: ['camera']}, device_configurations: {},
+    recording_budgets: {node: 1000}, preservation_budget_bytes: 1000}}];
+  applyControllerSnapshot(state, accepted);
+  assert.equal(experimentView(state, step, record).readOnly, false, 'Preparation without execution remains editable');
+  accepted.status.experiment_lifecycle_evidence = [
+    {experiment_id: 'short', event_type: 'experiment_start', sequence: 1},
+    {experiment_id: 'short', event_type: 'experiment_stop', sequence: 2,
+      details: {reason: 'configured_duration_expired'}}];
+  applyControllerSnapshot(state, accepted);
+  assert.equal(experimentView(state, step, record).readOnly, true);
+  assert.equal(experimentView(state, step, record).configuration.durationSeconds, 1);
+  prepareExperimentRepeat(state, step, record);
+  updateExperiment(state, step, record, {durationSeconds: 3, experimentId: 'next'});
+  applyControllerSnapshot(state, accepted);
+  assert.equal(experimentView(state, step, record).readOnly, false);
+  assert.equal(experimentView(state, step, record).configuration.durationSeconds, 3);
+  assert.equal(record.experiment.attempts[0].durationSeconds, 1);
+  assert.deepEqual(state.controllerSnapshot.configuration, accepted.configuration);
 });
 
 test('unconnected Storage and Services expose unknown data without simulated outcomes', () => {

@@ -16,7 +16,7 @@ import { confirmStop } from './stop-confirmation.mjs';
 import { serviceActions, updateServices, startServicesRefresh, showBlockedServiceStop } from './services-view.js';
 import { configurationIdentity, configurationNumber, configurationEqual, parseConfigurationJSON, stringifyConfiguration } from './configuration-values.mjs';
 import { activityPresentation } from './activity-presentation.mjs';
-import { activities as outcomes, recordActivity, updateActivity, recordLocalActivity, recordActivityTransition } from './activity-history.mjs';
+import { activities as outcomes, recordActivity, updateActivity, recordLocalActivity, recordActivityTransition, recordExperimentCompletions } from './activity-history.mjs';
 import { deviceParameterFields } from './parameter-constraints.mjs';
 import { installArtifactDestinations, refreshArtifactDestinations, syncArtifactDestinations, invalidateArtifactDestinations, selectedArtifactDestination } from './artifact-destinations.js';
 import { installConnectedStorage, syncConnectedStorage, invalidateConnectedStorage, refreshConnectedStorage } from './connected-storage.js';
@@ -171,24 +171,21 @@ state.actions.renderSetupReadiness = () => {
     details.push(detail);
   };
   if (current()?.status?.session_id) {
+    $('#readiness-title').textContent = 'Accepted Session';
     row(confirmed ? 'Accepted Session' : 'Last confirmed Session', confirmed ? current().status.session_state || 'State unconfirmed' : 'Current state unconfirmed; reconnect to check.', !confirmed);
     row('Next action', confirmed ? 'Continue in Session; its device pool is fixed.' : 'Restore the Controller connection before submitting operations.', !confirmed);
   } else {
-    row('Control', controlBlocker() || 'Ready to submit preparation', Boolean(controlBlocker()));
-    const selected = state.selectedDevices.map(id => devices.find(device => device.id === id));
-    row('Session devices', !selected.length ? 'Select the devices needed for this Session.'
-      : selected.some(device => !device?.available) ? 'Refresh inventory for unavailable selected devices.'
-      : `${selected.length} selected · inventory confirmed`, selected.some(device => !device?.available));
-    const missing = coverage(state).required.filter(item => !item.providers.length).map(item => item.capability);
-    row('Required capabilities', missing.length ? `Select devices providing: ${missing.join(', ')}` : 'Selected devices cover the included steps', Boolean(missing.length));
-    row('Session settings', catalogClient.snapshot?.synchronization_configuration ? 'Saved synchronization settings available' : 'Backend synchronization settings unavailable', !catalogClient.snapshot?.synchronization_configuration);
-    try { selectedArtifactDestination(); row('Storage destination', 'Selected; capacity is checked for each Experiment'); }
-    catch (error) { row('Storage destination', error.message, true); }
-    row('Admission', 'Session is not accepted yet. Submit preparation for Controller checks.');
+    $('#readiness-title').textContent = 'Preparation readiness';
+    try {
+      sessionLaunchParameters();
+      const blocker = controlBlocker();
+      row(blocker ? 'Launch unavailable' : 'Ready to request launch', blocker || 'Preparation complete; Controller admission checks still apply.', Boolean(blocker));
+    } catch (error) { row('Preparation incomplete', error.message, true); }
   }
   const list = $('.readiness-card ul'); list.innerHTML = rows.join('');
   [...list.querySelectorAll('strong')].forEach((element, index) => { element.textContent = details[index]; });
 };
+for (const type of ['input', 'change']) $('#panel-setup').addEventListener(type, () => state.actions.renderSetupReadiness());
 state.actions.syncControls = controls;
 state.actions.canControl = canControl;
 function request(operation, parameters = {}, session_id = null, entry = null) {
@@ -217,6 +214,7 @@ async function refresh() {
     const previous = current();
     const wasConfirmed = confirmed;
     applyControllerSnapshot(state, snapshot); confirmed = true;
+    recordExperimentCompletions(snapshot);
     if (previous?.status?.session_id !== snapshot.status?.session_id) state.expectedSize = null;
     recordActivityTransition('connection_status', 'succeeded');
     if (snapshot.control?.controlling && (!previous?.control?.controlling || previous.instance_id !== snapshot.instance_id))
@@ -357,13 +355,25 @@ async function waitForPendingOutcome(entry, connection) {
     changed();
   });
 }
-state.actions.launchSession = localAction('launch_session', async entry => {
-  if (!canControl(entry) || current()?.status?.session_id) return actionRefusal(entry, 'Session launch is unavailable or already pending. No request was sent.');
+function sessionLaunchParameters() {
+  // One preparation path supplies both actionable feedback and actual launch.
+  const missing = ['experimenter', 'project', 'animal'].filter(key => {
+    const value = $(`#${key}-select`).value;
+    return !value || value.startsWith('__new_');
+  });
+  if (missing.length) throw new Error(`Select ${missing.join(', ')} before launching.`);
+  if (!readConfigurationString(sessionName)?.trim()) throw new Error('Enter a Session name.');
+  if (!sessionDate.value || !sessionDate.checkValidity()) throw new Error('Enter a valid Session date.');
+  if (!sessionNumber.value || !sessionNumber.checkValidity()) throw new Error('Enter a valid Session number.');
+  if (!state.selectedDevices.some(id => deviceExamples[id]?.acquisition)) throw new Error('Select at least one acquisition device.');
+  const missingCapabilities = coverage(state).required.filter(item => !item.providers.length).map(item => item.capability);
+  if (missingCapabilities.length) throw new Error(`Select devices providing: ${missingCapabilities.join(', ')}`);
   const config = {protocol_plan: {}, session_parameters: {}};
   if (!catalogClient.snapshot?.synchronization_configuration) throw new Error('Backend synchronization settings are unavailable.');
   config.synchronization_configuration = clone(catalogClient.snapshot.synchronization_configuration);
   config.storage_location = selectedArtifactDestination();
   config.error_evidence_location = readConfigurationString(errorLocation);
+  if (!config.error_evidence_location?.trim()) throw new Error('Enter an error evidence location.');
   config.session_parameters = {...config.session_parameters};
   for (const key of ['experimenter', 'project', 'animal']) {
     const select = $(`#${key}-select`);
@@ -377,23 +387,30 @@ state.actions.launchSession = localAction('launch_session', async entry => {
   const animal = catalogClient.snapshot?.catalog.animals.find(item => item.id === $('#animal-select').value);
   if (animal) config.session_parameters.catalog_animal_details = clone(animal);
   Object.assign(config.session_parameters, {name: readConfigurationString(sessionName), date: sessionDate.value, number: sessionNumber.value ? configurationNumber(sessionNumber.value) : null, notes: readConfigurationString(sessionNotes)});
-  state.submittedProcedure = preparedProtocol(state);
-  state.submittedOperation = preparedFreeOperation(state);
-  if (state.submittedProcedure) {
-    state.submittedProcedure.included = clone(state.included);
-    state.submittedProcedure.templateId = state.templateId;
-  }
-  config.protocol_reference = state.submittedProcedure?.name || null;
+  const procedure = preparedProtocol(state);
+  if (state.protocolId !== null && !procedure) throw new Error('Select an available protocol or None — Free Mode.');
+  config.protocol_reference = procedure?.name || null;
   const selections = Object.create(null);
   for (const id of state.selectedDevices) {
     const device = devices.find(item => item.id === id);
     if (!device?.available) throw new Error('Selected inventory is unconfirmed.');
     (selections[device.nodeId] ??= []).push(clone(device.declaration));
   }
+  return {selections, config_parameters: config, scientific_outputs: []};
+}
+state.actions.launchSession = localAction('launch_session', async entry => {
+  if (!canControl(entry) || current()?.status?.session_id) return actionRefusal(entry, 'Session launch is unavailable or already pending. No request was sent.');
+  const parameters = sessionLaunchParameters();
+  state.submittedProcedure = preparedProtocol(state);
+  state.submittedOperation = preparedFreeOperation(state);
+  if (state.submittedProcedure) {
+    state.submittedProcedure.included = clone(state.included);
+    state.submittedProcedure.templateId = state.templateId;
+  }
   const connection = socket, instance = current().instance_id, generation = current().control.generation;
   entry.continuationPending = true;
   try {
-    await command('launch_session', {selections, config_parameters: config, scientific_outputs: []}, null, entry);
+    await command('launch_session', parameters, null, entry);
     if (!['succeeded', 'pending'].includes(entry.responseStatus)) return;
     // Only this still-connected user action may continue a definitively completed launch.
     // Existing outcome observation supplies completion; reconnect never resumes this chain.

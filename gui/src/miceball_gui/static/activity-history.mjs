@@ -16,6 +16,19 @@ export function recordActivityTransition(operation, status, error = '') {
   if (previous?.status === status || !previous && status === 'succeeded') return;
   return recordLocalActivity(operation, error, status);
 }
+export function recordExperimentCompletions(snapshot) {
+  const session = snapshot.status?.session_id;
+  if (!session || !snapshot.instance_id) return;
+  for (const event of snapshot.status.experiment_lifecycle_evidence || []) {
+    if (event.event_type !== 'experiment_stop' || event.details?.reason !== 'configured_duration_expired') continue;
+    if (activities.some(entry => entry.operation === 'experiment_completed' && entry.instance_id === snapshot.instance_id
+        && entry.session_id === session && entry.lifecycle_sequence === event.sequence)) continue;
+    const entry = recordActivity('experiment_completed', 'controller', 'succeeded');
+    Object.assign(entry, {instance_id: snapshot.instance_id, session_id: session,
+      experiment_id: event.experiment_id, lifecycle_sequence: event.sequence});
+    updateActivity(entry, {});
+  }
+}
 const invalidControls = new WeakMap();
 export function recordInvalidControl(operation, control) {
   const issue = control.validationMessage;
