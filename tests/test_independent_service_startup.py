@@ -406,7 +406,7 @@ class IndependentServiceTests(unittest.IsolatedAsyncioTestCase):
         await self.backend()
         _, interface, launcher, cleanup, _ = await self.service("controller")
         self.broker.change_result = lambda operation, result: ({**result,
-            "payload": {**result["payload"], "evidence": []}}
+            "payload": {**result["payload"], "accepted_evidence": []}}
             if operation == "preserve_service_evidence" else result)
         self.assertFalse(await launcher.stop_locally("operator"))
         self.assertFalse(interface.terminated)
@@ -426,7 +426,7 @@ class IndependentServiceTests(unittest.IsolatedAsyncioTestCase):
         again = await requests.request_persistence_command(RuntimeParticipant("ingestor", "intake"),
             "preserve_service_evidence", None, payload, 0.1, command_id="stable")
         self.assertTrue(again.success)
-        self.assertEqual(again.payload["evidence"], first.payload["evidence"])
+        self.assertEqual(again.payload["accepted_evidence"], first.payload["accepted_evidence"])
         self.assertEqual({path: (path.read_bytes(), path.stat().st_mtime_ns) for path in paths}, before)
 
     async def test_different_storage_owner_cannot_confirm_retirement(self):

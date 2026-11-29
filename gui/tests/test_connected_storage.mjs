@@ -14,16 +14,17 @@ try {
     const multiple = ['multiple', 'partial-batch', 'takeover', 'delete-scope-change', 'delete-default-reset'].includes(scenario);
     const collectionDetails = request => ({session_id: request.session_id,
       collection_outcome: {session_id: request.session_id, archival_confirmed: true,
-        artifact_collection_result: {succeeded: true}, collection_evidence: {evidence_id: request.parameters.evidence_id}},
+        collection_succeeded: true, collection_evidence: {evidence_id: request.parameters.evidence_id}},
       ...(request.parameters.deletion ? {deletion: {command: 'delete_original_artifacts', succeeded: !['delete-failure', 'delete-unconfirmed'].includes(scenario),
         details: {session_id: request.session_id, operation_id: scenario === 'delete-mismatched' && recover ? 'unrelated-deletion' : request.parameters.deletion.operation_id},
         error: scenario === 'delete-unconfirmed' ? 'Deletion outcome is unconfirmed' : 'Deletion refused'}} : {})});
     const record = id => ({session_id: id, experimenter_name: 'Scientist',
-      accepted_session_config: {session_parameters: {name: 'Recorded <Session>', experimenter: 'Scientist'}},
+      session_name: 'Recorded <Session>',
       collection_status: {eligible: scenario !== 'ineligible', collection_available: true, lifecycle_state: 'completed'},
       experiments: [{experiment_id: 'free-1', name: 'Recorded Experiment'}],
       collection_progress: {artifact_count: 1, outcome_archived: collected},
-      collection_history: collected ? [{payload: {artifact_results: [{artifact_manifest_id: 'camera-file', verification_status: 'verified'}]}}] : []});
+      collection_summary: {has_outcome: collected, artifact_count: collected ? 1 : 0,
+        verified_count: collected ? 1 : 0, succeeded: collected}});
     await page.routeWebSocket('**/ws', route => {
       const reply = (request, status, details = {}, error = '') => route.send(JSON.stringify({type: 'result', id: request.id,
         instance_id: 'owner', result: {request_id: `browser-${request.id}`, status, error, outcome: {details}}}));
@@ -60,7 +61,7 @@ try {
           if (scenario === 'takeover') { controlling = false; return reply(request, 'failed', {}, 'Browser control changed'); }
           if (scenario === 'partial-batch' && request.session_id === 'old') return reply(request, 'failed', {}, 'First source unavailable; collection incomplete');
           if (['failed', 'incomplete', 'source-offline', 'delete-collection-failure'].includes(scenario)) return reply(request, 'failed',
-            {collection_outcome: {artifact_collection_result: {succeeded: false}}}, 'Source unavailable or collection incomplete');
+            {collection_outcome: {collection_succeeded: false}}, 'Source unavailable or collection incomplete');
           if (['uncertain', 'recovered', 'mismatched', 'history-only', 'delete-uncertain', 'delete-recovered', 'delete-mismatched'].includes(scenario)) return reply(request, 'uncertain', {}, 'Collection response unconfirmed');
           collected = true;
           return reply(request, ['delete-failure', 'delete-unconfirmed'].includes(scenario) ? 'failed' : scenario === 'pending' ? 'pending' : 'succeeded', collectionDetails(request));

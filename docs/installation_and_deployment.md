@@ -1,5 +1,17 @@
 # Installation And Deployment
 
+**Communication payload correction (implementation; independent verification pending):**
+Owner-verified preservation/closeout confirmations and current synchronization status
+no longer return complete scientific histories. Saved-Session lists use summaries;
+explicit Session detail and permanent archives retain their detailed information.
+The coordinated framework and GUI changes require updating all affected service
+processes and the separately installed GUI together through the normal deployment
+procedure, after safely resolving existing lifecycle obligations. Mixed old/new
+payload consumers are not supported. No broker payload-limit increase, deployed
+configuration change, archive conversion or data deletion is required by the code
+correction. This record does not establish live deployment validation or authorize
+restarting services with unresolved obligations.
+
 **AcquisitionNode mounted storage (Decision 459; CLOSED within validated software scope):**
 [Decision 459](architecture_decisions.md#decision-459-explicit-acquisitionnode-mounted-storage-uses-standard-startup-mounting)
 narrowly qualifies Decisions 447/453: optional required filesystem identity and

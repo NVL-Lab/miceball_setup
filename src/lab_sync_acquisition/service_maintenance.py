@@ -1309,6 +1309,19 @@ class ServiceMaintenanceInterface:
 
         try:
             payload["service_diagnostics"] = self.service.maintenance_diagnostics(self.ingestor, self.storage_manager)
+            diagnostics = payload["service_diagnostics"]
+            for name, outcome in (("scientific_streams", "local_finalization_outcome"),
+                                  ("manifest_handoffs", "handoff_outcome"),
+                                  ("mapping_handoffs", "handoff_outcome")):
+                if name in diagnostics:
+                    diagnostics[name] = [item for item in diagnostics[name] if item.get(outcome) != "completed"]
+            reconciliation = diagnostics.get("last_reconciliation")
+            if reconciliation is not None:
+                diagnostics["last_reconciliation"] = {k: deepcopy(reconciliation.get(k)) for k in
+                    ("session_id", "session_state", "preservation_confirmed", "unresolved", "reported_session_ids")}
+            if "framework_attempts" in diagnostics:
+                diagnostics["framework_attempts"] = {k: v for k, v in diagnostics["framework_attempts"].items()
+                    if v.get("obligation_outcome") != "completed"}
         except Exception as error:
             payload["diagnostics_unconfirmed"] = str(error)
         payload["maintenance_attempts"] = {
@@ -1319,6 +1332,7 @@ class ServiceMaintenanceInterface:
                                                else "administrator_intervention"),
                        "blockers": list(attempt["blockers"]), "failures": list(attempt["failures"])}
             for identity, attempt in self._attempts.items()
+            if attempt["outcome"] not in {"cancelled", "completed"}
         }
         payload["recovery_authorizations"] = []
         for message in self._evidence:
@@ -2002,7 +2016,8 @@ class ServiceMaintenanceInterface:
                     or (any(m.is_persistent for m in boundary)
                         and result.payload.get("archival_confirmed") is not True)
                     or result.payload.get("storage_participant") != self._framework_storage.to_dict()
-                    or result.payload.get("evidence") != [m.to_dict() for m in boundary]):
+                    or result.payload.get("accepted_evidence") != [
+                        {"session_id": m.session_id, "evidence_id": m.evidence_id} for m in boundary]):
                 raise RuntimeError("Authoritative producer evidence preservation is unconfirmed")
             with self._admission_lock:
                 self._remote_preserved_evidence = {(m.session_id, m.evidence_id): m.to_dict() for m in boundary}

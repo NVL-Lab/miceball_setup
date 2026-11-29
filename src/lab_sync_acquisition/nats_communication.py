@@ -1282,8 +1282,13 @@ class NatsExternalSessionLaunchReceiver:
                                                      if p.component_type == "acquisition_node"]
                 state.details["configured_services"] = [p.to_dict() for p in
                     dict.fromkeys((*self._participants, self._maintenance.participant))]
-                state.details["pending_operations"] = [json.loads(v[0])["request"] for v in self._requests.values()
-                                                       if v[2] is None]
+                state.details["pending_operations"] = []
+                for retained, _, result in self._requests.values():
+                    if result is None:
+                        pending = json.loads(retained)
+                        state.details["pending_operations"].append({"operation": pending["operation"],
+                            "request_id": pending["request"]["request_id"],
+                            "session_id": pending["request"].get("session_id")})
                 return ControllerCommandResult(request.operation, True, state.details)
             if request.operation == "read_operation_outcome":
                 target = self._requests.get(request.parameters["target_request_id"])
@@ -1409,7 +1414,7 @@ class NatsExternalSessionLaunchReceiver:
                 payload = result.payload if result and result.success else None
                 if payload is not None and (payload.get("session_id") != request.session_id
                         or payload.get("source_id") != targets[0].component_id
-                        or not isinstance(payload.get("timing_evidence"), list)):
+                        or not isinstance(payload.get("qualities"), list)):
                     payload = None
                 return ControllerCommandResult(request.operation, True,
                     {"session_id": request.session_id, "current": payload is not None,
@@ -2460,7 +2465,8 @@ class NatsAcquisitionNodeCommunication:
                 if (proof is None or not proof.success or proof.payload.get("acceptance_confirmed") is not True
                         or proof.payload.get("archival_confirmed") is not True
                         or proof.payload.get("storage_participant") != storage.to_dict()
-                        or proof.payload.get("evidence") != [evidence.to_dict()]):
+                         or proof.payload.get("accepted_evidence") != [
+                             {"session_id": evidence.session_id, "evidence_id": evidence.evidence_id}]):
                     raise RuntimeError("Deletion evidence durable acceptance/preservation is unconfirmed")
                 payload.update(acceptance_confirmed=True, archival_confirmed=True)
                 payload["storage_participant"] = storage.to_dict()
@@ -2715,12 +2721,13 @@ class NatsIngestorCommunication:
                     retained = self._pending_closeout_results.get(key)
                     try:
                         _validate_owner_request(self._boundary, command)
-                        for pending in self._pending_closeout_results.values():
+                        for pending_key, pending in self._pending_closeout_results.items():
                             if (pending.session_id == command.session_id
                                     and pending.payload.get("request_nonce") == command.payload.get("request_nonce")
                                     and (pending.command_id != command.command_id
                                         or pending.target_id != command.source_id
-                                        or pending.payload.get("request_payload") != command.payload)):
+                                        or json.dumps(json.loads(pending_key)["payload"], sort_keys=True, allow_nan=False)
+                                            != json.dumps(command.payload, sort_keys=True, allow_nan=False))):
                                 raise ValueError("Retained closeout resolution conflicts with attempt identity")
                         if retained is not None and not retained.success:
                             result = retained
@@ -2730,7 +2737,7 @@ class NatsIngestorCommunication:
                                 result = retained
                     except Exception as error:
                         result = _participant_result(self._boundary, command, False, str(error),
-                            {"request_nonce": command.payload.get("request_nonce"), "request_payload": deepcopy(command.payload)})
+                            {"request_nonce": command.payload.get("request_nonce")})
                     self._pending_closeout_results[key] = deepcopy(result)
                     await self._boundary.publish_command_result(result, command.command_type)
                     await message.ack()
@@ -2772,10 +2779,15 @@ class NatsIngestorCommunication:
             intake = self._ingestor
             operation = command.command_type
             supplied = set(command.payload) - {"request_nonce"}
+            expected = command.payload.get("expected")
+            if operation == "read_session_closeout":
+                supplied -= {"expected"}
             if operation == "preserve_initial_session_record":
                 if supplied != {"session_record"}:
                     raise ValueError("Initial persistence requires the complete Session Record")
                 payload = intake.preserve_initial_session_record(command.session_id, command.payload["session_record"])
+                payload = {k: v for k, v in payload.items() if k != "session_record"}
+                payload["configuration_confirmed"] = True
             elif operation == "admit_session_kill":
                 if supplied != {"operator_authorized"} or command.payload["operator_authorized"] is not True:
                     raise ValueError("Kill admission requires explicit operator authorization")
@@ -2806,9 +2818,7 @@ class NatsIngestorCommunication:
                                 or payload["finalized_intake"]["marker"] != command.payload["marker"]))
                             or (mode == "kill" and payload["acquisition_preservation_eligible"])):
                         raise RuntimeError("Saved closeout does not match the requested operation")
-                    return _participant_result(self._boundary, command, True, None,
-                        {**payload, "request_nonce": nonce, "request_payload": deepcopy(command.payload)})
-                if mode == "normal":
+                elif mode == "normal":
                     try:
                         marker = RuntimeEvidenceMessage.from_dict(command.payload["marker"])
                     except (ValueError, TypeError, KeyError):
@@ -2834,14 +2844,20 @@ class NatsIngestorCommunication:
                     if not receipt.get("durable_receipt_confirmed"):
                         raise RuntimeError(f"Complete acquisition receipt is unconfirmed: {receipt.get('reason')}")
                     intake.finalize_acquisition_intake(marker, receipt)
-                payload = intake.preserve_session_closeout(command.session_id, mode=mode,
-                    session_record=command.payload["session_record"],
-                    controller_evidence=command.payload["controller_evidence"],
-                    uncertainties=command.payload["uncertainties"])
+                if intake.session_id is not None:
+                    payload = intake.preserve_session_closeout(command.session_id, mode=mode,
+                        session_record=command.payload["session_record"],
+                        controller_evidence=command.payload["controller_evidence"],
+                        uncertainties=command.payload["uncertainties"])
+                expected = {"accepted_session_config": command.payload["session_record"]["accepted_session_config"],
+                            "controller_evidence": command.payload["controller_evidence"]}
             elif operation == "preserve_session_terminal_record":
                 if supplied != {"session_record"}:
                     raise ValueError("Terminal persistence requires the Controller Session Record")
                 payload = intake.preserve_terminal_session_record(command.session_id, command.payload["session_record"])
+                expected = {"accepted_session_config": command.payload["session_record"]["accepted_session_config"],
+                    "final_session_status": command.payload["session_record"]["final_session_status"],
+                    "session_lifecycle_evidence": command.payload["session_record"]["lifecycle_evidence"]}
             elif operation == "read_session_closeout":
                 if supplied:
                     raise ValueError("Closeout readback accepts only a Session identity")
@@ -2865,11 +2881,13 @@ class NatsIngestorCommunication:
                 payload = {"session_id": command.session_id, "released": True}
             else:
                 raise ValueError("Unsupported closeout operation")
+            if operation in {"preserve_session_acquisition", "preserve_session_terminal_record", "read_session_closeout"}:
+                payload = intake._closeout_confirmation(payload, expected)
             return _participant_result(self._boundary, command, True, None,
-                {**payload, "request_nonce": nonce, "request_payload": deepcopy(command.payload)})
+                {**payload, "request_nonce": nonce})
         except Exception as error:
             return _participant_result(self._boundary, command, False, str(error),
-                {"request_nonce": nonce, "request_payload": deepcopy(command.payload)})
+                {"request_nonce": nonce})
 
 
     async def _execute_evidence_readback(self, command):
@@ -2890,10 +2908,11 @@ class NatsIngestorCommunication:
 
 
                 async with self._closeout_lock:
-                    for retained in self._pending_closeout_results.values():
+                    for retained_key, retained in self._pending_closeout_results.items():
                         if retained.session_id is None and retained.payload.get("request_nonce") == nonce and (
                                 retained.command_id != command.command_id or retained.target_id != command.source_id
-                                or retained.payload.get("request_payload") != command.payload):
+                                or json.dumps(json.loads(retained_key)["payload"], sort_keys=True, allow_nan=False)
+                                    != json.dumps(command.payload, sort_keys=True, allow_nan=False)):
                             raise ValueError("Retained producer preservation conflicts with request identity")
                     key = json.dumps(command.to_dict(), sort_keys=True)
                     previous = self._pending_closeout_results.get(key)
@@ -2901,8 +2920,10 @@ class NatsIngestorCommunication:
                         return previous
                     payload = await self._ingestor.preserve_service_evidence(
                         command.payload["evidence"], command.source_id, window)
+                    payload["accepted_evidence"] = [{"session_id": m["session_id"], "evidence_id": m["evidence_id"]}
+                                                    for m in payload.pop("evidence")]
                     result = previous if previous is not None else _participant_result(self._boundary, command, True, None,
-                        {**payload, "request_nonce": nonce, "request_payload": deepcopy(command.payload)})
+                        {**payload, "request_nonce": nonce})
                     self._pending_closeout_results[key] = deepcopy(result)
                     return result
             _validate_owner_request(self._boundary, command)
@@ -2948,8 +2969,7 @@ class NatsIngestorCommunication:
                 None if confirmed else proof.get("reason"), {**proof, "request_nonce": nonce})
         except Exception as error:
             return _participant_result(self._boundary, command, False, str(error),
-                {"request_nonce": nonce, **({"request_payload": deepcopy(command.payload)}
-                    if command.command_type == "preserve_service_evidence" else {})})
+                {"request_nonce": nonce})
 
     async def subscribe_evidence(
         self,
@@ -3152,11 +3172,13 @@ class NatsStorageManagerCommunication:
                             {"request_nonce": command.payload.get("request_nonce")})
                     elif retained is None:
                         result = self.execute_command(command)
-                        self._pending_collection_results[identity] = (command.to_dict(), deepcopy(result))
+                        summary = (deepcopy(self._storage_manager._archive_confirmation["compilation_summary"])
+                            if result.success and command.command_type == "close_session_evidence_archive" else None)
+                        self._pending_collection_results[identity] = (command.to_dict(), deepcopy(result), summary)
                     else:
                         result = retained[1]
                         if result.success and command.command_type == "close_session_evidence_archive":
-                            result = self._reconfirm_archive_closure(command, result)
+                            result = self._reconfirm_archive_closure(command, result, retained[2])
                     await self._boundary.publish_command_result(result, command.command_type)
             else:
                 result = (await _execute_maintenance_command(self._boundary, self._storage_manager, command)
@@ -3183,11 +3205,11 @@ class NatsStorageManagerCommunication:
                 [command.session_id, command.payload["evidence_id"]], separators=(",", ":")):
             raise ValueError("Collection command identity must match its Session and evidence identity")
 
-    def _reconfirm_archive_closure(self, command, result):
+    def _reconfirm_archive_closure(self, command, result, summary):
         confirmation = self._storage_manager.get_persisted_session_preservation_confirmation(command.session_id)
         if (confirmation is None
                 or confirmation["compilation_summary"].get("archive_closed") is not True
-                or confirmation["compilation_summary"] != result.payload["compilation_summary"]):
+                or confirmation["compilation_summary"] != summary):
             raise RuntimeError("Closed archive history lacks matching current preservation")
         return result
 
@@ -3270,7 +3292,9 @@ class NatsStorageManagerCommunication:
                     # this status snapshot never authorizes retrieval on its own.
                     outcome = self._storage_manager.collect_saved_artifacts(command.session_id,
                         evidence_id=command.payload["evidence_id"], require_eligible=True)
-                    payload["collection_outcome"] = outcome
+                    payload["collection_outcome"] = {k: v for k, v in outcome.items()
+                        if k != "artifact_collection_result"}
+                    payload["collection_outcome"]["collection_succeeded"] = outcome["artifact_collection_result"]["succeeded"]
                     confirmed = (outcome["archival_confirmed"] is True
                                  and outcome["artifact_collection_result"]["succeeded"] is True)
                     return _participant_result(self._boundary, command, confirmed,
@@ -3282,8 +3306,8 @@ class NatsStorageManagerCommunication:
                 confirmation = self._storage_manager.get_persisted_session_preservation_confirmation(command.session_id)
                 if (confirmation is None or confirmation["compilation_summary"].get("archive_closed") is not True):
                     raise RuntimeError("Current permanent closure preservation is unconfirmed")
-                payload = {"session_id": command.session_id, "closure_outcome": closure,
-                           "compilation_summary": confirmation["compilation_summary"]}
+                payload = {"session_id": command.session_id, "closure_outcome": {
+                    k: closure[k] for k in ("session_id", "archive_closed", "archival_confirmed")}}
             elif command.command_type == "read_session_preservation":
                 if set(command.payload) != {"request_nonce"}:
                     raise ValueError("Preservation readback accepts only the requested Session identity")
@@ -3599,10 +3623,8 @@ class NatsSynchronizationManagerCommunication:
                         if owner._prepared_session_id != command.session_id or not owner.is_running:
                             raise RuntimeError("Current Session clock is unavailable")
                         result = _participant_result(self._boundary, command, True, None,
-                            {"session_time_s": owner.current_session_time_s,
-                             "session_id": command.session_id, "source_id": self._boundary.component_id,
-                             "timing_evidence": [m.to_dict() for m in owner.session_timing_evidence(
-                                 command.session_id, self._boundary.component_id)]})
+                            {**owner.read_synchronization_status(command.session_id),
+                             "source_id": self._boundary.component_id})
                     elif command.command_type == "stop_runtime":
                         await owner.complete_session_evidence_publication(command.session_id,
                             source_id=self._boundary.component_id, publisher=self._publish_timing_message)

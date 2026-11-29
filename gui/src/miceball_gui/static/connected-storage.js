@@ -17,15 +17,14 @@ const operator = () => {
 };
 const context = () => JSON.stringify([adapter?.snapshot()?.instance_id, adapter?.snapshot()?.control, operator()]);
 const eligible = row => row.collection_status?.eligible === true && row.collection_status?.collection_available === true;
-const identity = row => row.accepted_session_config?.session_parameters?.name || row.session_id;
+const identity = row => row.session_name || row.session_id;
 const json = value => esc(JSON.stringify(value, null, 2));
 const button = (attribute, label, disabled = false) => `<button type="button" ${attribute} ${disabled ? 'disabled' : ''}>${label}</button>`;
 
 function collectionLabel(row) {
-  const latest = row.collection_history?.at(-1);
-  if (!latest) return 'No confirmed collection outcome';
-  const files = latest.payload?.artifact_results || [];
-  return `${row.collection_progress?.outcome_archived ? 'Collection outcome archived' : 'Collection preservation unconfirmed'}; ${files.length} reported artifacts; ${files.filter(file => file.verification_status === 'verified').length} verified`;
+  const summary = row.collection_summary;
+  if (!summary?.has_outcome) return 'No confirmed collection outcome';
+  return `${row.collection_progress?.outcome_archived ? 'Collection outcome archived' : 'Collection preservation unconfirmed'}; ${summary.artifact_count} reported artifacts; ${summary.verified_count} verified`;
 }
 
 export function renderConnectedStorage() {
@@ -36,7 +35,7 @@ export function renderConnectedStorage() {
   renderKey = key;
   const opened = new Set([...root.querySelectorAll('details[open][data-storage-detail]')].map(item => item.dataset.storageDetail));
   const rows = history?.sessions || [], available = current && !loading && !collecting;
-  const visible = rows.filter(row => JSON.stringify([row.session_id, row.accepted_session_config?.session_parameters]).toLowerCase().includes(query.toLowerCase()));
+  const visible = rows.filter(row => JSON.stringify([row.session_id, row.session_name, row.experimenter_name]).toLowerCase().includes(query.toLowerCase()));
   root.innerHTML = `<header><h2 class="visually-hidden" id="heading-storage">Storage</h2><p>Controller-mediated historical readback and whole-Session collection.</p></header>
     <div class="storage-tabs">${button('data-storage-live-refresh', 'Refresh Sessions', !adapter || loading || collecting)}${button('data-storage-live-workspace="collection"', 'Collection')}${button('data-storage-live-workspace="history"', 'History')}${button('data-storage-live-workspace="deletion"', 'Delete originals')}</div>
     <p role="status" data-storage-live-feedback>${esc(message)}${history && !current ? ' Last-known history only; current availability unconfirmed.' : ''}</p>
@@ -120,7 +119,7 @@ export function installConnectedStorage(operations) {
     if (current && !collecting && adapter.canControl()) {
       if (target.dataset.storageLiveAdd && history.sessions.some(row => row.session_id === target.dataset.storageLiveAdd && eligible(row))) selected.add(target.dataset.storageLiveAdd);
       if (target.hasAttribute('data-storage-live-pending')) history.sessions.filter(row => eligible(row)
-        && (!row.collection_history?.length || row.collection_history.at(-1).payload?.artifact_results?.some(file => file.collection_status !== 'success'))).forEach(row => selected.add(row.session_id));
+        && row.collection_summary?.succeeded !== true).forEach(row => selected.add(row.session_id));
       if (target.hasAttribute('data-storage-live-review') && selected.size) {
         const ids = [...selected], version = revision, owner = operator();
         dialog.innerHTML = `<h2>Review whole-Session collection</h2><ul>${ids.map(id => `<li>${esc(identity(history.sessions.find(row => row.session_id === id)))} · ${esc(id)} — entire Session, all original scientific artifact files</li>`).join('')}</ul><label><input type="checkbox" data-storage-live-delete>Delete originals after successful collection</label><p>Leave unchecked to preserve original recordings.</p><label data-storage-live-warning hidden><input type="checkbox" data-storage-live-acknowledge>I understand that deleting these originals is irreversible. Deletion requires verified global copies and preserved evidence; global copies and historical records are not deleted.</label><div class="catalog-dialog__actions">${button('data-storage-live-cancel', 'Cancel')}${button('data-storage-live-confirm class="dialog-button dialog-button--primary"', 'Store')}</div>`;

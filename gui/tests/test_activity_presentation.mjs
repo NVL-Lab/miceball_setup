@@ -34,7 +34,7 @@ test('collection success does not imply deletion success', () => {
   const collection = {...entry, operation: 'collect_saved_session_artifacts_remote', session_id: 'saved', status: 'succeeded'};
   assert.match(activityPresentation(collection).message, /collection succeeded.*Originals were preserved/i);
   const result = {outcome: {details: {session_id: 'saved', collection_outcome: {
-    session_id: 'saved', archival_confirmed: true, artifact_collection_result: {succeeded: true}},
+    session_id: 'saved', archival_confirmed: true, collection_succeeded: true},
     deletion: {command: 'delete_original_artifacts', succeeded: false, details: {session_id: 'saved', operation_id: 'delete-original'}, error: 'Deletion outcome is unconfirmed'}}}};
   const requested = {...collection, deletion_requested: true, deletion_operation_id: 'delete-original', status: 'failed', result};
   assert.match(activityPresentation(requested).message, /Collection succeeded.*deletion.*not.*confirmed/);

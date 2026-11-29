@@ -1116,7 +1116,20 @@ class PersistentStorageManager:
         sessions = []
         for candidate in self.list_saved_sessions():
             try:
-                sessions.append(self.read_storage_session(candidate["session_id"]))
+                detail = self.read_storage_session(candidate["session_id"])
+                latest = detail["collection_history"][-1] if detail["collection_history"] else None
+                outcomes = latest["payload"]["artifact_results"] if latest else []
+                sessions.append({"session_id": detail["session_id"],
+                    "experimenter_name": detail["experimenter_name"],
+                    "session_name": ((detail["accepted_session_config"] or {}).get("session_parameters") or {}).get("name"),
+                    "collection_status": detail["collection_status"],
+                    "collection_progress": detail["collection_progress"],
+                    "collection_summary": {"has_outcome": latest is not None,
+                        "artifact_count": len(outcomes),
+                        "verified_count": sum(r.get("verification_status") == "verified" for r in outcomes),
+                        "succeeded": bool(latest) and all(r.get("collection_status") == "success"
+                            and r.get("verification_status") == "verified" for r in outcomes)},
+                    "issues": detail["issues"]})
             except (ValueError, OSError) as error:
                 sessions.append({"session_id": candidate["session_id"], "experimenter_name": None,
                                  "issues": [str(error)], "collection_status": candidate})

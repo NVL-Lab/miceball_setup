@@ -1,5 +1,23 @@
 # Code Map
 
+## Communication payload simplification (implementation; verification pending)
+
+Operational confirmations are projections of verified owner state, not archive
+transfers. Initial/terminal preservation and closeout replies omit complete Session
+Records, runtime evidence, compilation summaries and handoffs. Readback can compare
+the Controller's expected configuration, terminal lifecycle and owned evidence at
+the Ingestor; local rich readback and permanent scientific products are unchanged.
+Request-content conflict checks reuse retained request keys without wire echoes.
+Current timing/readiness and Controller projections omit unrelated accumulated
+history. Saved-Session enumeration returns summaries; selected readback remains rich.
+Collection replies carry one per-artifact representation in collection evidence.
+Maintenance preservation retains its complete applicable request boundary for fresh
+owner verification; replies confirm scoped accepted identities without echoing it.
+Independent validation, audit and closure of this correction remain pending.
+
+- InMemoryIngestor._closeout_confirmation(closeout, expected=None): Projects verified closeout and exact owner-side comparison of expected configuration, lifecycle and Controller evidence into a correlated operational confirmation.
+- SynchronizationManager.read_synchronization_status(session_id): Returns current Session time and current per-node mapping/quality without accumulated scientific timing history.
+
 **Decisions 456-457 software scope CLOSED:** Implementation, ICC independent
 validation and Codex audit PASS at `6d304ba7ab3efa8f5df9d23d5e6aad623dc92318`;
 see [evidence, correction history and limitations](validated_workflows.md#decisions-456-457-software-scope).
@@ -413,7 +431,7 @@ contradictory historical ownership requires administrator mode, not inference.
 - local_storage._deletion_inventory_scope(root, node_id, request, required_filesystem=None): Uses guarded cross-Session inventory to establish the complete local subset and reject changed, unavailable or incomplete targets.
 - local_storage.validate_deletion_operation(record, *, manifests=None): Checks complete admitted-target and per-file outcome coverage, optionally against an independently obtained exact inventory, without claiming physical success.
 - local_storage.validate_deletion_evidence(message): Checks the complete operation payload, original producer/framework scope and existing content-derived evidence identity before intake, preservation or historical archive confirmation.
-- PersistentStorageManager.list_storage_sessions(): Enumerates existing candidates and capacity through existing saved-Session mechanisms without another registry.
+- PersistentStorageManager.list_storage_sessions(): Enumerates candidate identity, ownership, eligibility, collection summaries and capacity while leaving configuration and histories to selected Session readback.
 - PersistentStorageManager.read_storage_session(session_id): Cross-checks accepted ownership/configuration and reads Experiment records, collection outcomes/progress and validated monthly deletion evidence without collection or recovery.
 - PersistentStorageManager.confirm_collected_originals(session_id, manifests): Checks exact durable handoff coverage, archived collection outcomes and current verified global files before conditional deletion.
 - NatsAcquisitionNodeCommunication._execute_storage_command: Routes scoped historical/deletion commands and confirms exact framework evidence through existing Ingestor preservation, retaining local outcomes on missing replies.
@@ -2399,7 +2417,7 @@ unchanged; physical outage continuity is not yet validated.
 - NatsStorageManagerCommunication.subscribe_commands(): Admits fresh StorageManager commands, serializes collection attempt resolution through durable result publication before ACK, and keeps administrative execution within the configured owner maintenance interface.
 - NatsStorageManagerCommunication.execute_command(command): Routes scoped preservation/status readback, eligible saved-Session collection and separately explicit permanent archive closure to the authoritative storage owner without arbitrary remote methods or recovery/release bypasses.
 - NatsStorageManagerCommunication._validate_saved_session_request(command): Checks the exact collection or explicit archive-closure payload, nonce and canonical Session/evidence or Session/operation command identity.
-- NatsStorageManagerCommunication._reconfirm_archive_closure(command, result): Requires matching current closed-archive preservation before reconfirming a retained or historical successful closure through the owner.
+- NatsStorageManagerCommunication._reconfirm_archive_closure(command, result, summary): Compares current verified closed-archive preservation with the locally retained summary before reconfirming the compact outcome.
 - _subscribe_participant_commands(boundary, receive): Resumes boundary-owned fresh-only command subscriptions without duplicate handlers, retaining asynchronous retirement delivery after exact result publication and delivery ACK.
 - _complete_maintenance_delivery(boundary, command, result): Retains the exact published/ACKed retirement in an owned, coalesced completion task so the command subscription can answer Ingestor readback; only confirmed completion notifies launcher exit gating, and close joins/cancels tasks without clearing unresolved deliveries.
 - NatsControllerCommunication.request_maintenance_readback(participant, operation, payload, result_window_s): Reuses existing Session-independent commands with fresh owner/operation-scoped nonce correlation, bounded waiting and temporary-subscription cleanup for dependent registration and confirmation.
@@ -2523,7 +2541,7 @@ admission and other service roles unchanged.
 - ServiceMaintenanceInterface._retirement_guard(force=False): Commits retirement under intake/storage/admission locks as applicable and retains final Ingestor compilation without imposing orderly preservation prerequisites on authorized kill.
 - ServiceMaintenanceInterface._preserve_message(message, status=None, *, archive=True, require_existing_archive=False): Reuses publication, journal acceptance, and archival while permitting journal-only repair admission and rechecking protected archive validity after asynchronous publication.
 - ServiceMaintenanceInterface._readiness_payload(): Packages participant, readiness, actual operational retirement confirmation, dependency reports, and owner diagnostics without guessing technical unreadiness or acquisition state.
-- ServiceMaintenanceInterface._diagnostic_payload(): Adds owner-specific diagnostics and actual maintenance-attempt confirmations to existing readiness responses without defining a shared recovery schema.
+- ServiceMaintenanceInterface._diagnostic_payload(): Projects current owner diagnostics, active/unresolved attempts and usable recovery authorization into readiness responses without transmitting completed histories.
 - ServiceMaintenanceInterface._administrative_outcome(reference): Projects explicit abandonment from retained administrator choices matching existing service-owned references, without a registry or mutation of original outcomes.
 - ServiceMaintenanceInterface._release_abandoned_evidence(decision): Retires only unnecessary producer copies under existing complete-preservation/resource/admission guards and retains abandonment markers plus actual release evidence.
 - ServiceMaintenanceInterface._record_framework_evidence(message, status=None, *, archive=True, require_existing_archive=False): Retains producer evidence and exposes separate publication/acceptance/archival observations and warnings, including informational findings and authorized recovery outcomes.

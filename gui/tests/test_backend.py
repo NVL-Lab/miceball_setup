@@ -393,9 +393,73 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
         report = await self.completed(ws, "read_synchronization_status", sid=sid)
         self.assertTrue(report["outcome"]["details"]["current"], report)
         self.assertEqual(report["outcome"]["details"]["timing"]["session_id"], sid)
-        self.assertEqual(report["outcome"]["details"]["timing"]["timing_evidence"], [m.to_dict() for m in evidence])
+        timing = report["outcome"]["details"]["timing"]
+        self.assertNotIn("timing_evidence", timing)
+        self.assertTrue(timing["qualities"])
+        self.assertEqual(self.clock.session_timing_evidence(sid, "sync"), evidence)
         bad = await self.completed(ws, "read_synchronization_status", sid="another-session")
         self.assertEqual(bad["status"], "rejected")
+
+    async def test_fresh_browser_receives_executed_configuration_without_owner_archives(self):
+        ws, _ = await self.browser()
+        await self.take(ws)
+        launched = await self.completed(ws, "launch_session", self.launch_parameters())
+        sid = launched["outcome"]["details"]["session_id"]
+        self.assertEqual((await self.completed(ws, "start_launched_session", sid=sid))["status"], "succeeded")
+        configuration = {"duration_s": 10., "recording_budgets": {"node": 1000000},
+            "preservation_budget_bytes": 1000000, "participating_devices": {"node": ["device"]}}
+        started = await self.completed(ws, "start_launched_experiment", {"experiment_id": "executed",
+            "configuration": configuration, "scientific_outputs": []}, sid)
+        self.assertEqual(started["status"], "succeeded", started)
+        self.assertEqual((await self.completed(ws, "stop_launched_experiment", {"experiment_id": "executed"}, sid))["status"], "succeeded")
+        observer, _ = await self.browser()
+        state = (await self.completed(observer, "read_controller_state"))["outcome"]["details"]
+        self.assertEqual(state["configuration"], self.controller._session.configuration.to_dict())
+        descriptor, = state["experiments"]
+        self.assertEqual(descriptor["experiment_id"], "executed")
+        for key, value in configuration.items():
+            self.assertEqual(descriptor["configuration"][key], value)
+        self.assertTrue(state["status"]["experiment_lifecycle_evidence"])
+        self.assertNotIn("details", state["status"]["last_command"])
+        self.assertNotIn("runtime_evidence", state)
+
+    async def test_collection_and_deletion_keep_exact_owner_preservation(self):
+        ws, _ = await self.browser()
+        await self.take(ws)
+        parameters = self.launch_parameters()
+        parameters["config_parameters"]["session_parameters"] = {"experimenter": "Scientist"}
+        launched = await self.completed(ws, "launch_session", parameters)
+        sid = launched["outcome"]["details"]["session_id"]
+        self.assertEqual((await self.completed(ws, "start_launched_session", sid=sid))["status"], "succeeded")
+        started = await self.completed(ws, "start_launched_experiment", {"experiment_id": "originals",
+            "configuration": {"duration_s": 10., "recording_budgets": {"node": 1000000},
+                "preservation_budget_bytes": 1000000, "participating_devices": {"node": ["device"]}},
+            "scientific_outputs": [dict(source_device_id="device", source_node_id="node", data_product_id="frames")]}, sid)
+        self.assertEqual(started["status"], "succeeded", started)
+        async with asyncio.timeout(10):
+            while not self.node.status()["iteration_count"]:
+                await asyncio.sleep(0)
+        self.assertEqual((await self.completed(ws, "stop_launched_experiment", {"experiment_id": "originals"}, sid))["status"], "succeeded")
+        manifest, = self.node.local_storage_manager.manifests
+        original = Path(manifest.local_storage_path)
+        contents = original.read_bytes()
+        self.assertEqual((await self.completed(ws, "normal_stop_session", sid=sid))["status"], "succeeded")
+        self.assertEqual((await self.completed(ws, "release_session", sid=sid))["status"], "succeeded")
+        from tests.test_artifact_retrieval import ArtifactRetrievalTests, SftpDouble
+        transfer, _ = ArtifactRetrievalTests().ssh(SftpDouble({
+            manifest.external_artifact_path or manifest.local_storage_path: contents}))
+        with transfer:
+            collected = await self.completed(ws, "collect_saved_session_artifacts_remote", {
+                "experimenter_name": "Scientist", "administrator_mode": False, "evidence_id": "collected-originals",
+                "deletion": {"operation_id": "delete-collected-originals", "experiment_ids": None,
+                             "confirmed": True, "warning_acknowledged": True}}, sid)
+        self.assertEqual(collected["status"], "succeeded", collected)
+        outcome = collected["outcome"]["details"]["collection_outcome"]
+        self.assertNotIn("artifact_collection_result", outcome)
+        artifact, = outcome["collection_evidence"]["payload"]["artifact_results"]
+        self.assertEqual(Path(artifact["global_artifact_locator"]).read_bytes(), contents)
+        self.assertFalse(original.exists())
+        self.assertTrue(collected["outcome"]["details"]["deletion"]["succeeded"])
 
     async def test_framework_shutdown_delegates_exact_configured_scope_without_force(self):
         from lab_sync_acquisition.controller import ControllerCommandResult
@@ -628,6 +692,11 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
         async with self.controller._experiment_operation_lock:
             pending = await self.message(one, "start_launched_experiment", parameters, sid)
             self.assertEqual(pending["result"]["status"], "pending")
+            state = (await self.completed(one, "read_controller_state"))["outcome"]["details"]
+            description, = state["pending_operations"]
+            self.assertEqual(set(description), {"operation", "request_id", "session_id"})
+            self.assertEqual(description["operation"], "start_launched_experiment")
+            self.assertEqual(description["request_id"], pending["result"]["request_id"])
             await self.take(two)
             await one.close()
         for _ in range(100):
@@ -723,7 +792,7 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(listed["status"], "succeeded", listed)
         rows = listed["outcome"]["details"]["sessions"]
         self.assertEqual([row["session_id"] for row in rows], [sid])
-        self.assertEqual(rows[0]["collection_history"], [], "Released is not collected")
+        self.assertFalse(rows[0]["collection_summary"]["has_outcome"], "Released is not collected")
         self.assertIn("capacity", listed["outcome"]["details"])
         detail = await self.completed(observer, "read_storage_session", context, sid)
         self.assertEqual(detail["status"], "succeeded", detail)
@@ -756,7 +825,8 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
             "target_request_id": uncertain["request_id"], "instance_id": self.maintenance.operational_instance_id})
         self.assertEqual(lookup["outcome"]["details"]["result"], uncertain)
         history = await self.completed(ws, "read_storage_sessions", context)
-        latest = history["outcome"]["details"]["sessions"][0]["collection_history"][-1]
+        selected = await self.completed(ws, "read_storage_session", context, sid)
+        latest = selected["outcome"]["details"]["collection_history"][-1]
         self.assertEqual(latest["evidence_id"], "preserved-without-response")
         self.assertEqual(uncertain["status"], "uncertain", "Owner history is not the missing command response")
         self.assertEqual(before, {path: path.read_bytes() for path in before})

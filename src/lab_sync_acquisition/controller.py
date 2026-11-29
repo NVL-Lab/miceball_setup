@@ -231,6 +231,12 @@ class Controller:
             result_window_s, reason, kill=False, operator_authorized=False, expected_session_id=expected_session_id)
 
     async def _closeout_owner_request(self, session, participant, operation, payload, window):
+        if operation == "read_session_closeout":
+            payload = {**payload, "expected": {
+                "accepted_session_config": _to_plain_data(session.configuration),
+                "final_session_status": deepcopy(session.final_status),
+                "session_lifecycle_evidence": _to_plain_data(session.transition_history),
+                "controller_evidence": list(self._controller_owned_session_evidence_snapshot(session.session_id).values())}}
         if operation == "preserve_session_acquisition" and payload.get("mode") == "normal":
             # Reserve the other half of this response window for receipt verification and handling.
             payload = {**payload, "acceptance_window_s": window / 2}
@@ -301,7 +307,7 @@ class Controller:
                 or result.get("storage_id") != storage.component_id
                 or result.get("preservation_confirmed") is not True
                 or (normal and result.get("acquisition_preservation_eligible") is not True)
-                or result.get("session_record", {}).get("accepted_session_config") != _to_plain_data(session.configuration)):
+                or result.get("configuration_confirmed") is not True):
             raise RuntimeError("Authoritative Session preservation is unconfirmed")
         if normal:
             finality = result.get("finalized_intake")
@@ -1255,7 +1261,6 @@ class Controller:
                     raise RuntimeError(f"Participant initialization {outcome}: {participant.component_id}; {initialization_outcomes[-1]['reason']}")
                 preparation_reports.append(ServiceReadiness(participant.component_id, participant.component_type, True, True, "session_prepared"))
             self._session.initialize(device_reports, preparation_reports)
-            accepted = config.to_dict()
             preservation = await communication.request_persistence_command(
                 mandatory[0], "preserve_initial_session_record", session_id,
                 {"session_record": _to_plain_data(self._session_record_evidence())}, result_window_s,
@@ -1267,8 +1272,7 @@ class Controller:
                     or not preservation.payload["storage_id"]
                     or any(p.component_type == "storage_manager" and p.component_id != preservation.payload["storage_id"]
                            for p in participants)
-                    or json.dumps(preservation.payload.get("session_record", {}).get("accepted_session_config"), sort_keys=True)
-                        != json.dumps(accepted, sort_keys=True)):
+                    or preservation.payload.get("configuration_confirmed") is not True):
                 raise RuntimeError("Complete accepted Session configuration preservation is unconfirmed")
             self._launch_communication = communication
             self._reserved_participants = tuple(acquired)
@@ -2764,10 +2768,9 @@ class Controller:
             def require_release_coverage(preserved):
                 self._require_runtime_cleanup(session)
                 self._require_remote_preservation(session, preserved, storage, normal=not scope["kill"])
-                self._require_controller_owned_evidence(session.session_id, preserved)
-                record = preserved["session_record"]
-                if (record.get("final_session_status") != session.final_status
-                        or record.get("session_lifecycle_evidence") != _to_plain_data(session.transition_history)):
+                if (preserved.get("controller_evidence_confirmed") is not True
+                        or preserved.get("terminal_confirmed") is not True
+                        or preserved.get("final_session_status") != session.final_status):
                     raise RuntimeError("Terminal Session Record does not cover this Controller's outcome")
 
             preserved = await self._closeout_owner_request(session, intake, "read_session_closeout", {}, window)
@@ -2990,8 +2993,7 @@ class Controller:
                     or not isinstance(outcome, dict)
                     or outcome.get("session_id") != session_id
                     or outcome.get("archival_confirmed") is not True
-                    or not isinstance(outcome.get("artifact_collection_result"), dict)
-                    or outcome.get("artifact_collection_result", {}).get("succeeded") is not True
+                    or outcome.get("collection_succeeded") is not True
                     or not isinstance(outcome.get("collection_evidence"), dict)
                     or outcome.get("collection_evidence", {}).get("evidence_id") != evidence_id):
                 return self._record_failed_command(name,
@@ -3342,12 +3344,9 @@ class Controller:
                 raise RuntimeError("StorageManager closure response is unavailable; outcome remains unconfirmed")
             details = result.payload
             closure = details.get("closure_outcome")
-            summary = details.get("compilation_summary")
             if (not result.success or details.get("session_id") != session_id
                     or not isinstance(closure, dict) or closure.get("session_id") != session_id
-                    or closure.get("archive_closed") is not True or closure.get("archival_confirmed") is not True
-                    or not isinstance(summary, dict) or summary.get("session_id") != session_id
-                    or summary.get("archive_closed") is not True):
+                    or closure.get("archive_closed") is not True or closure.get("archival_confirmed") is not True):
                 return self._record_failed_command(name,
                     RuntimeError(result.reason or "Exact permanent closure preservation is unconfirmed"), details)
             return self._record_successful_command(name, details)
@@ -3390,16 +3389,25 @@ class Controller:
     def read_controller_state(self, *, instance_id, control):
         """Return detached current state; preserved records never resurrect a Session."""
         session = self._session
+        status = self.get_status()
+        last = self._last_result
+        status["last_command"] = ({"command": last.command, "succeeded": last.succeeded,
+                                   "error": last.error} if last is not None else None)
+        timing = {}
+        for message in self._controller_action_decision_evidence:
+            interpretation = message.payload.get("interpretation")
+            if (session and message.session_id == session.session_id and isinstance(interpretation, dict)
+                    and interpretation.get("evidence_type") == "timing_quality_interpretation"):
+                source = interpretation["source_id"]
+                timing[source] = {"source_id": source, **{key: message.payload.get(key) for key in
+                    ("experiment_id", "originating_observation_id", "interpretation_label", "controller_decision")}}
         return ControllerCommandResult("read_controller_state", True, _to_plain_data({
             "controller_id": self._component_id, "instance_id": instance_id, "control": control,
-            "status": self.get_status(),
+            "status": status,
             "configuration": session.configuration.to_dict() if session else None,
             "session_lifecycle": session.transition_history if session else (),
             "experiments": session.experiment_descriptors if session else (),
-            "timing": [m.to_dict() for m in self._controller_action_decision_evidence
-                       if session and m.session_id == session.session_id
-                       and isinstance(m.payload.get("interpretation"), dict)
-                       and m.payload["interpretation"].get("evidence_type") == "timing_quality_interpretation"],
+            "timing": list(timing.values()),
             "closeout": {"cleanup_confirmed": self._runtime_cleanup_confirmed,
                          "preservation": self._finalization_confirmation},
         }))
@@ -3564,7 +3572,8 @@ class Controller:
                     for result in self._launch_communication.command_results:
                         if result.session_id == session_id:
                             # Preserve replies as replies, not proof of whole-Session completion.
-                            findings["received_command_results"].append(result.to_dict())
+                            findings["received_command_results"].append({k: v for k, v in result.to_dict().items()
+                                if k != "payload"})
                 for result in tuple(self._command_results):
                     details = result.details
                     associated_session_id = details.get("session_id") if isinstance(details, Mapping) else None
@@ -3577,7 +3586,9 @@ class Controller:
                         continue
                     # These are command outcomes, not proof that every participant completed.
                     snapshot = result.to_dict()
-                    snapshot["details"] = deepcopy(dict(details))
+                    snapshot["details"] = {k: deepcopy(details[k]) for k in
+                        ("session_id", "initialization", "outcome", "preservation_confirmed", "outcome_unconfirmed")
+                        if k in details}
                     findings["session_command_outcomes"].append(snapshot)
                 if confirmation and confirmation["session_record"].get("accepted_session_config", {}).get("session_id") != session_id:
                     findings["preservation_confirmed"] = False

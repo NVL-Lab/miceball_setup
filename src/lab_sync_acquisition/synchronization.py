@@ -505,6 +505,17 @@ class SynchronizationManager:
         self._measured_mapping_quality[quality["acquisition_node_id"]] = deepcopy(quality)
         return deepcopy(quality)
 
+    def read_synchronization_status(self, session_id: str) -> dict:
+        """Read current clock and node quality, independently of scientific history."""
+        with self._mapping_lock:
+            if self._prepared_session_id != session_id or not self.is_running:
+                raise RuntimeError("Current Session clock is unavailable")
+            fields = ("acquisition_node_id", "measurement_valid", "acceptable", "mapping",
+                      "measured_local_time_s", "uncertainty_s", "valid_until_local_time_s", "assessment_sequence", "reason")
+            return {"session_id": session_id, "session_time_s": self.current_session_time_s,
+                    "qualities": [{k: deepcopy(q[k]) for k in fields if k in q}
+                                  for q in self._measured_mapping_quality.values()]}
+
     def session_timing_evidence(self, session_id: str, source_id: str) -> tuple[RuntimeEvidenceMessage, ...]:
         """Return stable timing publication identities without closing the Session clock."""
         with self._mapping_lock:

@@ -793,6 +793,31 @@ class InMemoryIngestor:
                     "compilation_summary": summary, "session_record": current["session_record"],
                     "artifact_collection_handoff": current["artifact_collection_handoff"]})
 
+    def _closeout_confirmation(self, closeout: dict, expected: dict | None = None) -> dict:
+        """Project verified owner readback, comparing supplied expectations locally."""
+        record = closeout["session_record"]
+        expected = {} if expected is None else expected
+        if set(expected) - {"accepted_session_config", "final_session_status", "session_lifecycle_evidence", "controller_evidence"}:
+            raise ValueError("Unknown closeout expectation")
+        for name in ("accepted_session_config", "final_session_status", "session_lifecycle_evidence"):
+            if name in expected and json.dumps(record.get(name), sort_keys=True, allow_nan=False) != json.dumps(expected[name], sort_keys=True, allow_nan=False):
+                raise RuntimeError(f"Preserved {name} conflicts with Controller expectation")
+        archived = {m["evidence_id"]: m for m in closeout["runtime_evidence"]}
+        owned = expected.get("controller_evidence", [])
+        covered = all(json.dumps(archived.get(m["evidence_id"]), sort_keys=True, allow_nan=False)
+                      == json.dumps(m, sort_keys=True, allow_nan=False) for m in owned)
+        summary = closeout["compilation_summary"]
+        return {"session_id": closeout["session_id"], "storage_id": closeout["storage_id"],
+                "preservation_confirmed": closeout["preservation_confirmed"],
+                "acquisition_preservation_eligible": closeout["acquisition_preservation_eligible"],
+                "finalized_intake": deepcopy(closeout["finalized_intake"]),
+                "configuration_confirmed": "accepted_session_config" in expected,
+                "terminal_confirmed": all(k in expected for k in ("final_session_status", "session_lifecycle_evidence")),
+                "controller_evidence_confirmed": "controller_evidence" in expected and covered,
+                "final_session_status": deepcopy(record.get("final_session_status")),
+                "archive_closed": summary.get("archive_closed") is True,
+                "kill_preservation": deepcopy(summary.get("kill_preservation"))}
+
     def _read_saved_closeout(self, session_id: str) -> dict:
         """Use permanent proof for closed intake, retaining journals when proof is absent."""
         self._validate_session_identity(session_id)

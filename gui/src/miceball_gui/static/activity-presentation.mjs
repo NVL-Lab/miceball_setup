@@ -57,7 +57,7 @@ export function activityPresentation(entry) {
   if (entry.operation === 'collect_saved_session_artifacts_remote') {
     const details = entry.result?.outcome?.details, collection = details?.collection_outcome, deletion = details?.deletion;
     const collected = details?.session_id === entry.session_id && collection?.session_id === entry.session_id
-      && collection?.archival_confirmed === true && collection?.artifact_collection_result?.succeeded === true;
+      && collection?.archival_confirmed === true && collection?.collection_succeeded === true;
     const deleted = deletion?.command === 'delete_original_artifacts' && deletion?.succeeded === true
       && deletion?.details?.session_id === entry.session_id && deletion?.details?.operation_id === entry.deletion_operation_id;
     if (collected && deletion) message = deleted

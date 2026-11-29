@@ -35,7 +35,7 @@ class StorageBackendTests(unittest.IsolatedAsyncioTestCase):
         owner = SimpleNamespace(success=True, payload={"session_id": "saved", "experimenter_name": "Alice"})
         details = {"session_id": "saved", "collection_outcome": {
             "session_id": "saved", "archival_confirmed": True,
-            "artifact_collection_result": {"succeeded": True},
+            "collection_succeeded": True,
             "collection_evidence": {"evidence_id": "original-evidence"}}}
         for response, expected in ((None, "unconfirmed"),
                 (SimpleNamespace(success=True, payload={"session_id": "other"}, reason=None), "unconfirmed"),

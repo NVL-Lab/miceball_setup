@@ -27,7 +27,8 @@ class RegistrationTransport:
             return None
         return SimpleNamespace(success=True, payload={"acceptance_confirmed": True, "archival_confirmed": True,
             "storage_participant": {"component_type": "storage_manager", "component_id": "storage"},
-            "evidence": payload["evidence"]})
+            "accepted_evidence": [{"session_id": m["session_id"], "evidence_id": m["evidence_id"]}
+                                  for m in payload["evidence"]]})
 
     async def request_maintenance_readback(self, participant, operation, payload, window):
         self.calls.append((operation, window))
