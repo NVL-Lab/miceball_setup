@@ -162,6 +162,8 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
         await ws.send_json({"id": identifier, "operation": operation, "session_id": sid,
                             "parameters": parameters or {}})
         reply = await asyncio.wait_for(ws.receive_json(), 6)
+        while reply.get("type") == "controller_change":
+            reply = await asyncio.wait_for(ws.receive_json(), 6)
         self.assertEqual(reply["id"], identifier)
         return reply
 
@@ -187,7 +189,7 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
     def launch_parameters(self):
         return {"selections": {"node": [self.declaration.to_dict()]},
             "config_parameters": {"storage_location": "default", "protocol_plan": {},
-                "error_evidence_location": str(self.root / "errors"), "synchronization_configuration": lifecycle.configuration()},
+                "synchronization_configuration": lifecycle.configuration()},
             "scientific_outputs": []}
 
     async def test_protocol_progression_survives_backend_restart_without_controller_copy(self):
@@ -307,6 +309,117 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.completed(two, "normal_stop_session", sid=sid))["status"], "succeeded")
         self.assertEqual((await self.completed(two, "release_session", sid=sid))["status"], "succeeded")
         self.assertEqual((await self.completed(two, "launch_session", self.launch_parameters()))["status"], "succeeded")
+
+    async def test_failure_evidence_preserved_without_session_destination_or_browser(self):
+        import json
+        ws, _ = await self.browser()
+        await self.take(ws)
+        launch = await self.completed(ws, 'launch_session', self.launch_parameters())
+        self.assertEqual(launch['status'], 'succeeded', launch)
+        sid = launch['outcome']['details']['session_id']
+        self.assertNotIn('error_evidence_location', launch['outcome']['details']['configuration'])
+        self.assertEqual((await self.completed(ws, 'start_launched_session', sid=sid))['status'], 'succeeded')
+        started = await self.completed(ws, 'start_launched_experiment', {
+            'experiment_id': 'failure', 'configuration': {'duration_s': 60,
+                'recording_budgets': {'node': 1000000}, 'preservation_budget_bytes': 1000000,
+                'participating_devices': {'node': ['device']}},
+            'scientific_outputs': [dict(source_device_id='device', source_node_id='node', data_product_id='frames')]}, sid)
+        self.assertEqual(started['status'], 'succeeded', started)
+        await ws.close()
+        with patch.object(self.adapter, 'collect_products', side_effect=OSError('controlled scientific failure')):
+            async with asyncio.timeout(10):
+                while self.controller.get_status()['active_experiment_id'] is not None:
+                    await asyncio.sleep(0)
+            async with asyncio.timeout(10):
+                while not await self.communication.confirm_session_health_processing(sid, self.controller):
+                    await asyncio.sleep(0)
+        self.assertEqual(self.controller.get_status()['session_state'], 'running')
+        stopped = await self.controller.normal_stop_session(communication=self.communication, result_window_s=10,
+            storage_participant=RuntimeParticipant('storage_manager', 'storage'))
+        self.assertTrue(stopped.succeeded, stopped.error)
+        preserved = self.storage.get_persisted_session_preservation_confirmation(sid)
+        self.assertIsNotNone(preserved)
+        failures = [item for item in preserved['runtime_evidence'] if item['evidence_type'] == 'health_interpretation'
+                    and item['payload']['observation_type'] == 'scientific_collection_failed']
+        self.assertTrue(failures)
+        archived = self.storage.storage_root / f'session_{sid}' / 'evidence' / 'runtime_evidence.jsonl'
+        self.assertTrue(all(item in [json.loads(line) for line in archived.read_text().splitlines()] for item in failures))
+        self.assertTrue((self.root / 'errors').is_dir())
+
+    async def test_transient_notifications_follow_authoritative_changes_not_reads(self):
+        import json
+        import nats
+        subscription = await self.service_boundary._require_client().subscribe('controller_updates.controller.tester')
+        self.addAsyncCleanup(subscription.unsubscribe)
+        await self.service_boundary.flush()
+        ws, _ = await self.browser()
+        await self.take(ws)
+        notices = []
+        async def drain():
+            while True:
+                try:
+                    notices.append(json.loads((await subscription.next_msg(timeout=.05)).data))
+                except nats.errors.TimeoutError:
+                    return
+        await drain()
+        self.assertTrue(any(item['kind'] == 'control' for item in notices))
+        notices.clear()
+        await self.message(ws, 'read_controller_state')
+        await self.message(ws, 'read_controller_state')
+        await drain()
+        self.assertEqual(notices, [], 'Read-only state retrieval must not generate no-change notifications')
+        gate = asyncio.Event()
+        native = self.controller.launch_session
+        async def delayed(*args, **kwargs):
+            await gate.wait()
+            return await native(*args, **kwargs)
+        with patch.object(self.controller, 'launch_session', side_effect=delayed):
+            pending = await self.message(ws, 'launch_session', self.launch_parameters())
+            self.assertEqual(pending['result']['status'], 'pending')
+            gate.set()
+            async with asyncio.timeout(10):
+                while not any(item.get('request_id') == pending['result']['request_id'] for item in notices):
+                    notices.append(json.loads((await subscription.next_msg(timeout=5)).data))
+        notice = next(item for item in notices if item.get('request_id') == pending['result']['request_id'])
+        self.assertEqual(notice['operation'], 'launch_session')
+        self.assertLessEqual(set(notice), {'controller_id', 'instance_id', 'session_id', 'kind', 'generation', 'holder', 'request_id', 'operation'})
+        outcome = await self.completed(ws, 'read_operation_outcome', {
+            'target_request_id': notice['request_id'], 'instance_id': notice['instance_id']})
+        self.assertEqual(outcome['outcome']['details']['status'], 'succeeded')
+        sid = notice['session_id']
+        self.assertEqual((await self.completed(ws, 'start_launched_session', sid=sid))['status'], 'succeeded')
+        started = await self.completed(ws, 'start_launched_experiment', {
+            'experiment_id': 'autonomous', 'configuration': {'duration_s': 1,
+                'recording_budgets': {'node': 1000000}, 'preservation_budget_bytes': 1000000,
+                'participating_devices': {'node': ['device']}},
+            'scientific_outputs': [dict(source_device_id='device', source_node_id='node', data_product_id='frames')]}, sid)
+        self.assertEqual(started['status'], 'succeeded', started)
+        await ws.close()
+        async with asyncio.timeout(10):
+            while self.controller.get_status()['active_experiment_id'] is not None:
+                await asyncio.sleep(0)
+        await drain()
+        self.assertTrue(any(item['kind'] == 'state' and item['session_id'] == sid for item in notices))
+        self.assertTrue(any(event.event_type == 'experiment_stop' for event in self.controller.get_status()['experiment_lifecycle_evidence']))
+        streams = await self.service_boundary._require_jetstream().streams_info()
+        self.assertTrue(all(not any('controller_updates' in subject for subject in info.config.subjects) for info in streams))
+
+    async def test_sdk_reconnection_notifies_existing_browser_without_monitoring(self):
+        boundaries = []
+        def construct(*args, **kwargs):
+            boundary = NatsCommunicationBoundary(*args, **kwargs)
+            boundaries.append(boundary)
+            return boundary
+        with patch('miceball_gui.backend.NatsCommunicationBoundary', side_effect=construct):
+            backend, origin = await self.backend()
+        ws, _ = await self.browser(backend, origin)
+        await boundaries[0]._require_client().force_reconnect()
+        async with asyncio.timeout(10):
+            while (await ws.receive_json()).get('type') != 'transport_reconnected':
+                pass
+        state = (await self.message(ws, 'read_controller_state'))['result']['outcome']['details']
+        self.assertFalse(state['control']['controlling'])
+        await self.take(ws)
 
     async def test_services_readback_membership_and_maintenance_fencing(self):
         observer, _ = await self.browser()

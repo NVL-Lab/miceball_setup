@@ -28,7 +28,7 @@ SUBJECT = "controller_external.controller.tester.launch_session"
 AUTHORIZATION = '''users: [
   {user: service, password: service},
   {user: tester, password: tester, permissions: {
-    publish: ["controller_external.controller.tester.launch_session"], subscribe: ["_INBOX.>"]}},
+    publish: ["controller_external.controller.tester.launch_session"], subscribe: ["_INBOX.>", "controller_updates.controller.tester"]}},
   {user: outsider, password: outsider, permissions: {publish: ["unused.>"], subscribe: ["_INBOX.>"]}}
 ]'''
 AUTHORIZATION = AUTHORIZATION.replace('"controller_external.controller.tester.launch_session"',

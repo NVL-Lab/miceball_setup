@@ -187,6 +187,30 @@ class RemoteSavedCollectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first.details["collection_outcome"], recovered.details["collection_outcome"])
         self.assertEqual(len(self.fixture.sftp.opened), 1)
 
+    async def test_slow_transfer_keeps_service_communication_responsive(self):
+        import threading
+        entered = asyncio.Event()
+        release = threading.Event()
+        loop = asyncio.get_running_loop()
+        pull = self.storage._pull_sftp_file
+        def slow(*args):
+            loop.call_soon_threadsafe(entered.set)
+            release.wait(2)
+            return pull(*args)
+        transport, _ = self.fixture.retrieval.ssh(self.fixture.sftp)
+        with transport, patch.object(self.storage, '_pull_sftp_file', side_effect=slow):
+            collecting = asyncio.create_task(self.collect('slow'))
+            try:
+                await asyncio.wait_for(entered.wait(), 3)
+                report = await self.communication.request_runtime_command(self.peer, 'check_readiness', None, {}, 1)
+                self.assertIsNotNone(report)
+                self.assertTrue(report.success, report.reason)
+                self.assertFalse(collecting.done(), 'Readiness must complete while the scientific transfer is still waiting')
+            finally:
+                release.set()
+                result = await collecting
+        self.assertTrue(result.succeeded, result.error)
+
     async def test_failed_transfer_retains_durable_outcome(self):
         self.fixture.sftp.files.clear()
         transport, _ = self.fixture.retrieval.ssh(self.fixture.sftp)

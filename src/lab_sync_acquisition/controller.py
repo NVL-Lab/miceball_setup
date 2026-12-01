@@ -59,6 +59,8 @@ def _session_command(method):
     """Keep nested asynchronous command reporting attached to its original binding."""
     @wraps(method)
     async def command(controller, *args, **kwargs):
+        before = (controller._session, controller._session.current_state if controller._session else None,
+                  controller._active_experiment_id)
         origin = _command_origin.get()
         token = _command_origin.set(origin if origin is not None and origin[0] is controller
                                     else (controller, controller._session))
@@ -66,6 +68,10 @@ def _session_command(method):
             return await method(controller, *args, **kwargs)
         finally:
             _command_origin.reset(token)
+            after = (controller._session, controller._session.current_state if controller._session else None,
+                     controller._active_experiment_id)
+            if before != after:
+                controller._notify_gui_change("state")
     return command
 
 
@@ -203,6 +209,7 @@ class Controller:
         self._experiment_operation_lock = asyncio.Lock()
         self._distributed_closeout = None
         self._experiment_expiry_evidence: dict[tuple[str, str, str], RuntimeEvidenceMessage] = {}
+        self._gui_change_observer = None
         self._experiment_deadlines: dict[tuple[str, str, str], dict[str, Any]] = {}
 
     @service_operation()
@@ -1879,6 +1886,7 @@ class Controller:
             {"reason": "configured_duration_expired", "expiry_evidence_ids": [p.evidence_id for p in proofs]})
         self._active_experiment_id = None
         self._active_experiment_runtime_health_mapping = ()
+        self._notify_gui_change("state")
         return True
 
     @service_operation()
@@ -1929,6 +1937,7 @@ class Controller:
                         {**details, "timing_unconfirmed": True})
                     self._active_experiment_id = None
                     self._active_experiment_runtime_health_mapping = ()
+                    self._notify_gui_change("state")
             await self._finalize_launched_experiment_outputs(session, experiment_id)
             if evidence is None:
                 clock = await asyncio.wait_for(self._request_launched_runtime(
@@ -2118,6 +2127,8 @@ class Controller:
                 if decision is not None:
                     self._controller_action_decisions.append(decision)
                 self._controller_action_decision_evidence.append(message)
+                if payload.get("controller_decision") != "record_only":
+                    self._notify_gui_change("warning")
         # Retain acceptance before handoff, without nesting Controller/intake locks.
         if self._ingestor is not None:
             if not self._ingestor.has_durable_runtime_evidence(message):
@@ -3371,6 +3382,7 @@ class Controller:
         if context is None:
             raise ValueError("Browser connection context is required")
         with self._service_operation_lock:
+            before = (getattr(self, "_browser_holder", None), getattr(self, "_browser_generation", 0))
             if getattr(self, "_browser_instance", None) != instance_id:
                 self._browser_instance = instance_id
                 self._browser_holder = None
@@ -3391,9 +3403,17 @@ class Controller:
                     or self._browser_holder != identity
                     or context["generation"] != self._browser_generation):
                 raise PermissionError("Browser does not hold current Controller control")
+            if before != (self._browser_holder, self._browser_generation):
+                self._notify_gui_change("control")
             return {"instance_id": instance_id, "generation": self._browser_generation,
                 "browser_id": context["browser_id"], "controlling": self._browser_holder == identity,
                 "holder": list(self._browser_holder) if self._browser_holder else None}
+
+    def _notify_gui_change(self, kind):
+        """Signal an established change without adding scientific or notification history."""
+        observer = self._gui_change_observer
+        if observer is not None:
+            observer(kind)
 
     @service_operation()
     def read_controller_state(self, *, instance_id, control, known_session_id=None):
@@ -3944,6 +3964,8 @@ class Controller:
                 return replace(result, details=details)
             self._last_result = result
             self._command_results.append(result)
+        if not result.succeeded:
+            self._notify_gui_change("warning")
         return result
 
     def _runtime_start_failed(self, runtime_result: Any) -> bool:

@@ -26,6 +26,8 @@ let socket, browserId, confirmed = false, busy = false, refreshing = false, last
 let inventoryRequest = null;
 let liveServices = [];
 let timingPending = false;
+let refreshAgain = false, pendingTimer, lastControlMode = '', readinessAfterTakeover = false;
+let clockRequest = null;
 const waiting = new Map();
 const current = () => state.controllerSnapshot;
 serviceActions.activityHistory = () => outcomes;
@@ -35,6 +37,7 @@ function actionRefusal(entry, reason) {
   return entry;
 }
 function noteConnectionLoss(reason) {
+  state.experimentClock = null;
   recordActivityTransition('connection_status', 'unknown', reason);
 }
 state.actions.recordActivity = recordLocalActivity;
@@ -62,12 +65,10 @@ $('.storage-path code').textContent = 'Assigned by the configured storage owners
 for (const value of $('.storage-stats').querySelectorAll('dd')) value.textContent = 'Unavailable';
 $('#launch-demo-note').textContent = 'Requests Controller acceptance, reservation and durable preservation. Launch does not start an Experiment.';
 for (const button of document.querySelectorAll('#view-only, #take-over')) button.className = 'dialog-button';
-storageBody.insertAdjacentHTML('beforeend', '<label>Error evidence location<input id="error-evidence-location"></label>');
 const sessionName = configurationStringEditor($('.session-identity-grid input[type="text"]'), $('.session-identity-grid input[type="text"]').value, true);
 const sessionDate = $('.session-identity-grid input[type="date"]');
 const sessionNumber = $('.session-identity-grid input[type="number"]');
 const sessionNotes = configurationStringEditor($('[aria-labelledby="notes-title"] textarea'));
-const errorLocation = configurationStringEditor($('#error-evidence-location'), '', true);
 installArtifactDestinations({snapshot: current, canControl,
   command: (operation, parameters) => command(operation, parameters, null),
   read: async () => {
@@ -121,10 +122,15 @@ function controls() {
   const launch = outcomes.findLast(entry => entry.operation === 'launch_session');
   if (!status?.session_id && launch) $('.setup-demo-note').textContent = 'Session launch not confirmed. See Activity History in Services.';
   document.documentElement.dataset.controlMode = !confirmed ? 'unconfirmed' : current()?.control?.controlling ? 'controlling' : 'view-only';
+  const controlStatus = JSON.stringify([document.documentElement.dataset.controlMode, current()?.instance_id, current()?.control?.generation]);
+  if (lastControlMode !== controlStatus) {
+    lastControlMode = controlStatus;
+    document.dispatchEvent(new Event('gui-control-status'));
+  }
   const launchBlocker = controlBlocker() || (status?.session_id ? 'Session already accepted; use the Session workspace' : '');
   $('.launch-session-demo').disabled = Boolean(launchBlocker);
   $('.launch-session-demo span').textContent = launchBlocker || 'Request Controller launch and start';
-  for (const control of [sessionName, sessionDate, sessionNumber, sessionNotes, errorLocation]) {
+  for (const control of [sessionName, sessionDate, sessionNumber, sessionNotes]) {
     control.readOnly = Boolean(status?.session_id);
     if (control.nextElementSibling?.hasAttribute('data-string-mode')) control.nextElementSibling.disabled = control.readOnly;
   }
@@ -207,18 +213,26 @@ function requireResult(reply) {
   return reply.result.outcome.details;
 }
 async function refresh() {
-  if (refreshing) return;
+  if (refreshing) { refreshAgain = true; return; }
+  const connection = socket;
+  const controllingAtStart = serviceActions.isControlling();
   refreshing = true;
   try {
     const known = current();
     const snapshot = requireResult(await request('read_controller_state',
       known?.status?.session_id && confirmed ? {known_session_id: known.status.session_id} : {}));
+    if (connection !== socket || connection.readyState !== WebSocket.OPEN) return;
     if (snapshot.configuration && !Object.hasOwn(snapshot.configuration, 'protocol_plan')
         && snapshot.status?.session_id === known?.status?.session_id && snapshot.instance_id === known?.instance_id)
       snapshot.configuration.protocol_plan = clone(known.configuration.protocol_plan);
     const previous = current();
     const wasConfirmed = confirmed;
+    if (snapshot.instance_id === previous?.instance_id && snapshot.control?.generation < previous.control?.generation)
+      snapshot.control = clone(previous.control);
     applyControllerSnapshot(state, snapshot); confirmed = true;
+    const active = snapshot.status?.active_experiment_id;
+    if (!active) state.experimentClock = null;
+    else if (!wasConfirmed || changedExperiment(previous, snapshot)) readExperimentClock(snapshot);
     if (snapshot.status?.session_id && snapshot.configuration?.protocol_plan?.protocol_id
         && (previous?.status?.session_id !== snapshot.status.session_id || !wasConfirmed
             || previous?.instance_id !== snapshot.instance_id
@@ -232,16 +246,19 @@ async function refresh() {
         recordActivity('read_application_progression', error.message, 'unknown');
       }
     }
+    if (connection !== socket) return;
+    if (current()?.instance_id === snapshot.instance_id && current().control.generation > snapshot.control.generation)
+      snapshot.control = clone(current().control);
     recordExperimentCompletions(snapshot);
     if (previous?.status?.session_id !== snapshot.status?.session_id) state.expectedSize = null;
     recordActivityTransition('connection_status', 'succeeded');
-    if (snapshot.control?.controlling && (!previous?.control?.controlling || previous.instance_id !== snapshot.instance_id))
+    if (snapshot.control?.controlling && (readinessAfterTakeover || !previous?.control?.controlling || previous.instance_id !== snapshot.instance_id))
       document.dispatchEvent(new Event('gui-control-acquired'));
     const previousServices = liveServices;
     const changedOwner = previous?.instance_id !== snapshot.instance_id;
     if (changedOwner) invalidateServiceConfirmation();
-    if (changedOwner || !wasConfirmed) refreshArtifactDestinations();
-    if ((changedOwner || !wasConfirmed) && !$('#panel-storage').hidden) refreshConnectedStorage();
+    if (changedOwner || !wasConfirmed || readinessAfterTakeover) refreshArtifactDestinations();
+    if ((changedOwner || !wasConfirmed || readinessAfterTakeover) && !$('#panel-storage').hidden) refreshConnectedStorage();
     liveServices = (snapshot.configured_services || []).map(participant => {
       const id = configurationIdentity(participant.component_type, participant.component_id);
       const prior = previousServices.find(s => s.id === id);
@@ -252,7 +269,10 @@ async function refresh() {
     });
     updateServices(liveServices, undefined, Array.isArray(snapshot.configured_services));
     if (changedOwner) updateServices(liveServices, 'Controller changed; previous readiness feedback and confirmations are invalidated.');
-    if ((!previousServices.length || changedOwner) && liveServices.length) serviceActions.refresh();
+    if (snapshot.control?.controlling && (readinessAfterTakeover || !previousServices.length || changedOwner
+        || !previous?.control?.controlling) && liveServices.length) {
+      readinessAfterTakeover = false; serviceActions.refresh();
+    }
     if (snapshot.configuration && (previous?.status?.session_id !== snapshot.status.session_id || previous?.instance_id !== snapshot.instance_id)) {
       const config = snapshot.configuration, metadata = config.session_parameters || {};
       setConfigurationString(sessionName, metadata.name ?? '');
@@ -260,7 +280,6 @@ async function refresh() {
       sessionNumber.value = metadata.number ?? '';
       sessionDate.dispatchEvent(new Event('input'));
       renderAcceptedCatalogIdentity(metadata);
-      setConfigurationString(errorLocation, config.error_evidence_location ?? '');
       setConfigurationString(sessionNotes, metadata.notes ?? '');
     }
     if (previous?.instance_id === snapshot.instance_id && previous?.status?.session_id
@@ -276,7 +295,7 @@ async function refresh() {
       const entry = recordActivity(operation.operation, 'controller');
       Object.assign(entry, {request_id: operation.request_id, instance_id: snapshot.instance_id, controllerCommand: true});
     }
-    $('#connection-state').textContent = `${snapshot.controller_id} · ${snapshot.control.controlling ? 'Controlling' : 'View Only'}`;
+    $('#connection-state').textContent = `${snapshot.controller_id} · ${snapshot.control.controlling ? 'Controlling' : 'View Only · last-known state'}`;
     $('.setup-demo-note').textContent = snapshot.status.session_id ? 'Accepted Session · configuration fixed.' : 'Unsent local preparation.';
     $('#accepted-configuration').textContent = JSON.stringify(snapshot.configuration, null, 2);
     const choice = $('#inventory-node');
@@ -284,8 +303,73 @@ async function refresh() {
     // Apply confirmed ownership before any awaited reconciliation/inventory work.
     controls();
     let completedNavigation = null;
-    for (const entry of outcomes.filter(o => o.controllerCommand && o.request_id && o.instance_id && ['pending', 'uncertain'].includes(o.status))) {
+    await reconcilePending();
+    // A completed outcome may arrive between two state reads. Wait for matching
+    // authoritative state instead of losing the navigation on that interleaving.
+    for (const entry of outcomes.filter(entry => entry.navigationPending && serviceActions.isControlling())) {
+      if (entry.status === 'succeeded' && entry.instance_id === snapshot.instance_id) {
+        if (entry.operation === 'launch_session' && entry.result?.outcome?.details?.session_id === snapshot.status.session_id && snapshot.status.session_id) completedNavigation = 'session';
+        if (entry.operation === 'start_launched_experiment' && snapshot.status.active_experiment_id) completedNavigation = 'experiment';
+        if (completedNavigation) entry.navigationPending = false;
+      }
+    }
+    updateServices(liveServices);
+    $('#live-closeout-status').textContent = JSON.stringify({closeout: snapshot.closeout || 'Unconfirmed', timing_interpretations: snapshot.timing || []}, null, 2);
+    const signature = JSON.stringify([snapshot.instance_id, snapshot.control, snapshot.status, snapshot.configuration, snapshot.experiments]);
+    if (signature !== lastRender) { lastRender = signature; renderSetup(); renderSession(); renderExperiment(); if (!$('#panel-parameters').hidden) renderParameters(); }
+    if (completedNavigation) navigate(completedNavigation);
+    if ((!controllingAtStart || serviceActions.isControlling())
+        && (previous?.status?.session_id !== snapshot.status.session_id || changedOwner || !wasConfirmed)) {
+      for (const node of Object.keys(state.inventory)) await refreshInventory(node);
+    }
+  } catch (error) {
+    if (connection !== socket) return;
+    noteConnectionLoss(error.message); confirmed = false; invalidateServiceConfirmation(); $('#connection-state').textContent = `Unconfirmed · ${error.message}`;
+  }
+  finally {
+    refreshing = false; controls(); schedulePending();
+    if (refreshAgain && socket?.readyState === WebSocket.OPEN
+        && (serviceActions.isControlling() || connection !== socket || !confirmed)) {
+      refreshAgain = false; queueMicrotask(refresh);
+    } else refreshAgain = false;
+  }
+}
+function changedExperiment(previous, snapshot) {
+  return previous?.instance_id !== snapshot.instance_id || previous?.status?.session_id !== snapshot.status.session_id
+    || previous?.status?.active_experiment_id !== snapshot.status.active_experiment_id;
+}
+async function readExperimentClock(snapshot) {
+  if (clockRequest) return;
+  const context = {instance: snapshot.instance_id, session: snapshot.status.session_id,
+    experiment: snapshot.status.active_experiment_id, connection: socket};
+  clockRequest = context;
+  try {
+    const report = requireResult(await request('read_synchronization_status', {}, context.session));
+    const timing = report.current ? report.timing : null;
+    if (context.connection === socket && confirmed && context.instance === current()?.instance_id
+        && context.session === current()?.status?.session_id && context.experiment === current()?.status?.active_experiment_id
+        && timing?.session_id === context.session && Number.isFinite(timing.session_time_s)) {
+      state.experimentClock = {...context, sessionTime: timing.session_time_s, monotonic: performance.now()};
+      renderExperiment();
+    }
+  } catch (error) { state.experimentClock = null; }
+  finally { clockRequest = null; }
+}
+let pendingRead = false;
+const pendingOutcomes = () => outcomes.filter(entry => entry.controllerCommand && entry.request_id && entry.instance_id === current()?.instance_id && ['pending', 'uncertain'].includes(entry.status));
+async function reconcilePending() {
+  if (pendingRead || !serviceActions.isControlling()) return false;
+  const connection = socket, instance = current().instance_id, generation = current().control.generation;
+  const applicable = () => confirmed && socket === connection && current()?.instance_id === instance
+    && current()?.control?.controlling && current().control.generation === generation;
+  pendingRead = true;
+  let resolved = false;
+  try {
+    for (const entry of pendingOutcomes()) {
+      if (!applicable()) break;
+      entry.reconcileUntil ??= performance.now() + 30000;
       const result = requireResult(await request('read_operation_outcome', {target_request_id: entry.request_id, instance_id: entry.instance_id}));
+      if (!applicable()) break;
       if (entry.operation === 'collect_saved_session_artifacts_remote') {
         const recovered = result.result;
         if (result.instance_id !== entry.instance_id || !recovered
@@ -300,28 +384,25 @@ async function refresh() {
       }
       if (entry.operation === 'update_device_configuration' && entry.status === 'uncertain' && result.status === 'unknown') continue;
       updateActivity(entry, {status: result.status, result: result.result, error: result.result?.error || (result.status === 'unknown' ? 'No matching outcome is available from the current Controller.' : entry.error)});
+      resolved ||= !['pending', 'uncertain'].includes(entry.status);
       if (entry.status === 'succeeded' && ['launch_session', 'start_launched_experiment'].includes(entry.operation)) entry.navigationPending = true;
     }
-    // A completed outcome may arrive between two state reads. Wait for matching
-    // authoritative state instead of losing the navigation on that interleaving.
-    for (const entry of outcomes.filter(entry => entry.navigationPending)) {
-      if (entry.status === 'succeeded' && entry.instance_id === snapshot.instance_id) {
-        if (entry.operation === 'launch_session' && entry.result?.outcome?.details?.session_id === snapshot.status.session_id && snapshot.status.session_id) completedNavigation = 'session';
-        if (entry.operation === 'start_launched_experiment' && snapshot.status.active_experiment_id) completedNavigation = 'experiment';
-        if (completedNavigation) entry.navigationPending = false;
-      }
-    }
-    updateServices(liveServices);
-    $('#live-closeout-status').textContent = JSON.stringify({closeout: snapshot.closeout || 'Unconfirmed', timing_interpretations: snapshot.timing || []}, null, 2);
-    const signature = JSON.stringify([snapshot.instance_id, snapshot.control, snapshot.status, snapshot.configuration, snapshot.experiments]);
-    if (signature !== lastRender) { lastRender = signature; renderSetup(); renderSession(); renderExperiment(); if (!$('#panel-parameters').hidden) renderParameters(); }
-    if (completedNavigation) navigate(completedNavigation);
-    if (previous?.status?.session_id !== snapshot.status.session_id || changedOwner || !wasConfirmed) {
-      for (const node of Object.keys(state.inventory)) await refreshInventory(node);
-    }
-  } catch (error) { noteConnectionLoss(error.message); confirmed = false; invalidateServiceConfirmation(); $('#connection-state').textContent = `Unconfirmed · ${error.message}`; }
-  finally { refreshing = false; controls(); }
+  } catch (error) { /* Unconfirmed outcomes remain available for later explicit reconciliation. */ }
+  finally { pendingRead = false; schedulePending(); }
+  return resolved;
 }
+function schedulePending() {
+  clearTimeout(pendingTimer);
+  if (!serviceActions.isControlling() || pendingRead) return;
+  const active = pendingOutcomes().filter(entry => {
+    entry.reconcileUntil ??= performance.now() + 30000;
+    return entry.reconcileUntil > performance.now();
+  });
+  if (active.length) pendingTimer = setTimeout(async () => {
+    if (await reconcilePending() && serviceActions.isControlling()) await refresh();
+  }, 500);
+}
+document.addEventListener('gui-control-status', schedulePending);
 async function command(operation, parameters = {}, session_id = current()?.status?.session_id || null, entry = null) {
   entry ||= recordActivity(operation);
   if (!confirmed) return actionRefusal(entry, 'Controller connection is unconfirmed. No request was sent.');
@@ -347,7 +428,12 @@ async function command(operation, parameters = {}, session_id = current()?.statu
       status: reply.result?.status || reply.status, result: reply.result || reply,
       responseStatus: reply.result?.status || reply.status,
       error: reply.result?.error || reply.error || ''});
-  } finally { busy = false; await refresh(); controls(); }
+  } finally {
+    busy = false;
+    if (operation === 'take_browser_control' && entry.status === 'succeeded') readinessAfterTakeover = true;
+    if (current()?.control?.controlling || ['take_browser_control', 'view_only'].includes(operation)) await refresh();
+    controls(); schedulePending();
+  }
   return entry;
 }
 const localAction = (operation, action) => async () => {
@@ -365,10 +451,12 @@ const localAction = (operation, action) => async () => {
 };
 async function waitForPendingOutcome(entry, connection) {
   if (entry.responseStatus !== 'pending' || entry.status !== 'pending' || connection.readyState !== WebSocket.OPEN) return;
+  const generation = current()?.control?.generation;
   await new Promise(resolve => {
-    const finish = () => { document.removeEventListener('gui-activity-changed', changed); connection.removeEventListener('close', finish); resolve(); };
-    const changed = () => { if (entry.status !== 'pending') finish(); };
+    const finish = () => { document.removeEventListener('gui-activity-changed', changed); document.removeEventListener('gui-control-status', changed); connection.removeEventListener('close', finish); resolve(); };
+    const changed = () => { if (entry.status !== 'pending' || !serviceActions.isControlling() || current()?.control?.generation !== generation) finish(); };
     document.addEventListener('gui-activity-changed', changed);
+    document.addEventListener('gui-control-status', changed);
     connection.addEventListener('close', finish, {once: true});
     changed();
   });
@@ -390,8 +478,6 @@ function sessionLaunchParameters() {
   if (!catalogClient.snapshot?.synchronization_configuration) throw new Error('Backend synchronization settings are unavailable.');
   config.synchronization_configuration = clone(catalogClient.snapshot.synchronization_configuration);
   config.storage_location = selectedArtifactDestination();
-  config.error_evidence_location = readConfigurationString(errorLocation);
-  if (!config.error_evidence_location?.trim()) throw new Error('Enter an error evidence location.');
   config.session_parameters = {...config.session_parameters};
   for (const key of ['experimenter', 'project', 'animal']) {
     const select = $(`#${key}-select`);
@@ -428,7 +514,8 @@ state.actions.launchSession = localAction('launch_session', async entry => {
     // Only this still-connected user action may continue a definitively completed launch.
     // Existing outcome observation supplies completion; reconnect never resumes this chain.
     await waitForPendingOutcome(entry, connection);
-    if (entry.status !== 'succeeded' || connection !== socket || connection.readyState !== WebSocket.OPEN) return;
+    if (entry.status !== 'succeeded' || connection !== socket || connection.readyState !== WebSocket.OPEN
+        || !serviceActions.isControlling() || current()?.control?.generation !== generation) return;
     const sessionId = entry.result?.outcome?.details?.session_id;
     const fresh = requireResult(await request('read_controller_state'));
     if (!sessionId || entry.instance_id !== instance || fresh.instance_id !== instance
@@ -442,7 +529,7 @@ state.actions.launchSession = localAction('launch_session', async entry => {
 });
 state.actions.startSession = () => command('start_launched_session');
 async function releaseSessionBinding(sid) {
-  const connection = socket, instance = current()?.instance_id;
+  const connection = socket, instance = current()?.instance_id, generation = current()?.control?.generation;
   const entry = recordActivity('release_session');
   entry.session_id = sid;
   entry.continuationPending = true;
@@ -450,7 +537,8 @@ async function releaseSessionBinding(sid) {
     await command('release_session', {}, sid, entry);
     await waitForPendingOutcome(entry, connection);
     if (entry.status !== 'succeeded' || entry.instance_id !== instance || connection !== socket
-        || connection.readyState !== WebSocket.OPEN) return;
+        || connection.readyState !== WebSocket.OPEN || !serviceActions.isControlling()
+        || current()?.control?.generation !== generation) return;
     const fresh = requireResult(await request('read_controller_state'));
     if (fresh.instance_id !== instance || fresh.status?.session_id || fresh.configuration !== null)
       throw new Error('Released Session state is unconfirmed; inspect current Controller state.');
@@ -470,7 +558,8 @@ state.actions.stopSession = () => {
       await command('normal_stop_session', {}, sid, entry);
       await waitForPendingOutcome(entry, connection);
       if (entry.status !== 'succeeded' || entry.responseStatus === 'uncertain' || entry.instance_id !== instance
-          || connection !== socket || connection.readyState !== WebSocket.OPEN) return;
+          || connection !== socket || connection.readyState !== WebSocket.OPEN || !serviceActions.isControlling()
+          || current()?.control?.generation !== generation) return;
       const fresh = requireResult(await request('read_controller_state'));
       if (!confirmed || connection !== socket || connection.readyState !== WebSocket.OPEN
           || current()?.instance_id !== instance || !current()?.control?.controlling
@@ -517,7 +606,7 @@ function frameworkExperimentConfiguration(configuration) {
 let estimateRequest = null;
 state.actions.refreshExpectedSize = async () => {
   const context = resolveParameterContext(state);
-  if (!context || context.readOnly || !confirmed) return;
+  if (!context || context.readOnly || !serviceActions.isControlling()) return;
   const configuration = context.configuration, key = experimentEstimateKey(configuration);
   const session = current()?.status?.session_id || null, instance = current()?.instance_id, connection = socket;
   let location = null, locationError = null;
@@ -580,7 +669,7 @@ state.actions.submitProgression = async (stepId, outcome, input = null) => {
   await command('submit_application_progression', {decision}, session, entry);
   await waitForPendingOutcome(entry, connection);
   if (entry.status !== 'succeeded') throw new Error(entry.error || 'Application progression acceptance is unconfirmed.');
-  if (connection !== socket || current()?.status?.session_id !== session) return;
+  if (connection !== socket || current()?.status?.session_id !== session || !serviceActions.isControlling()) return;
   applyApplicationProgression(state, requireResult(await request('read_application_progression', {}, session)));
   state.activeSession.progressionUnconfirmed = false;
   renderSession();
@@ -651,6 +740,25 @@ function connect() {
       waiting.clear(); return;
     }
     if (message.type === 'connected') { browserId = message.browser_id; refresh(); return; }
+    if (message.type === 'transport_reconnected') {
+      confirmed = false; invalidateServiceConfirmation(); controls(); refresh(); return;
+    }
+    if (message.type === 'controller_change') {
+      const notice = message.notice, control = message.control, snapshot = current();
+      if (!snapshot || notice?.controller_id !== snapshot.controller_id || notice.instance_id !== snapshot.instance_id) return;
+      if (control?.generation > snapshot.control.generation) {
+        const gained = control.controlling && !snapshot.control.controlling;
+        snapshot.control = control;
+        invalidateServiceConfirmation(); controls();
+        $('#connection-state').textContent = `${snapshot.controller_id} · ${control.controlling ? 'Controlling' : 'View Only · last-known state'}`;
+        if (gained) readinessAfterTakeover = true;
+      }
+      if (!serviceActions.isControlling()) return;
+      if (notice.kind === 'operation' && pendingOutcomes().some(entry => entry.request_id === notice.request_id)) {
+        reconcilePending().then(resolved => { if (resolved && serviceActions.isControlling()) refresh(); });
+      } else refresh();
+      return;
+    }
     const pending = waiting.get(message.id);
     if (pending) { clearTimeout(pending.timer); waiting.delete(message.id); pending.resolve(message); }
   };
@@ -658,19 +766,22 @@ function connect() {
 }
 $('.readiness-card').insertAdjacentHTML('beforeend', '<details><summary>Authoritative timing and closeout</summary><pre id="live-timing-status">Unconfirmed</pre><pre id="live-closeout-status">Unconfirmed</pre></details>');
 serviceActions.canControl = canControl;
+serviceActions.isControlling = () => confirmed && current()?.control?.controlling === true;
+serviceActions.reconcile = refresh;
 serviceActions.refresh = async (id, explicit = false) => {
   const entry = explicit ? recordActivity('check_readiness') : null;
-  if (!confirmed) { if (entry) actionRefusal(entry, 'Controller connection is unconfirmed. No check was sent.'); return; }
+  if (!confirmed || !explicit && !serviceActions.isControlling()) { if (entry) actionRefusal(entry, 'Controller connection is unconfirmed. No check was sent.'); return; }
   if (entry && !liveServices.some(service => (!id || service.id === id) && !service.pending)) {
     actionRefusal(entry, 'No configured service is available for a new check, or a check is already pending. No additional request was sent.'); return;
   }
-  const connection = socket, instance = current()?.instance_id;
+  const connection = socket, instance = current()?.instance_id, generation = current()?.control?.generation;
   await Promise.all(liveServices.filter(s => (!id || s.id === id) && !s.pending).map(async service => {
     let notice;
     service.pending = true; updateServices(liveServices, 'Checking readiness; confirmation pending');
     try {
       const result = requireResult(await request('read_service_status', {participant: service.participant}));
-      if (!confirmed || connection !== socket || socket.readyState !== WebSocket.OPEN || instance !== current()?.instance_id || !liveServices.includes(service)) return;
+      if (!confirmed || connection !== socket || socket.readyState !== WebSocket.OPEN || instance !== current()?.instance_id || !liveServices.includes(service)
+          || !explicit && (!serviceActions.isControlling() || generation !== current()?.control?.generation)) return;
       service.current = result.current === true;
       service.details = result.details;
       service.diagnosticsCurrent = typeof result.details?.operational_instance_id === 'string'
@@ -689,7 +800,7 @@ serviceActions.refresh = async (id, explicit = false) => {
   }));
   if (entry) updateActivity(entry, {status: liveServices.filter(service => !id || service.id === id).every(service => service.current) ? 'succeeded' : 'unknown', error: 'Availability remains unknown for services without a current confirmed report.'});
   const sid = current()?.status?.session_id;
-  if (!id && sid && !timingPending && liveServices.some(s => s.participant.component_type === 'synchronization_manager')) {
+  if (!id && sid && (explicit || serviceActions.isControlling()) && !timingPending && liveServices.some(s => s.participant.component_type === 'synchronization_manager')) {
     timingPending = true;
     try {
       const timing = requireResult(await request('read_synchronization_status', {}, sid));
@@ -725,4 +836,3 @@ serviceActions.maintain = async (operation, service, administrator_id, recovery 
 };
 startServicesRefresh();
 connect();
-setInterval(() => { if (socket?.readyState === WebSocket.OPEN) refresh(); }, 2000);

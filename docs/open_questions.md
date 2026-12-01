@@ -202,6 +202,13 @@ General acceptance requirements for new devices are not yet defined.
 
 ## Q008: What is the Configuration Model?
 
+**Decision 461 developer implementation; independent verification pending:** Remove the Session-level error
+evidence destination requirement, retaining installed AcquisitionNode failure
+destinations and mandatory availability/writability checks. Existing framework
+publication and preservation retain Session-associated failures without GUI
+availability. Historical Session Records remain unchanged; no replacement Session
+destination or additional installation default is authorized. Q008 remains OPEN.
+
 Decision 449 settles durable GUI application catalogs per backend installation,
 shared browser access, independent installations and project ownership of protocols
 and Session Templates. It preserves stable identities, immutable saved Steps,
@@ -769,6 +776,19 @@ streaming, and a generic workflow engine remain outside the initial accepted sco
 
 ## Q031: How is GUI service-status freshness established?
 
+**Accepted qualification (Decision 461; developer implementation, independent verification pending):** Configurable
+readiness defaults to 60 seconds. View Only retrieves authoritative Controller
+state once at connection, displays it as last known and permits explicit reads,
+but performs no automatic Controller polling, periodic readiness checks or
+scientific/lifecycle operations. Successful takeover obtains fresh state/readiness;
+control loss stops controlling-GUI periodic communication. Existing safety and
+immediate operational checks remain authoritative. No shared monitoring cache or
+multi-client polling coordination is authorized. The final accepted Decision 461
+clarification authorizes transient Core NATS Controller invalidations, existing
+WebSocket delivery and selective authoritative readback. The same readiness cycle
+recovers missed notifications; bounded pending-operation reconciliation is not a
+general monitoring timer. Q031/Q032 and broader verification obligations remain open.
+
 **Status:** OPEN for implementation and validation; architecture RESOLVED by
 [Decision 441](architecture_decisions.md#decision-441-gui-service-status-freshness-reuses-authoritative-readiness-evidence-without-new-monitoring-authority),
 supplementing Decisions 284, 328, 414 and 425. Unit 1 remains CLOSED within its
@@ -792,6 +812,13 @@ mechanism; Q030 retains presentation choices. No guaranteed disappearance-detect
 latency or automatic recovery is introduced.
 
 ## Q032: How are GUI operational warnings delivered, associated and retrieved?
+
+Decision 461's final accepted clarification settles bounded Controller-originated
+Core NATS invalidations and existing WebSocket delivery, without persistent
+notification history or new JetStream obligations. Authoritative readback remains
+distinct from raw evidence and requester outcomes. Independent verification of
+initial-readback races, control loss and missed updates remains pending; broader
+warning presentation obligations are not closed by this implementation.
 
 **Status:** OPEN - Decision 425 replaces automatic notification-resolution behavior
 with operator acknowledgment, qualifying Decisions 417-418. Implementation and

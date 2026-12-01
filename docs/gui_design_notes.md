@@ -1,5 +1,15 @@
 # Future GUI Design Notes
 
+**Decision 461 developer work; independent verification pending:** Default controlling-GUI readiness is
+60 seconds. View Only is passive after its initial authoritative read, with only
+explicit user reads; takeover refreshes state/readiness and loss of control stops
+controlling periodic communication. Session-level error-destination input is
+removed without replacing installed node destinations or weakening failure
+preservation. Existing source behavior and historical verification remain separate.
+The final accepted clarification authorizes transient Core NATS invalidations,
+existing WebSocket delivery and selective authoritative retrieval, not persistent
+notification history. Estimated Experiment time is presentation only.
+
 ## Connected preparation and autonomous completion corrections (developer implementation)
 
 The 2026-11-29 bounded correction reuses one launch-payload builder for Setup
@@ -970,7 +980,8 @@ The tab must provide the following accepted readiness and guidance behavior:
   preservation. This is an accepted future presentation requirement, not
   implemented GUI functionality or a new service lifecycle state.
 
-Automatically refresh status at a configurable default interval of **10 seconds**;
+Decision 461 qualifies the earlier 10-second default: assess readiness at a
+configurable default interval of **60 seconds**, only for the controlling GUI;
 relevant incoming framework information updates affected presentation promptly.
 Distinguish current confirmation, stale/last-known reports, unknown availability
 and confirmed problems. Do not keep a disappeared service labeled currently

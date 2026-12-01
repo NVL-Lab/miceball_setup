@@ -2812,6 +2812,11 @@ Consecutive failures mean consecutive failed handoff attempts for newly emitted 
 
 **Status:** Accepted
 
+**Session-level destination requirement superseded by Decision 461:** Retain
+AcquisitionNode installation-configured failure-evidence destinations and checks,
+with Session-associated failures preserved through existing framework mechanisms.
+No replacement Session destination or historical-record rewrite is required.
+
 Each Session must have a configured location for system error and failure evidence.
 
 Framework components that produce runtime error evidence must write or report that evidence to the configured Session error evidence location.
@@ -2957,6 +2962,10 @@ The implementation must add explicit `AcquisitionNode` input for source health-p
 ## Decision 090: AcquisitionNode requires writable failure-evidence location before acquisition starts
 
 **Status:** Accepted
+
+**Qualified by Decision 461:** Mandatory availability/writability checks apply to
+the AcquisitionNode's installation-configured failure-evidence destination, not a
+separately selected Session destination. Failure preservation remains GUI-independent.
 
 `AcquisitionNode` must verify that the configured Session failure/error evidence location is writable before acquisition starts.
 
@@ -12570,6 +12579,10 @@ not implement control authority or authorize a new lifecycle authority.
 
 **Status:** Accepted
 
+**Qualified by Decision 461:** The configurable default is now 60 seconds, not the
+historical 10 seconds below; only the controlling GUI initiates periodic checks.
+View Only is passive except for connection readback and explicit user reads.
+
 **Subsequently supplemented by Decision 425:** Services belongs to the accepted
 six-tab web GUI. Its refresh, independent startup and readiness guarantees below
 remain unchanged; other tab/layout choices are no longer wholly unresolved.
@@ -13204,6 +13217,11 @@ interrupted cleanup and safe retry remain governed by existing contracts,
 including Decisions 313, 322, 365, 382 and 407-408.
 
 ### Browser control identity and authoritative reconnection
+
+**Subsequently qualified by Decision 461:** View Only connections retrieve state
+once, present last-known information and permit explicit reads without automatic
+Controller polling/readiness checks. Successful takeover requires fresh state and
+readiness checks; loss of control ends controlling-GUI periodic communication.
 
 One GUI connection controls at a time; others may observe in View Only mode.
 A new connection offers Take Over or View Only. Take Over transfers control and
@@ -14454,6 +14472,10 @@ validation or documentation closure. Q022 remains OPEN.
 ## Decision 441: GUI service-status freshness reuses authoritative readiness evidence without new monitoring authority
 
 **Status:** Accepted
+
+**Qualified by Decision 461:** Replace the historical 10-second default with
+60 seconds, preserving configurability, required immediate operational checks and
+existing readiness authority. View Only connections do not initiate periodic checks.
 
 This records the explicitly user-accepted LLC resolution of Q031, supplementing
 Decisions 284, 328, 414 and 425. Historical decisions remain unchanged; their
@@ -16058,7 +16080,111 @@ remain pending; no deployment verification is claimed.
 
 ---
 
+## Decision 461: Passive GUI observation, configurable 60-second readiness and installation-owned failure destinations
+
+**Status:** Accepted; developer implementation present, independent validation and audit pending.
+
+This records the explicitly user-accepted GUI communication and error-destination
+clarification. It qualifies Decisions 084, 090, 414, 426 and 441 without changing
+historical implementation/validation records or reopening Decisions 456-457/460.
+
+### Readiness and View Only
+
+Change the configurable default readiness interval from 10 to 60 seconds. Preserve
+experimenter configurability, required immediate operational checks, Controller
+admission and service-owned readiness/safety responsibilities.
+
+A View Only GUI is a passive observer, not an independent monitoring client.
+Retrieve authoritative Controller state once upon connection and present it
+truthfully as last-known information. Permit explicit user-requested read-only
+retrieval. Do not automatically poll Controller state, periodically check service
+readiness or initiate scientific/lifecycle operations. Successful takeover must
+retrieve fresh authoritative Controller state and perform readiness checks. A GUI
+that loses control must cease controlling-GUI periodic communication.
+
+No shared monitoring cache, multi-client polling coordination or additional
+monitoring infrastructure is introduced. **Historical initial acceptance, qualified
+by the final accepted communication clarification below:** The means of delivering unsolicited
+authoritative state/control changes remains a focused architectural question;
+the proposed lightweight nonpersistent Core NATS notification is not accepted
+by this decision. No new notification service, broker, persistent GUI notification
+history or JetStream retention obligation is authorized. Existing authority,
+correlation, reconstruction and independent scientific execution remain intact.
+
+### Failure-evidence destinations
+
+Remove the Session-level error evidence destination requirement of Decision 084.
+Retain AcquisitionNode installation-configured failure-evidence destinations and
+mandatory availability/writability checks under Decision 090. Preserve
+Session-associated failure evidence through existing framework publication and
+preservation, independently of GUI availability. Leave historical Session Records
+unchanged. Do not add another installation default or replacement Session
+destination. Existing scientific-storage and preservation ownership is unchanged.
+
+### Implementation boundary
+
+**Final accepted communication clarification:** Lightweight nonpersistent
+Controller-originated Core NATS state-change notifications are authorized for
+established Session/Experiment lifecycle changes, autonomous completion/failure,
+control grants/revocation, pending external outcome completion/failure, relevant
+warnings, termination, preservation and release. Retain only affected context and
+selective retrieval information using existing instance, Session, control generation
+and operation identities; do not copy comprehensive Controller state or publish
+periodic no-change notifications. The earlier proposal-only wording above records
+the preceding assessment, not an outstanding authorization boundary.
+
+The backend subscribes through existing NATS and forwards asynchronous updates over
+the existing WebSocket, reusing authoritative retrieval. Remove unconditional
+two-second Controller polling entirely. The controlling GUI retrieves on relevant
+notifications and uses its single configurable readiness cycle (default 60 seconds)
+for readiness and occasional reconciliation of missed transient changes. View Only
+does not automatically retrieve on general notices; passive control notices may
+establish/invalidate its own ownership without triggering general readback.
+Takeover retrieves fresh state/readiness; revocation stops periodic work, targeted
+reconciliation and continuations. Obsolete asynchronous responses cannot resume
+controlling activity. Controller authorization remains authoritative.
+
+Transient notification loss is permitted for presentation. Establish subscription
+before initial/reconnection retrieval and reconcile changes across that boundary;
+the controlling GUI must not stay indefinitely stale. Use existing readiness and
+specifically pending outcome reconciliation, not another independent monitoring
+timer. Targeted reconciliation addresses only pending operations and stops at
+resolution or applicable control loss. Duplicate/stale/unrelated notices cannot
+cause duplicate follow-up commands. Preserve existing launch/start and Stop/release
+orchestration, without automatic lifecycle replay on reconnection.
+
+Estimated elapsed/remaining Experiment time may use canonical start Session time,
+accepted duration, an explicitly obtained SynchronizationManager Session-time
+snapshot and browser-monotonic interpolation. It must be labeled estimated;
+reaching zero neither establishes completion nor advances/executes operations.
+Only Controller confirmation establishes completion. No repeated authoritative
+time requests solely to animate the estimate.
+
+No new service/broker, persistent notification history, JetStream interest,
+monitoring cache, multi-client coordination or direct GUI access to Controller
+internals is authorized. Preserve autonomous scientific acquisition, finalization,
+publication, canonical outcomes and preservation as distinct GUI-independent
+responsibilities. The communication contract is settled. Developer implementation
+uses `controller_updates.<controller>.<client>` Core invalidations and existing
+WebSocket/readback interfaces, one controlling readiness cycle and bounded pending
+outcome reconciliation. Independent validation and audit remain pending; this is
+not documentation closure or a deployed performance claim.
+
+**Historical implementation assessment before the final clarification:**
+The then-current browser started 10-second service checks and unconditional
+two-second Controller reads for controlling and View Only connections, and still
+required Session error-location input. That assessment preceded the final accepted
+clarification and subsequent developer correction. Its historical observations
+do not describe the corrected working tree. No independent validation, audit or
+closure is claimed.
+
+---
+
 # Accepted Architectural Principles
+
+Decision 461 makes View Only passive, sets configurable controlling-GUI readiness
+to 60 seconds and removes the Session error-destination requirement while retaining
+installation-owned node destinations and GUI-independent failure preservation.
 
 Decision 460 qualifies name-only Protocol retention with a minimal accepted active
 procedure, existing Experiment occurrence associations and Ingestor-owned current

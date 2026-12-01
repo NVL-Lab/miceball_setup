@@ -1,5 +1,29 @@
 # Code Map
 
+## GUI communication/destination correction (Decision 461; developer work, independent verification pending)
+
+Accepted behavior: controlling-GUI readiness defaults to 60 seconds; View Only has
+one initial authoritative read and explicit user reads, without automatic polling
+or service checks; takeover refreshes state/readiness and control loss stops
+controlling periodic communication. Remove Session-level error-destination input
+while retaining node installation destinations, writability checks and existing
+failure preservation. No independent validation/audit or closure is claimed.
+
+- `Controller._notify_gui_change`: Signals an established authoritative change to the existing external receiver without retaining notification history.
+- `NatsExternalSessionLaunchReceiver._notify_change`: Publishes minimal transient invalidations on Core NATS `controller_updates.<controller>.<client>`.
+- `backend.controller_change`: Forwards validated context/control invalidations to existing browser WebSockets without copying Controller state.
+- `backend.transport_restored`: Signals SDK reconnection on existing WebSockets so each browser reconstructs authoritative state without a monitoring timer.
+- `backend.transport` / `subscribe_changes`: Establish the existing connection and a single transient subscription before authoritative browser readback, retrying failed subscription establishment on later requests.
+- `NatsCommunicationBoundary._resume_acquisition_publication`: Preserves existing acquisition publication wakeup and optionally informs the GUI backend of SDK reconnection.
+- `connected.refresh`: Reconstructs authoritative state on connection, explicit reads, relevant notifications and the controlling readiness cycle, preserving selective Protocol retrieval.
+- `connected.reconcilePending` / `schedulePending`: Reconcile specific outstanding outcomes within a bounded window, stopping on resolution or control loss.
+- `connected.pendingOutcomes`: Selects unresolved current-instance requests from existing Activity History without creating a second outcome store.
+- `serviceActions.isControlling` / `reconcile`: Gate automatic Services work by current control and reuse authoritative refresh in the existing readiness cycle.
+- `connected.readExperimentClock` / `changedExperiment`: Obtain a Session-time snapshot for a new/reconnected active Experiment estimate.
+- `scientific-views.renderExperimentClock`: Interpolates estimated elapsed/remaining time locally without scientific transitions or network requests.
+- `services-view.scheduleServicesRefresh` / `startServicesRefresh`: Maintain the single configurable controlling readiness/reconciliation schedule, defaulting to 60 seconds.
+- `SessionConfig.error_evidence_location`: Optional historical roundtrip field; new Sessions need no destination and omit the absent field.
+
 ## Active Protocol reconstruction (Decision 460; implementation, independent verification pending)
 
 Accepted `SessionConfig.protocol_plan` retains the minimal ordered procedure;
@@ -110,7 +134,7 @@ implementation/closure notes describe those checkpoints, not the current phase s
 - `_execute_maintenance_command(...)`: Preserves nonce and Controller-instance transport correlation for owner recovery results as well as ordinary maintenance replies.
 - `services-view.serviceActions.refresh(id?, explicit=false)`, `maintain(operation, service, administrator_id, recovery=null)`, `canControl()` and `activityHistory()`: Bind existing Services controls and informative activity presentation to the shared connected request/outcome path without owning maintenance or control grants.
 - `services-view.updateServices(services, notice)`: Repaints configured membership while retaining per-service Owner report disclosure choices and existing feedback unless explicitly replaced or invalidated.
-- `services-view.startServicesRefresh()`: Enables configurable connected status refresh with the accepted 10-second default.
+- `services-view.startServicesRefresh()`: Enables the single configurable controlling-GUI readiness/reconciliation schedule with the Decision 461 default of 60 seconds.
 - `connected.invalidateServiceConfirmation()`: Retains last-known reports while invalidating current confirmation and older in-flight projections after Controller/backend communication loss.
 - `GUIIntegrationTests`: Adds public web/NATS coverage of status, Session Kill, blocked Stop/Cancel/Kill, takeover fencing, timing readback, self-retirement, receiver quiescence and complete framework shutdown with disk-backed simulated owners.
 - `verifyMaintenanceBinding()`: Exercises production browser confirmation and exact-target Stop/Kill/Cancel dispatch with controlled transport, not live owner execution.
@@ -1714,7 +1738,7 @@ guarantee remain deferred. M014/W034 retain completed Slice 27 scope and status.
 - OpenCVCameraConfig: Public import for explicit OpenCV camera initialization and polling configuration.
 - ReadinessCheck: Public import for recorded readiness checks.
 - Session: Public import for the runtime session lifecycle model.
-- SessionConfig: Public import for the immutable accepted run configuration, including Session-scoped AcquisitionHealthPolicy definitions and its explicit error evidence location, owned by a Session and preserved as part of the Session Record.
+- SessionConfig: Public immutable accepted run configuration with Session-scoped AcquisitionHealthPolicy definitions; Decision 461 removes the error-destination requirement while retaining explicit historical values for roundtrip compatibility.
 - SeeedIMX219OpenCVCameraAdapter: Public import for the OpenCV-backed adapter producing explicitly selected frames with their local scientific metadata.
 - SessionLifecycleError: Public import for lifecycle operation failures.
 - SessionState: Public import for accepted Phase 1 session lifecycle states.

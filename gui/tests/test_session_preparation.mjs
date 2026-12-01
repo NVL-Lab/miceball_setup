@@ -5,6 +5,18 @@ const require = createRequire(import.meta.url);
 const {chromium} = require(process.env.LAB_SYNC_PLAYWRIGHT_MODULE || 'playwright');
 const browser = await chromium.launch({headless: true, channel: process.env.LAB_SYNC_BROWSER_CHANNEL || undefined});
 const page = await browser.newPage();
+if (process.env.MICEBALL_PREPARATION_MISSED === '1') await page.addInitScript(() => {
+  const Native = WebSocket;
+  window.WebSocket = class extends Native {
+    set onmessage(handler) {
+      super.onmessage = event => {
+        const message = JSON.parse(event.data);
+        if (message.type === 'controller_change' && message.notice.kind !== 'control') return;
+        handler(event);
+      };
+    }
+  };
+});
 const requests = [], errors = [];
 const replies = [];
 const echoedKnownPlans = [];
@@ -44,8 +56,37 @@ try {
   await page.locator('html[data-control-mode="view-only"]').waitFor();
   assert.equal(await page.locator('.launch-session-demo').isDisabled(), true);
   assert.match(await page.locator('.launch-session-demo span').innerText(), /View Only/);
+  const communication = process.env.MICEBALL_PREPARATION_COMMUNICATION === '1';
+  let observer, observerRequests = [];
+  if (communication) {
+    await page.waitForTimeout(300);
+    const before = requests.length;
+    await page.waitForTimeout(2500);
+    assert.equal(requests.length, before, 'View Only must be passive after initial reconstruction');
+    observer = await browser.newPage();
+    observer.on('websocket', socket => socket.on('framesent', frame => observerRequests.push(JSON.parse(frame.payload))));
+    await observer.goto(process.env.MICEBALL_PREPARATION_ORIGIN);
+    await observer.locator('html[data-control-mode="view-only"]').waitFor();
+  }
   await page.locator('#take-over').click();
   await page.locator('html[data-control-mode="controlling"]').waitFor();
+  if (communication) {
+    await page.locator('[data-section="services"]').click();
+    assert.equal(await page.locator('#services-refresh').inputValue(), '60');
+    await page.waitForFunction(async () => !(await import('./services-view.js')).serviceActions.activityHistory().some(entry => entry.status === 'pending'));
+    await page.waitForTimeout(500);
+    const before = requests.length, observerBefore = observerRequests.length;
+    await page.waitForTimeout(2500);
+    assert.equal(requests.length, before, 'No two-second state polling at default readiness interval');
+    assert.equal(observerRequests.length, observerBefore, 'Additional View Only browser adds no monitoring');
+    await page.locator('#services-refresh').selectOption('5');
+    await page.waitForFunction(before => performance.now() > before, await page.evaluate(() => performance.now() + 5500));
+    assert.ok(requests.slice(before).some(request => request.operation === 'read_service_status'));
+    assert.ok(requests.slice(before).some(request => request.operation === 'read_controller_state'));
+    await page.locator('#services-refresh').selectOption('0');
+    console.log('PASS: measured passive View Only and idle controlling traffic; one adjustable readiness/reconciliation cycle');
+  }
+  await page.locator('[data-section="setup"]').click();
   await page.locator('[data-open-setup]').click();
   const protocol = process.env.MICEBALL_PREPARATION_PROTOCOL === '1';
   await fillIdentity();
@@ -59,7 +100,7 @@ try {
   await page.locator('#device-validation-maximum').fill('8.5');
   await returnFromParameters(page);
   await page.locator('#artifact-destination').selectOption('default');
-  await page.locator('#error-evidence-location').fill(process.env.MICEBALL_PREPARATION_ERRORS);
+  assert.equal(await page.locator('#error-evidence-location').count(), 0);
   await page.locator('.launch-session-demo').click();
   for (let count = 0; count < 150 && latest?.status?.session_state !== 'running'; count++) await page.waitForTimeout(100);
   assert.equal(latest?.status?.session_state, 'running',
@@ -72,6 +113,7 @@ try {
   assert.equal(requests.filter(request => request.operation === 'start_launched_session').length, 1);
   assert.equal(requests.filter(request => request.operation === 'start_launched_experiment').length, 0);
   assert.equal('deviceValidationMaximumSeconds' in launch.parameters.config_parameters, false);
+  assert.equal('error_evidence_location' in launch.parameters.config_parameters, false);
   const accepted = structuredClone(latest.configuration);
   await page.locator('[data-section="parameters"]').click();
   assert.equal(await page.locator('#device-validation-maximum').inputValue(), '8.5');
@@ -81,6 +123,16 @@ try {
   if (!protocol) await page.locator('[data-prepare-free-operation]').waitFor({state: 'attached'});
   assert.equal(await page.locator('[data-validate-device]:enabled').count(), 0);
   assert.deepEqual(latest.configuration, accepted);
+  if (communication) {
+    await observer.locator('#take-over').click();
+    await observer.locator('html[data-control-mode="controlling"]').waitFor();
+    await page.locator('html[data-control-mode="view-only"]').waitFor();
+    const before = requests.length;
+    await page.waitForTimeout(2500);
+    assert.equal(requests.length, before, 'Revoked browser stops automatic retrieval');
+    await observer.close();
+    console.log('Decision 461 measured WebSocket requests:', JSON.stringify(Object.fromEntries([...new Set(requests.map(r => r.operation))].map(operation => [operation, requests.filter(r => r.operation === operation).length]))));
+  }
   if (protocol) {
     for (const [id, duration] of [['test2', 5], ['test3', 8]]) {
       if (id === 'test3') await page.locator('[data-prepare-experiment]').click();
@@ -93,11 +145,25 @@ try {
       await page.locator('[data-scientific-output]').first().check();
       await page.locator('[data-section="session"]').click();
       await page.locator('[data-launch-experiment]:enabled').click();
+      if (id === 'test2') {
+        await page.locator('[data-experiment-clock]').filter({hasText: 'Estimated elapsed'}).waitFor();
+        const timeReads = requests.filter(request => request.operation === 'read_synchronization_status').length;
+        const stops = requests.filter(request => request.operation === 'stop_launched_experiment').length;
+        await page.evaluate(async () => {
+          const {state} = await import('./protocol-setup.js');
+          state.experimentClock.monotonic -= 100000;
+        });
+        await page.locator('[data-experiment-clock]').filter({hasText: 'remaining: 0.0 s'}).waitFor();
+        assert.equal(lastState.status.active_experiment_id, id, 'Estimated zero does not establish completion');
+        assert.equal(requests.filter(request => request.operation === 'stop_launched_experiment').length, stops);
+        assert.equal(requests.filter(request => request.operation === 'read_synchronization_status').length, timeReads, 'Local animation does not read authoritative time');
+      }
       for (let i = 0; i < 200; i++) {
         if (lastState?.status?.experiment_lifecycle_evidence?.some(event => event.experiment_id === id && event.event_type === 'experiment_stop')) break;
         await page.waitForTimeout(100);
       }
-      assert.ok(lastState.status.experiment_lifecycle_evidence.some(event => event.experiment_id === id && event.event_type === 'experiment_stop'));
+      assert.ok(lastState.status.experiment_lifecycle_evidence.some(event => event.experiment_id === id && event.event_type === 'experiment_stop'),
+        JSON.stringify({lastState, errors, replies, recentRequests: requests.slice(-12), activities: await page.evaluate(async () => (await import('./activity-history.mjs')).activities.slice(-6))}));
       await page.locator('[data-section="session"]').click();
       await page.locator('[data-prepare-experiment]').waitFor();
     }
@@ -160,7 +226,7 @@ try {
     await page.locator('[data-section="setup"]').click();
     await page.locator('[data-open-setup]').click();
     await fillIdentity();
-    await page.locator('#error-evidence-location').fill(process.env.MICEBALL_PREPARATION_ERRORS);
+    assert.equal(await page.locator('#error-evidence-location').count(), 0);
     await page.locator('#load-inventory').click();
     await page.locator('#inventory-status').filter({hasText: 'inventory confirmed'}).waitFor();
     await page.locator('#session-device-list input').first().check();
@@ -175,6 +241,14 @@ try {
     console.log('PASS: one Stop confirmation completed Normal Stop and release through real NATS owners');
   }
   assert.deepEqual(errors, []);
+  if (process.env.MICEBALL_PREPARATION_MISSED === '1') {
+    await page.waitForTimeout(500);
+    const before = requests.length;
+    await page.waitForTimeout(1200);
+    assert.equal(requests.length, before, 'Targeted reconciliation stops once outcomes resolve');
+    assert.ok(requests.some(request => request.operation === 'read_operation_outcome'));
+    console.log('PASS: launch/start and Stop/release recover missed operation notices without duplicate commands or continuing queries');
+  }
   assert.deepEqual(echoedKnownPlans, [], 'Routine refresh must not repeat the known fixed procedure');
   console.log(protocol ? 'PASS: Protocol reconstruction and explicit progression through real owners'
     : 'PASS: JSON-free Free Mode preparation through real owners; no Experiment started');

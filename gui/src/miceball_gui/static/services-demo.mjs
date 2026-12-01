@@ -3,7 +3,7 @@ export function createServicesDemo(connected = false) {
   if (connected) return { connected: true, administrator: false, selectedId: null, detail: 'Status', refreshSeconds: 0,
     lastPreviewRefresh: null, membershipKnown: false, services: [], obligations: [] };
   return {
-    administrator: false, selectedId: 'controller', detail: 'Status', refreshSeconds: 10,
+    administrator: false, selectedId: 'controller', detail: 'Status', refreshSeconds: 60,
     lastPreviewRefresh: null,
     services: [
       { id: 'controller', name: 'Controller', computer: 'Controller computer · 192.0.2.10', readiness: 'Ready', connectivity: 'Connected', confirmed: '10:24:15', current: true, dependencies: 'Configured participant reports are needed for coordinated operations. Unknown reports do not establish readiness.', information: 'Coordination example only; no live configuration readback.' },

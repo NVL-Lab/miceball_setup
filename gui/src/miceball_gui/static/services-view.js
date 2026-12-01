@@ -292,7 +292,10 @@ function renderServices() {
 function scheduleServicesRefresh() {
   clearInterval(refreshTimer);
   if (connected && serviceActions.refresh) {
-    if (model.refreshSeconds) refreshTimer = setInterval(() => { serviceActions.refresh(); refreshGuiBackend(); }, model.refreshSeconds * 1000);
+    if (model.refreshSeconds && serviceActions.isControlling?.()) refreshTimer = setInterval(() => {
+      if (!serviceActions.isControlling?.()) return;
+      serviceActions.refresh(); serviceActions.reconcile(); refreshGuiBackend();
+    }, model.refreshSeconds * 1000);
     return;
   }
   if (!connected && model.refreshSeconds) refreshTimer = setInterval(() => {
@@ -430,7 +433,7 @@ panel.addEventListener('change', event => {
 });
 export function startServicesRefresh() {
   danger.querySelector('p:last-of-type').textContent = 'This is a cooperative presentation safeguard, not authentication. Each operation requires separate exact-target authorization and service-owned admission.';
-  model.refreshSeconds = 10;
+  model.refreshSeconds = 60;
   scheduleServicesRefresh();
   renderServices();
   refreshGuiBackend();
@@ -438,6 +441,7 @@ export function startServicesRefresh() {
 
 document.addEventListener('gui-section-changed', event => { if (event.detail === 'services') refreshGuiBackend(); });
 document.addEventListener('gui-notifications-changed', () => renderServices());
+document.addEventListener('gui-control-status', scheduleServicesRefresh);
 renderAdministratorMode(); renderServices(); scheduleServicesRefresh();
 
 document.addEventListener('gui-section-changed', event => { currentSection = event.detail; renderAdministratorMode(); });

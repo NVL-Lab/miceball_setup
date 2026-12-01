@@ -75,22 +75,70 @@ def create_gui_app(*, servers, controller_id, client_id, origin, timeout_s, cata
     boundary = NatsCommunicationBoundary("client", client_id, tuple(servers), **nats_auth)
     client = NatsExternalSessionLaunchClient(boundary)
     sockets = set()
+    browser_contexts = {}
     connection = None
+    change_subscription = None
+
+    async def transport_restored():
+        for socket in tuple(sockets):
+            if not socket.closed:
+                try:
+                    await socket.send_json({"type": "transport_reconnected"})
+                except (ConnectionError, RuntimeError):
+                    pass
+    boundary._connection_restored = transport_restored
+
+    async def controller_change(message):
+        try:
+            notice = json.loads(message.data)
+            if (not isinstance(notice, dict) or notice.get("controller_id") != controller_id or notice.get("kind") not in {"state", "control", "operation", "warning"}
+                    or not isinstance(notice.get("instance_id"), str) or not notice["instance_id"]
+                    or type(notice.get("generation")) is not int or notice["generation"] < 0
+                    or (notice.get("holder") is not None and (
+                        not isinstance(notice["holder"], list) or len(notice["holder"]) != 2
+                        or any(not isinstance(value, str) for value in notice["holder"])) )):
+                return
+            for socket, context in tuple(browser_contexts.items()):
+                if socket.closed:
+                    continue
+                control = {"instance_id": notice["instance_id"], "generation": notice["generation"],
+                    "browser_id": context["browser_id"], "controlling": notice.get("holder") == [client_id, context["browser_id"]],
+                    "holder": notice.get("holder")}
+                if context["instance_id"] == notice["instance_id"]:
+                    context["generation"] = max(context["generation"], notice["generation"])
+                await socket.send_json({"type": "controller_change", "notice": {
+                    key: notice[key] for key in ("controller_id", "instance_id", "session_id", "kind", "request_id", "operation") if key in notice},
+                    "control": control})
+        except (ValueError, TypeError, KeyError, ConnectionError, RuntimeError):
+            # A transient presentation notice cannot alter authoritative outcomes.
+            return
     # Legacy programmatic callers can serve without catalogs; the operator CLI
     # requires an explicit durable location. Never fall back to browser persistence.
     catalog = CatalogStore(catalog_path) if catalog_path is not None else None
 
     async def transport():
-        nonlocal connection
-        if boundary.connected:
-            return
-        if connection is None or (connection.done() and (connection.cancelled() or connection.exception() is not None)):
+        nonlocal connection, change_subscription
+        if not boundary.connected and (connection is None or (connection.done() and (connection.cancelled() or connection.exception() is not None))):
             connection = asyncio.create_task(boundary.connect())
             connection.add_done_callback(lambda task: task.exception() if not task.cancelled() else None)
-        done, _ = await asyncio.wait([connection], timeout=timeout_s)
-        if not done:
-            raise ConnectionError("NATS initial connection remains unconfirmed")
-        await asyncio.shield(connection)
+        if not boundary.connected:
+            done, _ = await asyncio.wait([connection], timeout=timeout_s)
+            if not done:
+                raise ConnectionError("NATS initial connection remains unconfirmed")
+            await asyncio.shield(connection)
+        if change_subscription is None or (change_subscription.done() and (
+                change_subscription.cancelled() or change_subscription.exception() is not None)):
+            async def subscribe_changes():
+                subscription = await boundary._require_client().subscribe(
+                    f"controller_updates.{controller_id}.{client_id}", cb=controller_change)
+                try:
+                    await boundary.flush()
+                except BaseException:
+                    await subscription.unsubscribe()
+                    raise
+                return subscription
+            change_subscription = asyncio.create_task(subscribe_changes())
+        await asyncio.shield(change_subscription)
 
     @web.middleware
     async def same_origin(request, handler):
@@ -112,6 +160,10 @@ def create_gui_app(*, servers, controller_id, client_id, origin, timeout_s, cata
         return None
 
     async def cleanup(app):
+        if change_subscription is not None:
+            subscription = await asyncio.gather(change_subscription, return_exceptions=True)
+            if not isinstance(subscription[0], BaseException):
+                await subscription[0].unsubscribe()
         for socket in tuple(sockets):
             await socket.close(code=1001, message=b"Backend shutting down")
         if connection is not None and not connection.done():
@@ -125,6 +177,7 @@ def create_gui_app(*, servers, controller_id, client_id, origin, timeout_s, cata
         sockets.add(socket)
         browser_id = uuid4().hex
         context = {"browser_id": browser_id, "instance_id": None, "generation": 0}
+        browser_contexts[socket] = context
         await socket.send_json({"type": "connected", "browser_id": browser_id})
 
         async def submit(operation, parameters, session_id, identifier):
@@ -150,7 +203,8 @@ def create_gui_app(*, servers, controller_id, client_id, origin, timeout_s, cata
                 state = result.outcome["details"]
                 if state["browser_control_required"] is not True:
                     raise ValueError("Controller must configure browser_control_required=true for this GUI client")
-                context.update(instance_id=state["instance_id"], generation=state["control"]["generation"])
+                if context["instance_id"] != state["instance_id"] or state["control"]["generation"] >= context["generation"]:
+                    context.update(instance_id=state["instance_id"], generation=state["control"]["generation"])
             return result
 
         try:
@@ -185,6 +239,7 @@ def create_gui_app(*, servers, controller_id, client_id, origin, timeout_s, cata
                     await socket.send_json({"type": "result", "id": identifier, "status": "uncertain", "error": str(error)})
         finally:
             sockets.discard(socket)
+            browser_contexts.pop(socket, None)
         return socket
 
     static = Path(__file__).with_name("static")

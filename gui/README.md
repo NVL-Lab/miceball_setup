@@ -1,5 +1,20 @@
 # Miceball GUI
 
+**Decision 461 developer work; independent verification pending:** Readiness defaults to 60 seconds for
+the controlling GUI. View Only performs one connection read plus explicit user
+reads, not automatic polling/readiness checks; takeover requires fresh state and
+readiness, and control loss ends controlling periodic communication. Session-level
+error-destination input is removed, preserving installed node destinations
+and GUI-independent failure preservation. Transient Core NATS notifications on
+`controller_updates.<controller>.<client>` carry instance, Session, kind, control
+generation/holder and applicable request/operation identities, not state snapshots.
+The backend subscribes before initial readback and forwards over the existing
+WebSocket. Controlling browsers reconcile on notices and the readiness cycle;
+View Only receives control invalidations but performs no automatic general reads.
+Specific pending outcomes have bounded targeted reconciliation. Experiment time
+is a locally interpolated estimate, never completion authority. No independent
+validation, audit, deployment performance or closure is claimed.
+
 ## Catalog corrections (Decision 452; developer implementation)
 
 Catalog names compare without case or surrounding whitespace in their accepted
@@ -330,6 +345,11 @@ In the existing Controller deployment JSON, set `external_client_id` to the back
 client ID and `browser_control_required` to `true`. Broker permissions must authorize
 only this backend identity for the intended `controller_external.CONTROLLER_ID.CLIENT_ID.OPERATION`
 subjects and request inboxes, including the applicable bounded operations below.
+Decision 461 also requires backend subscription permission for the exact Core NATS
+`controller_updates.CONTROLLER_ID.CLIENT_ID` subject and Controller publication
+permission for that subject. It is not a JetStream stream or durable consumer;
+there is no notification history or new broker resource to provision. Existing
+restricted installations must update these permissions before using live updates.
 The backend refuses readiness against a legacy unguarded external endpoint. Existing
 Controller claim settings and independent service startup remain mandatory.
 
@@ -837,7 +857,10 @@ All fixture reports and history reset on refresh; there is no notification datab
 Ten older acknowledged fixtures exercise scrolling without changing the original
 three active notifications. History expansion survives acknowledgment and repaint.
 
-Automatic refresh defaults to 10 seconds (configurable or Off), repaints only while
+Decision 461 changes the historical 10-second default below to 60 seconds and
+restricts connected automatic readiness/reconciliation to the controlling GUI.
+The following describes the original local demonstration, not connected authority:
+automatic refresh is configurable or Off, repaints only while
 Services is visible and idle, and never advances a fixture's confirmation timestamp
 or promotes unknown/stale reports to readiness. Manual checks send no commands.
 Services start independently; no process launch, live polling or discovery exists.

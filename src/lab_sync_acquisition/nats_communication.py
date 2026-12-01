@@ -563,6 +563,9 @@ class NatsCommunicationBoundary:
         notification = getattr(self, "_acquisition_publication_notification", None)
         if notification is not None:
             notification.set()
+        restored = getattr(self, "_connection_restored", None)
+        if restored is not None:
+            await restored()
 
     async def close(self) -> None:
         """Finish owned cleanup before releasing references or propagating cancellation."""
@@ -1166,6 +1169,8 @@ class NatsExternalSessionLaunchReceiver:
         self._requests = {}
         self._subscriptions = []
         self._closed = False
+        self._change_tasks = set()
+        self._change_observer = self._notify_change
         if type(browser_control_required) is not bool:
             raise ValueError("Browser control requirement must be explicit boolean")
         self._browser_control_required = browser_control_required
@@ -1174,6 +1179,7 @@ class NatsExternalSessionLaunchReceiver:
         """Own exact supported subscriptions, disjoint from runtime/maintenance."""
         if self._closed or self._subscriptions:
             raise RuntimeError("External Controller receiver cannot be started twice")
+        self._controller._gui_change_observer = self._change_observer
         for operation in ("launch_session", *EXTERNAL_CONTROLLER_OPERATIONS):
             subject = f"controller_external.{self._boundary.component_id}.{self._client_id}.{operation}"
             async def receive(message, operation=operation):
@@ -1185,6 +1191,28 @@ class NatsExternalSessionLaunchReceiver:
                 self._subscriptions.append(await NatsControllerCommunication._join_runtime_request_step(setup, propagate_cancellation=False))
                 raise
         await self._boundary.flush()
+
+    def _notify_change(self, kind, request=None):
+        """Publish a bounded invalidation, never a duplicate authoritative snapshot."""
+        if self._closed:
+            return
+        notice = {"controller_id": self._boundary.component_id,
+            "instance_id": self._maintenance.operational_instance_id,
+            "session_id": self._controller.get_status()["session_id"], "kind": kind,
+            "generation": getattr(self._controller, "_browser_generation", 0),
+            "holder": getattr(self._controller, "_browser_holder", None)}
+        if request is not None:
+            notice.update(request_id=request.request_id, operation=("launch_session" if isinstance(request, ExternalSessionLaunchRequest) else request.operation))
+        async def publish():
+            try:
+                await self._boundary._require_client().publish(
+                    f"controller_updates.{self._boundary.component_id}.{self._client_id}",
+                    self._boundary._encode(notice))
+            except Exception as error:
+                logger.warning("Controller change notification unconfirmed (%s)", type(error).__name__)
+        task = asyncio.create_task(publish())
+        self._change_tasks.add(task)
+        task.add_done_callback(self._change_tasks.discard)
 
     async def _receive(self, message, operation):
         try:
@@ -1266,6 +1294,14 @@ class NatsExternalSessionLaunchReceiver:
         except Exception as error:
             result = _external_operation_result(request, "rejected", error=str(error))
         record[2] = result
+        operation = "launch_session" if isinstance(request, ExternalSessionLaunchRequest) else request.operation
+        if operation in {"launch_session", "start_launched_session", "start_launched_experiment",
+                "stop_launched_experiment", "normal_stop_session", "kill_session", "release_session",
+                "take_browser_control", "view_only", "submit_application_progression", "update_device_configuration",
+                "register_artifact_destination", "update_artifact_destination", "collect_saved_session_artifacts_remote",
+                "delete_original_artifacts", "stop_service", "kill_service", "cancel_service", "shutdown_framework",
+                *SERVICE_RECOVERY_COMMAND_TYPES}:
+            self._notify_change("operation", request)
 
     @service_operation(new_work=True)
     async def _execute_new_work(self, request):
@@ -1493,6 +1529,10 @@ class NatsExternalSessionLaunchReceiver:
     async def close(self, *, retiring_command_id=None) -> None:
         """Close admission and join owned work; client teardown never calls this."""
         self._closed = True
+        if self._controller._gui_change_observer is self._change_observer:
+            self._controller._gui_change_observer = None
+        if self._change_tasks:
+            await asyncio.gather(*tuple(self._change_tasks), return_exceptions=True)
         for subscription in tuple(self._subscriptions):
             await _unsubscribe_session_subscription(subscription)
             self._subscriptions.remove(subscription)

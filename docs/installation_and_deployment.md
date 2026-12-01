@@ -1826,6 +1826,13 @@ NATS `client_id` remains routing data, not a human login.
 
 Use the existing external Controller client/receiver, with broker permission for
 the exact `controller_external.CONTROLLER_ID.CLIENT_ID.OPERATION` subjects.
+For Decision 461 live GUI invalidations, permit the Controller to publish and the
+configured GUI backend identity to subscribe to the exact Core NATS subject
+`controller_updates.CONTROLLER_ID.CLIENT_ID`. Keep other client namespaces isolated.
+No stream, durable GUI consumer or persistent notification resource is required.
+This permission is an operator-managed deployment update, not automatic broker
+reconfiguration. Missing transient notices are reconciled by the controlling GUI's
+existing configurable readiness cycle (default 60 seconds), not two-second polling.
 Storage enumeration uses `session_id=None`; Session readback, collection and
 deletion identify the original Session. Use new request IDs for fresh readback;
 identical IDs retain existing pending/completed snapshot semantics. No second

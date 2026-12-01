@@ -54,6 +54,16 @@ def device_readiness(
 
 
 class SessionLifecycleTests(unittest.TestCase):
+    def test_session_destination_is_optional_without_rewriting_historical_configuration(self):
+        current = SessionConfig(selected_devices=[], storage_location='placeholder://session', protocol_plan={})
+        session = Session(session_id='current', configuration=current)
+        session.initialize()
+        self.assertNotIn('error_evidence_location', session.configuration.to_dict())
+        historical = config().to_dict()
+        restored = SessionConfig(**historical)
+        self.assertEqual(restored.to_dict(), historical)
+        self.assertEqual(restored.error_evidence_location, 'placeholder://errors')
+
     def test_valid_lifecycle_completion(self) -> None:
         session = running_session()
 

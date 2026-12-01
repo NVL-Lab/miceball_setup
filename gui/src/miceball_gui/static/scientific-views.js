@@ -12,6 +12,23 @@ import { selectParameterContext } from './parameter-context.mjs';
 const experimentPanel = document.querySelector('#panel-experiment');
 const analysisPanel = document.querySelector('#panel-analysis');
 let validationTimer = null;
+let experimentClockTimer = null;
+
+function renderExperimentClock() {
+  const field = experimentPanel.querySelector('[data-experiment-clock]');
+  if (!field) return;
+  const snapshot = state.controllerSnapshot, clock = state.experimentClock;
+  const active = snapshot?.status?.active_experiment_id;
+  const start = snapshot?.status?.experiment_lifecycle_evidence?.findLast(event =>
+    event.experiment_id === active && event.event_type === 'experiment_start')?.session_time_s;
+  const duration = snapshot?.experiments?.find(item => item.experiment_id === active)?.configuration?.duration_s;
+  if (!clock || clock.experiment !== active || clock.session !== snapshot?.status?.session_id
+      || clock.instance !== snapshot?.instance_id || !Number.isFinite(start) || !Number.isFinite(duration)) {
+    field.textContent = 'Estimate unavailable'; return;
+  }
+  const elapsed = Math.max(0, clock.sessionTime + (performance.now() - clock.monotonic) / 1000 - start);
+  field.textContent = `Estimated elapsed: ${elapsed.toFixed(1)} s · remaining: ${Math.max(0, duration - elapsed).toFixed(1)} s`;
+}
 
 function outputPanel(id, title, content, caption) {
   if (state.connected) { title = title.replace(/simulated|example/gi, 'unavailable'); content = '<div class="output-unavailable">Scientific output delivery is not connected.</div>'; caption = 'No scientific results or live visualization have been retrieved.'; }
@@ -44,6 +61,13 @@ export function renderExperiment() {
     experimentPanel.innerHTML = `<h2 id="heading-experiment" class="visually-hidden">Experiment</h2><div class="view-heading"><div><p>${state.connected ? 'Authoritative Controller monitoring' : 'Simulated monitoring · no acquisition or processing'}</p></div><button type="button" data-science-session>Back to Session</button></div><div class="experiment-output-grid"><div class="experiment-left"><section class="experiment-monitor-information"><dl id="experiment-monitor-fields"></dl><div id="experiment-monitor-progress"></div></section>${outputPanel('experiment-image', 'Live image · simulated', imageMarkup(), 'Fixed synthetic image example; no camera connection. Image colors do not change with theme.')}</div><div class="experiment-right">${outputPanel('experiment-plot-1', 'Plot 1', tracePlot('experiment'), 'Fixed illustrative traces, not real-time scientific measurements.')}${outputPanel('experiment-plot-2', 'Plot 2', distributionPlot(), 'Application-defined output surface · fixed demonstration values.')}</div></div>`;
   }
   experimentPanel.querySelector('#experiment-monitor-fields').innerHTML = information.map(([label, value]) => `<div><dt>${label}</dt><dd>${escape(value)}</dd></div>`).join('');
+  clearInterval(experimentClockTimer);
+  if (state.connected && record?.status === 'running') {
+    const elapsed = [...experimentPanel.querySelectorAll('dt')].find(item => item.textContent === 'Elapsed time').nextElementSibling;
+    elapsed.dataset.experimentClock = '';
+    renderExperimentClock();
+    experimentClockTimer = setInterval(renderExperimentClock, 250);
+  }
   experimentPanel.querySelector('#experiment-monitor-progress').innerHTML = record?.status === 'running' ? record.stopRequested
     ? '<div class="experiment-stop-pending" role="status"><strong>Normal Stop requested · local demonstration</strong><p>No distributed cleanup or preservation has been confirmed. The mock run remains pending until the local scenario is finished.</p><button type="button" data-finish-experiment-stop>Complete stop simulation</button></div>'
     : '<label>Simulated progress<progress aria-label="Simulated Experiment progress"></progress></label><button type="button" class="stop-experiment-demo" data-stop-experiment>Stop Experiment <small>Normal Stop · browser-local demonstration</small></button><p>No real stop command, cleanup or preservation is performed.</p>'
