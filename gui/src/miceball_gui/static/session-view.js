@@ -7,7 +7,7 @@ import { devices, operationCategoryAvailability } from './protocol-demo.mjs';
 import { sessionStopPreview } from './services-demo.mjs';
 import { escapeText as escape, executionIdentity, navigate } from './gui-presentation.js';
 import { executionContext, executionProtocol, executionSteps } from './session-context.mjs';
-import { configurationStringText } from './configuration-values.mjs';
+import { configurationStringText, stringifyConfiguration } from './configuration-values.mjs';
 import { selectedStepContext, freeOperationChoices, prepareFreeOperation, selectRecording, clearRecordingSelection } from './session-demo.mjs';
 import { openRecordingPicker } from './recording-picker.js';
 import { startDeviceValidation } from './device-validation-demo.mjs';
@@ -77,6 +77,9 @@ function readinessRows(rows) {
 
 export function renderSession() {
   const disclosures = new Map([...panel.querySelectorAll('details')].map(item => [item.querySelector('summary')?.textContent, item.open]));
+  const progressionDraft = {id: panel.querySelector('[data-progression-occurrence]')?.dataset.progressionOccurrence,
+    reference: panel.querySelector('[data-progression-reference]')?.value,
+    provenance: panel.querySelector('[data-progression-provenance]')?.value};
   const scroll = panel.scrollTop;
   const context = executionContext(state);
   const protocol = executionProtocol(state);
@@ -107,7 +110,7 @@ export function renderSession() {
         ${state.connected ? '<button type="button" data-live-session-kill disabled>Kill Session…</button>' : ''}
       </section>
       <section class="session-card session-selected-card" aria-label="Selected step">
-        ${step ? selectedStepMarkup(state, protocol, step) : free ? '<h3>No operation prepared</h3><p>Choose an operation to prepare its configuration. Nothing starts automatically.</p>' : '<h3>No protocol steps</h3><p>Add steps using the Protocol Editor in Setup.</p>'}
+        ${step ? selectedStepMarkup(state, protocol, step) : free ? '<h3>No operation prepared</h3><p>Choose an operation to prepare its configuration. Nothing starts automatically.</p>' : state.connected && state.activeSession ? '<h3>Active procedure unavailable</h3><p>The accepted Session lacks reconstructable procedure information. Existing Experiment history and Session Stop remain available.</p>' : '<h3>No protocol steps</h3><p>Add steps using the Protocol Editor in Setup.</p>'}
       </section>
     </div>`;
   const picker = panel.querySelector('#free-operation-choice');
@@ -117,6 +120,10 @@ export function renderSession() {
     if (disclosures.has(key)) item.open = disclosures.get(key);
   }
   panel.scrollTop = scroll;
+  if (progressionDraft.id && progressionDraft.id === panel.querySelector('[data-progression-occurrence]')?.dataset.progressionOccurrence) {
+    panel.querySelector('[data-progression-reference]').value = progressionDraft.reference || '';
+    panel.querySelector('[data-progression-provenance]').value = progressionDraft.provenance || '';
+  }
   if (state.connected) {
     for (const button of panel.querySelectorAll('[data-validate-device]')) { button.disabled = true; button.title = 'Device Validation integration unavailable'; }
     state.actions.syncControls?.();
@@ -133,6 +140,7 @@ function selectedStepMarkup(state, protocol, step) {
     <p class="session-step-description">${escape(step.description || 'No description supplied.')}</p>
     ${experimentConfigurationMarkup(step, view)}
     ${recordingSelectionMarkup(record, view)}
+    ${progressionMarkup(step, record)}
     ${record.reviewReason ? `<div class="session-review-explanation"><strong>Design proposal · review requested</strong><p>${escape(record.reviewReason)}</p></div>` : ''}
     ${experimentHistoryMarkup(record)}<p class="session-feedback" id="session-feedback" role="status">${escape(feedback)}</p>`;
   const actions = view.actions.map(action => {
@@ -140,6 +148,7 @@ function selectedStepMarkup(state, protocol, step) {
     return `<button type="button" data-session-action="${action}" class="${['run', 'repeat', 'complete', 'validate'].includes(action) ? 'session-primary' : ''}">${label} <small>(demo)</small></button>`;
   }).join('');
   return `<div class="session-selected-heading"><div><p>${escape(location)}</p><h3>${escape(step.name)}</h3></div>${statusBadge(view.status)}</div>
+    ${progressionMarkup(step, record)}
     <p class="session-step-description">${escape(step.description || 'No description supplied.')}</p>
     <div class="session-detail-grid">
       <section class="session-detail-box"><h4>Step information</h4><dl class="session-step-information">
@@ -212,10 +221,25 @@ function experimentHistoryMarkup(record) {
 }
 
 function recordingSelectionMarkup(record, view) {
+  if (state.connected) return '';
   const input = record.recordingSelection;
   const reviews = record.recordedInputs || [];
   if (!input && !reviews.length) return '';
   return `<section class="session-detail-box recording-context"><h4>Previous recording · browser-local demonstration</h4>${input ? `<p><strong>${escape(input.selection.name)}</strong> · ${escape(input.selection.kind)} · ${escape(input.review)}</p><p>${escape(input.selection.entries[0]?.relativePath || input.selection.entries[0]?.name || '')} · ${input.selection.entries.length} file(s). No absolute path available.</p><p>Selection is not acceptance. Simulated outcomes do not validate, import or process these data.</p><button type="button" data-clear-recording ${view.running ? 'disabled' : ''}>Clear selection</button>` : ''}${reviews.length ? `<details><summary>Recorded-input outcome history (${reviews.length})</summary><ol>${reviews.map(review => `<li>${escape(review.id)} · ${escape(review.selection.name)} · ${escape(review.outcome)} (simulated) — no new execution or output</li>`).join('')}</ol></details>` : ''}</section>`;
+}
+
+function progressionMarkup(step, record) {
+  if (!state.connected || !executionProtocol(state)) return '';
+  const blocked = state.controllerSnapshot?.status?.session_state !== 'running'
+    || !!state.controllerSnapshot?.status?.active_experiment_id || !state.controllerSnapshot?.control?.controlling;
+  const input = record.progressionDecision?.input;
+  return `<fieldset class="session-detail-box" data-progression-occurrence="${escape(step.id)}" ${blocked ? 'disabled' : ''}><legend>Step progression</legend>
+    ${record.progressionDecision ? `<p>${escape(record.progressionDecision.outcome)}</p><button type="button" data-progression="clear">Clear decision</button>` : ''}
+    ${input ? `<dl><dt>Scientific input reference</dt><dd>${escape(typeof input.reference === 'string' ? input.reference : stringifyConfiguration(input.reference))}</dd><dt>Input provenance</dt><dd>${escape(typeof input.provenance === 'string' ? input.provenance : stringifyConfiguration(input.provenance))}</dd></dl>` : ''}
+    ${!step.mandatory ? '<button type="button" data-progression="skipped">Skip Step</button>' : ''}
+    <label>Scientific input reference<input data-progression-reference></label>
+    <label>Input provenance<input data-progression-provenance></label>
+    <button type="button" data-progression="satisfied">Satisfy using previous recording</button></fieldset>`;
 }
 
 function attemptHistoryMarkup(record) {
@@ -224,6 +248,18 @@ function attemptHistoryMarkup(record) {
 
 panel.addEventListener('click', event => {
   if (state.connected) {
+    const progression = event.target.closest('[data-progression]');
+    if (progression) {
+      const {step} = selectedStepContext(state);
+      const outcome = progression.dataset.progression === 'clear' ? null : progression.dataset.progression;
+      const input = outcome === 'satisfied' ? {
+        reference: panel.querySelector('[data-progression-reference]').value,
+        provenance: panel.querySelector('[data-progression-provenance]').value} : null;
+      state.actions.submitProgression(step.id, outcome, input).catch(error => {
+        feedback = error.message; renderSession();
+      });
+      return;
+    }
     if (event.target.closest('[data-start-session]')) { state.actions.startSession?.(); return; }
     if (event.target.closest('[data-release-session]')) { state.actions.releaseSession?.(); return; }
     if (event.target.closest('[data-stop-session]')) { state.actions.stopSession?.(); return; }

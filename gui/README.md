@@ -343,7 +343,8 @@ device declarations in the existing device card. Catalog dialogs create local,
 unsaved entries only. Session identity, notes and storage retain their original
 controls. Connected launch constructs configuration from these typed controls,
 selected declarations and existing preparation state; no framework JSON is needed.
-The required legacy `protocol_plan` is an empty mapping, while `protocol_reference`
+Under Decision 460, `protocol_plan` retains the minimal fixed active procedure in
+Protocol Mode and remains an empty mapping in Free Mode. `protocol_reference`
 is the selected protocol name or `None` in Free Mode. The backend supplies its
 authoritative synchronization configuration. Only final Controller-accepted Session
 values establish acceptance and preservation.
@@ -423,8 +424,18 @@ through unrelated Controller refreshes, and invalidates feedback on connection o
 Controller ownership loss. Available failed-owner check reasons remain diagnostic
 text, not proof of technical unreadiness. Developer verification does not establish
 the cause or resolution of the observed Windows unknown-readiness behavior.
-Application protocol definitions not present in page memory cannot be reconstructed
-from the framework's name-only protocol association. Unverified device-to-node
+Decision 460 reconstructs new Protocol Sessions from the accepted minimal procedure,
+Experiment descriptor occurrence associations and selectively retrieved Ingestor
+progression, not current reusable catalogs. Refresh, another browser and backend
+restart do not execute or advance operations. Standalone skip/satisfaction/clear
+requests require control and a running Session between operations; satisfaction
+retains the supplied scientific reference and provenance, not a scientific
+suitability claim or new acquisition. Applicable decisions are preserved in the
+existing Session Record. Routine status refresh can omit the already-known plan;
+progression is read on reconnect or after an explicit change, not continuously.
+Older name-only Sessions show an unavailable procedure without inventing Step
+associations, retaining Controller execution history and Stop/Release. Independent
+Decision 460 validation/audit remain pending. Unverified device-to-node
 associations remain unavailable until actual inventory establishes a unique match.
 Static GitHub Pages remains demonstration-only; it cannot operate this backend.
 Developer tests: `python -B -m unittest gui.tests.test_backend` from repository root

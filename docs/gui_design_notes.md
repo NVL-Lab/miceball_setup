@@ -440,6 +440,15 @@ available. The Controller stores only the selected name, not the full procedure;
 no mandatory persistent snapshot, version management or second protocol authority
 is introduced.
 
+Decision 460 narrowly qualifies the preceding name-only retention wording: retain
+the minimal active procedure in accepted `protocol_plan`, occurrence associations
+in Experiment descriptors and applicable standalone progression at Ingestor.
+Controller mediates progression communication without mutable application history;
+StorageManager preserves it in the existing Session Record. Reconnection uses
+these accepted/owner-retained values, not current reusable catalogs, and performs
+no automatic execution or advancement. This is not a complete reusable Protocol
+snapshot or version system. Independent Decision 460 validation/audit remain pending.
+
 For Free Mode, the experimenter selects supported application-supplied operations
 during the Session, including order and repetition: Experiments, Analysis,
 Validation and operator interactions remain distinct operations. Expose operations

@@ -6,7 +6,10 @@ export function applyControllerSnapshot(state, snapshot) {
   const config = snapshot.configuration;
   if (!snapshot.status.session_id || !config) { state.activeSession = null; return; }
   if (state.activeSession?.sessionId !== snapshot.status.session_id) {
-    const procedure = state.submittedProcedure?.name === config.protocol_reference ? state.submittedProcedure : null;
+    const plan = config.protocol_plan;
+    const procedure = config.protocol_reference != null && plan?.protocol_id && Array.isArray(plan.steps)
+      ? {id: plan.protocol_id, name: config.protocol_reference, steps: clone(plan.steps),
+          included: clone(plan.included || []), templateId: plan.template_id || ''} : null;
     const parameters = config.session_parameters || {};
     state.activeSession = { connected: true, sessionId: snapshot.status.session_id,
       protocolId: procedure?.id ?? (config.protocol_reference == null ? null : 'unavailable-protocol'), protocols: procedure ? [clone(procedure)] : [],
@@ -34,7 +37,9 @@ export function applyControllerSnapshot(state, snapshot) {
   for (const descriptor of snapshot.experiments || []) {
     const steps = context.protocols[0]?.steps || context.freeOperations;
     let step = steps.find(item => progress.steps[item.id]?.attempts?.some(attempt => attempt.id === descriptor.experiment_id));
-    if (!step && state.submittedExperiment?.experimentId === descriptor.experiment_id) step = steps.find(item => item.id === state.submittedExperiment.stepId);
+    if (!step && descriptor.details?.protocol_occurrence_id)
+      step = steps.find(item => item.id === descriptor.details.protocol_occurrence_id);
+    if (!step && context.protocolId === null && state.submittedExperiment?.experimentId === descriptor.experiment_id) step = steps.find(item => item.id === state.submittedExperiment.stepId);
     if (!step) {
       step = { id: `framework-${descriptor.experiment_id}`, name: descriptor.experiment_id, operation: 'acquisition',
         mandatory: true, required: [], optional: [], description: 'Controller Experiment readback' };
@@ -72,6 +77,37 @@ export function applyControllerSnapshot(state, snapshot) {
     }
     progress.selectedId ??= step.id;
   }
+  if (context.progressionReadback) applyApplicationProgression(state, context.progressionReadback);
+}
+
+export function applyApplicationProgression(state, readback) {
+  const context = state.activeSession;
+  if (!context || context.sessionId !== readback.session_id || context.protocolId === null) return;
+  context.progressionReadback = clone(readback);
+  const progress = context.sessionDemo[context.protocolId] ??= {selectedId: null, steps: {}};
+  for (const record of Object.values(progress.steps)) {
+    if (record.progressionDecision) {
+      delete record.progressionDecision;
+      delete record.recordedInputs;
+      record.status = record.attempts?.at(-1)?.status || 'not-started';
+    }
+  }
+  for (const decision of readback.decisions) {
+    if (!context.protocols[0]?.steps.some(step => step.id === decision.occurrence_id)) continue;
+    const record = progress.steps[decision.occurrence_id] ??= {results: [], history: [], attempts: [], reviewReason: ''};
+    record.progressionDecision = clone(decision);
+    record.status = decision.outcome;
+    if (decision.input) record.recordedInputs = [{inputId: decision.decision_id, selection: clone(decision.input), outcome: 'accepted'}];
+  }
+}
+
+export function activeProtocolPlan(state) {
+  const protocol = preparedProtocol(state);
+  if (!protocol) return {};
+  return {protocol_id: protocol.id, template_id: state.templateId || null,
+    included: clone(state.included), steps: protocol.steps.map(step => Object.fromEntries(
+      ['id', 'name', 'operation', 'mandatory', 'required', 'optional', 'parameters', 'description', 'configuration']
+        .filter(key => Object.hasOwn(step, key)).map(key => [key, clone(step[key])])))};
 }
 
 function freezeSnapshot(value) {

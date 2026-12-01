@@ -147,6 +147,7 @@ _TRANSIENT_READS = frozenset({
     "get_saved_session_collection_status", "confirm_collected_originals", "compile_session_evidence",
     "read_runtime_evidence_acceptance", "read_session_closeout", "read_experiment_expiry",
     "read_session_time", "read_storage_history", "verify_acquisition_receipt",
+    "read_application_progression",
 })
 _INSTANCE_SCOPED_ADMIN = frozenset({"stop", "kill", "cancel", "prepare_stop"}) | SERVICE_RECOVERY_COMMAND_TYPES
 
@@ -1200,10 +1201,14 @@ class NatsExternalSessionLaunchReceiver:
                 raise ValueError("External launch requires a NATS request inbox")
             parameters = json.dumps({"operation": operation, "request": request.to_dict()},
                 sort_keys=True, separators=(",", ":"), allow_nan=False)
+            if operation == "submit_application_progression":
+                retained = request.to_dict()
+                retained["parameters"] = {"fingerprint": sha256(parameters.encode("utf-8")).hexdigest()}
+                parameters = json.dumps({"operation": operation, "request": retained}, sort_keys=True)
             if self._browser_control_required and request.browser_context is None:
                 raise ValueError("This external client requires browser connection context")
             record = self._requests.get(request.request_id)
-            if operation in {"estimate_experiment_storage", "read_controller_state", "read_operation_outcome", "get_node_inventory", "read_service_status", "read_synchronization_status", "list_artifact_destinations"}:
+            if operation in {"read_application_progression", "estimate_experiment_storage", "read_controller_state", "read_operation_outcome", "get_node_inventory", "read_service_status", "read_synchronization_status", "list_artifact_destinations"}:
                 if record is not None:
                     raise ValueError("Read request identity conflicts with a retained operation")
                 if request.browser_context is not None:
@@ -1276,7 +1281,8 @@ class NatsExternalSessionLaunchReceiver:
             if request.operation in {"read_controller_state", "take_browser_control", "view_only"}:
                 control = (self._controller.browser_control(request.client_id, request.browser_context,
                     "read_controller_state", instance_id=instance) if request.browser_context else None)
-                state = self._controller.read_controller_state(instance_id=instance, control=control)
+                state = self._controller.read_controller_state(instance_id=instance, control=control,
+                    known_session_id=request.parameters.get("known_session_id") if request.operation == "read_controller_state" else None)
                 state.details["browser_control_required"] = self._browser_control_required
                 state.details["configured_nodes"] = [p.component_id for p in self._participants
                                                      if p.component_type == "acquisition_node"]
@@ -1428,6 +1434,8 @@ class NatsExternalSessionLaunchReceiver:
                     participants=self._participants, **arguments)
             if request.operation == "read_session_configuration":
                 return self._controller.read_session_configuration(**expected)
+            if request.operation in {"submit_application_progression", "read_application_progression"}:
+                return await getattr(self._controller, request.operation)(**deepcopy(p), **expected)
             if request.operation == "start_launched_session":
                 return await self._controller.start_launched_session(**expected)
             if request.operation == "start_launched_experiment":
@@ -1548,7 +1556,7 @@ class NatsControllerCommunication:
                                   "read_runtime_evidence_acceptance", "admit_session_kill",
                                   "preserve_session_acquisition", "read_session_closeout",
                                   "preserve_session_terminal_record", "release_session", "preserve_service_evidence",
-                                  "preserve_initial_session_record"}}
+                                  "preserve_initial_session_record", "freeze_application_progression"}}
         if (not isinstance(participant, RuntimeParticipant)
                 or command_type not in supported.get(participant.component_type, set())
                 or "request_nonce" in payload
@@ -2691,7 +2699,7 @@ class NatsAcquisitionNodeCommunication:
 
 
 SESSION_CLOSEOUT_OPERATIONS = frozenset({"preserve_initial_session_record", "admit_session_kill", "preserve_session_acquisition",
-    "read_session_closeout", "preserve_session_terminal_record", "release_session"})
+    "read_session_closeout", "preserve_session_terminal_record", "release_session", "freeze_application_progression"})
 
 
 
@@ -2750,7 +2758,8 @@ class NatsIngestorCommunication:
                       if command.command_type == "read_session_closeout" else
                       await self._execute_evidence_readback(command)
                       if command.command_type in {"compile_session_evidence", "verify_acquisition_receipt",
-                                                 "read_runtime_evidence_acceptance", "preserve_service_evidence"} else
+                                                 "read_runtime_evidence_acceptance", "preserve_service_evidence",
+                                                 "submit_application_progression", "read_application_progression"} else
                       await _execute_maintenance_command(self._boundary, self._ingestor, command)
                       if command.command_type in ({"stop", "kill", "cancel", "prepare_stop", "check_stop_readiness"} | SERVICE_RECOVERY_COMMAND_TYPES | DEPENDENT_MAINTENANCE_COMMANDS) else
                       _execute_service_command(self._boundary, self._ingestor, command, self._results_by_command_id))
@@ -2783,6 +2792,11 @@ class NatsIngestorCommunication:
             intake = self._ingestor
             operation = command.command_type
             supplied = set(command.payload) - {"request_nonce"}
+            if operation == "freeze_application_progression":
+                if supplied:
+                    raise ValueError("Progression finalization accepts only the Session identity")
+                payload = intake.freeze_application_progression(command.session_id)
+                return _participant_result(self._boundary, command, True, None, {**payload, "request_nonce": nonce})
             expected = command.payload.get("expected")
             if operation == "read_session_closeout":
                 supplied -= {"expected"}
@@ -2933,6 +2947,19 @@ class NatsIngestorCommunication:
             _validate_owner_request(self._boundary, command)
             if self._boundary.component_id != self._ingestor._component_id:
                 raise ValueError("Ingestor communication identity differs from its owner")
+            if command.command_type == "submit_application_progression":
+                if set(command.payload) != {"decision", "request_nonce"}:
+                    raise ValueError("Progression submission requires one decision")
+                payload = self._ingestor.submit_application_progression(
+                    command.session_id, command.payload["decision"], command.source_id)
+                return _participant_result(self._boundary, command, True, None,
+                    {**payload, "request_nonce": nonce})
+            if command.command_type == "read_application_progression":
+                if set(command.payload) != {"request_nonce"}:
+                    raise ValueError("Progression readback accepts only Session correlation")
+                payload = self._ingestor.read_application_progression(command.session_id)
+                return _participant_result(self._boundary, command, True, None,
+                    {**payload, "request_nonce": nonce})
             if command.command_type == "read_runtime_evidence_acceptance":
                 if set(command.payload) != {"evidence", "request_nonce"}:
                     raise ValueError("Acceptance readback requires exactly one runtime evidence message")

@@ -360,6 +360,7 @@ class Controller:
                 self._normal_stop_task = asyncio.current_task()
                 admitted = True
                 self._acquisition_marker_session = session
+            await self._closeout_owner_request(session, intake, "freeze_application_progression", {}, window)
             if kill:
                 await self._closeout_owner_request(session, intake, "admit_session_kill",
                     {"operator_authorized": True}, window)
@@ -1628,6 +1629,13 @@ class Controller:
                     raise ValueError("Incomplete or invalid synchronization readiness readback")
         return result
 
+    def _ingestor_participant(self):
+        participants = [p for p in self._require_session().configuration.expected_runtime_participants
+                        if p.component_type == "ingestor"]
+        if len(participants) != 1:
+            raise RuntimeError("Exactly one authoritative Ingestor participant is required")
+        return participants[0]
+
     @service_operation(new_work=True)
     @_session_command
     async def start_launched_experiment(self, experiment_id: str, *,
@@ -1656,6 +1664,8 @@ class Controller:
                 details = deepcopy(details)
                 descriptor = next((d for d in session.experiment_descriptors if d.experiment_id == experiment_id), None)
                 if descriptor is not None:
+                    if descriptor.details != details:
+                        raise ValueError("Experiment details conflict with existing descriptor")
                     if descriptor.configuration != configuration:
                         raise ValueError("Experiment configuration conflicts with existing descriptor")
                     if outputs and outputs != descriptor.scientific_outputs:
@@ -3367,7 +3377,7 @@ class Controller:
                 self._browser_generation = 0
             identity = (client_id, context["browser_id"])
             read_only = operation in {"estimate_experiment_storage", "read_controller_state", "read_operation_outcome",
-                "read_session_configuration", "get_node_inventory", "read_storage_sessions", "read_storage_session", "read_service_status", "read_synchronization_status", "list_artifact_destinations"}
+                "read_session_configuration", "read_application_progression", "get_node_inventory", "read_storage_sessions", "read_storage_session", "read_service_status", "read_synchronization_status", "list_artifact_destinations"}
             if operation in {"take_browser_control", "view_only"}:
                 if context["instance_id"] != instance_id:
                     raise ValueError("Read current Controller identity before selecting control")
@@ -3386,7 +3396,7 @@ class Controller:
                 "holder": list(self._browser_holder) if self._browser_holder else None}
 
     @service_operation()
-    def read_controller_state(self, *, instance_id, control):
+    def read_controller_state(self, *, instance_id, control, known_session_id=None):
         """Return detached current state; preserved records never resurrect a Session."""
         session = self._session
         status = self.get_status()
@@ -3401,10 +3411,13 @@ class Controller:
                 source = interpretation["source_id"]
                 timing[source] = {"source_id": source, **{key: message.payload.get(key) for key in
                     ("experiment_id", "originating_observation_id", "interpretation_label", "controller_decision")}}
+        configuration = session.configuration.to_dict() if session else None
+        if configuration is not None and known_session_id == session.session_id:
+            configuration.pop("protocol_plan", None)
         return ControllerCommandResult("read_controller_state", True, _to_plain_data({
             "controller_id": self._component_id, "instance_id": instance_id, "control": control,
             "status": status,
-            "configuration": session.configuration.to_dict() if session else None,
+            "configuration": configuration,
             "session_lifecycle": session.transition_history if session else (),
             "experiments": session.experiment_descriptors if session else (),
             "timing": list(timing.values()),
@@ -3419,6 +3432,39 @@ class Controller:
         self._require_launched_workflow()
         return ControllerCommandResult("read_session_configuration", True,
             {"session_id": session.session_id, "configuration": session.configuration.to_dict()})
+
+    @service_operation(new_work=True)
+    @_session_command
+    async def submit_application_progression(self, decision, *, expected_session_id=None):
+        """Mediate durable application intake between operations without retaining its contents."""
+        async with self._experiment_operation_lock:
+            session = self._require_session(expected_session_id=expected_session_id)
+            self._require_launched_workflow()
+            if (session.current_state != SessionState.RUNNING or self._active_experiment_id is not None
+                    or self._normal_stop_task is not None or self._normal_stop_owns_cleanup(session)
+                    or self._acquisition_marker_session is session):
+                raise RuntimeError("Progression changes require a running Session between operations")
+            result = await self._request_launched_runtime(self._ingestor_participant(),
+                "submit_application_progression", {"decision": deepcopy(decision)})
+            if (not result or not result.success or result.payload.get("accepted") is not True
+                    or result.payload.get("session_id") != session.session_id
+                    or result.payload.get("decision_id") != decision.get("decision_id")):
+                raise RuntimeError(result.reason if result else "Application progression acceptance is unconfirmed")
+            return ControllerCommandResult("submit_application_progression", True, {
+                "session_id": session.session_id, "decision_id": result.payload.get("decision_id"),
+                "accepted": True})
+
+    @service_operation()
+    async def read_application_progression(self, *, expected_session_id=None):
+        """Return a selective live Ingestor projection without caching application state."""
+        session = self._require_session(expected_session_id=expected_session_id)
+        self._require_launched_workflow()
+        result = await self._request_launched_runtime(self._ingestor_participant(), "read_application_progression", {})
+        self._require_session(expected_session_id=session.session_id)
+        if not result or not result.success or result.payload.get("session_id") != session.session_id:
+            raise RuntimeError("Application progression readback is unconfirmed")
+        return ControllerCommandResult("read_application_progression", True,
+            {"session_id": session.session_id, "decisions": deepcopy(result.payload["decisions"])})
 
     def get_status(self) -> dict[str, Any]:
         """Return a small Controller view without redefining owned lifecycles."""

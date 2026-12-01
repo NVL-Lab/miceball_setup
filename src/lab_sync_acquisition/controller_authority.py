@@ -67,6 +67,7 @@ AUTHORITY_READ_COMMANDS = frozenset({
     "read_session_preservation", "get_saved_session_collection_status", "confirm_collected_originals",
     "compile_session_evidence", "verify_acquisition_receipt", "read_runtime_evidence_acceptance",
     "read_session_closeout", "read_experiment_expiry", "read_session_time",
+    "read_application_progression",
 })
 
 

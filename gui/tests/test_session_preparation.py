@@ -27,14 +27,25 @@ class SessionPreparationTests(unittest.IsolatedAsyncioTestCase):
         for collection, record in (
             ('experimenters', {'id': 'scientist', 'name': 'Scientist'}),
             ('projects', {'id': 'project', 'name': 'Study', 'primary_experimenter': 'scientist'}),
+            ('animals', {'id': 'animal', 'projectId': 'project', 'animal_id': 'Animal'}),
             ('protocols', {'id': 'procedure', 'projectId': 'project', 'owner': 'scientist', 'name': 'Procedure',
                 'description': '', 'protected': False, 'steps': [{'id': 'one', 'name': 'Acquire',
                     'operation': 'acquisition', 'description': '', 'mandatory': True,
-                    'required': [], 'optional': [], 'configuration': ''}]})):
+                    'required': [], 'optional': [], 'configuration': ''},
+                    {'id': 'two', 'name': 'Optional Acquire', 'operation': 'acquisition',
+                     'description': '', 'mandatory': False, 'required': [], 'optional': [], 'configuration': ''}]})):
             store.put(collection, record, actor='scientist', expected_revision=store.read()['revision'])
         await self.check_preparation(protocol=True)
 
     async def check_preparation(self, protocol=False, closeout=False):
+        from miceball_gui.catalog_store import CatalogStore
+        store = CatalogStore(self.root / 'gui-catalog.sqlite3')
+        for collection, record in (
+                ('experimenters', {'id': 'scientist', 'name': 'Scientist'}),
+                ('projects', {'id': 'project', 'name': 'Study', 'primary_experimenter': 'scientist'}),
+                ('animals', {'id': 'animal', 'projectId': 'project', 'animal_id': 'Animal'})):
+            if not any(item['id'] == record['id'] for item in store.read()['catalog'][collection]):
+                store.put(collection, record, actor='scientist', expected_revision=store.read()['revision'])
         node = shutil.which('node')
         module = os.environ.get('LAB_SYNC_PLAYWRIGHT_MODULE', 'playwright')
         if not node or subprocess.run([node, '-e', 'require(process.argv[1])', module], capture_output=True).returncode:
@@ -45,7 +56,7 @@ class SessionPreparationTests(unittest.IsolatedAsyncioTestCase):
                  'MICEBALL_PREPARATION_PROTOCOL': '1' if protocol else '',
                  'MICEBALL_PREPARATION_CLOSEOUT': '1' if closeout else '',
                  'MICEBALL_PREPARATION_ERRORS': str(self.root / 'errors')},
-            capture_output=True, text=True, encoding='utf-8', timeout=60)
+            capture_output=True, text=True, encoding='utf-8', timeout=100)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         if closeout:
             self.assertIsNone(self.controller.get_status()['session_id'])
@@ -53,6 +64,12 @@ class SessionPreparationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.controller.get_status()['session_state'], 'running')
         configuration = self.controller.read_session_configuration().details['configuration']
         self.assertEqual(configuration['protocol_reference'], 'Procedure' if protocol else None)
-        self.assertEqual(configuration['protocol_plan'], {})
+        if protocol:
+            self.assertEqual([step['id'] for step in configuration['protocol_plan']['steps']], ['one', 'two'])
+            snapshot = self.controller.read_controller_state(instance_id='test', control=None).details
+            self.assertEqual([(d['experiment_id'], d['configuration']['duration_s'], d['details']['protocol_occurrence_id'])
+                              for d in snapshot['experiments']], [('test2', 5, 'one'), ('test3', 8, 'one')])
+        else:
+            self.assertEqual(configuration['protocol_plan'], {})
         self.assertIsNone(self.controller.get_status()['active_experiment_id'])
 

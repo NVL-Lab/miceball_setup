@@ -1,5 +1,36 @@
 # Code Map
 
+## Active Protocol reconstruction (Decision 460; implementation, independent verification pending)
+
+Accepted `SessionConfig.protocol_plan` retains the minimal ordered procedure;
+Experiment descriptor `details.protocol_occurrence_id` associates actual executions.
+Ingestor owns applicable non-execution decisions and compact retry fingerprints in
+the existing recovery journal/checkpoint; Controller mediates NATS submission and
+selective retrieval without retaining progression contents. Only applicable
+decisions enter `SessionRecord.application_progression`; obsolete identities remain
+only for Session-lifetime duplicate protection and are released with that binding.
+Existing coordinated termination first fences progression intake; existing
+preservation readback verifies inclusion before confirmation. These are developer
+implementation descriptions, not independent validation, audit or closure.
+
+- `InMemoryIngestor.submit_application_progression(session_id, decision, requester_id)`: Durably applies a new occurrence decision or confirms an exact prior identity without restoring superseded decisions.
+- `InMemoryIngestor.read_application_progression(session_id)`: Returns only applicable decisions after journal-coverage verification.
+- `InMemoryIngestor.freeze_application_progression(session_id)`: Durably closes progression admission before coordinated Session termination.
+- `InMemoryIngestor._replay_application_progression(record, session_id, current, identities)`: Validates/reduces recovery records into current decisions and compact duplicate fingerprints.
+- `InMemoryIngestor._application_progression_identity(record, session_id)`: Shares exact decision validation and representation-sensitive identity fingerprints between intake and recovery.
+- `Controller.submit_application_progression(decision, *, expected_session_id=None)`: Mediates owner acceptance under existing operation serialization and running/between-operations admission.
+- `Controller.read_application_progression(*, expected_session_id=None)`: Returns the current Ingestor projection without Controller-owned progression state.
+- `Controller._ingestor_participant()`: Resolves the Session's unique authoritative Ingestor for progression communication.
+- `Controller.read_controller_state(*, instance_id, control, known_session_id=None)`: Returns authoritative current state, optionally omitting an already-known Session's fixed protocol plan.
+- `session-context.activeProtocolPlan(state)`: Builds the minimal launch-time procedure without copying reusable catalog records.
+- `session-context.applyApplicationProgression(state, readback)`: Applies an explicitly retrieved current progression projection to presentation without execution or advancement.
+- `session-view.progressionMarkup(step, record)`: Presents authorized skip, scientific-reference satisfaction and clear controls for the selected occurrence.
+
+`PersistentStorageManager.write_session_record(...)` and
+`_session_record_from_evidence(...)` accept optional `application_progression=()`;
+Ingestor supplies/verifies the applicable contents inside its existing preservation
+boundary. Constructor signatures are unchanged.
+
 ## Communication payload simplification (implementation; verification pending)
 
 Operational confirmations are projections of verified owner state, not archive

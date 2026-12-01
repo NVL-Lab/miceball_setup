@@ -13379,6 +13379,10 @@ details.
 
 **Status:** Accepted
 
+**Subsequently qualified by Decision 460:** Retain the minimum fixed active
+procedure in `protocol_plan` for reconnection, not a complete reusable catalog
+snapshot. The earlier name-only retention wording below remains historical.
+
 **Operating-mode clarification:** Decision 430 fixes the active application's
 ordered procedure at Protocol Mode launch and permits Free Mode with protocol
 `None`. Reusable protocols remain editable for future Sessions; name-only
@@ -13590,6 +13594,11 @@ performed here.
 ## Decision 430: Protocol Mode fixes the active procedure while Free Mode selects operations within a fixed Session device pool
 
 **Status:** Accepted
+
+**Subsequently qualified by Decision 460:** The application-owned fixed procedure
+and minimal progression information must survive GUI reconnection through existing
+Session configuration, execution information and Session Record responsibilities.
+This qualifies the name-only Controller retention wording, not procedure ownership.
 
 This records the explicitly accepted LLC handoff concerning Protocol Mode and
 Free Mode (No Protocol). It clarifies Decisions 281-286, 370, 394-405, 409-412 and
@@ -15921,7 +15930,140 @@ and correctly owned. This observation is not verification of automatic mounting.
 
 ---
 
+## Decision 460: Active Protocol reconstruction retains minimal procedure and Session progression information
+
+**Status:** Accepted; bounded implementation developer-tested;
+independent validation and audit pending.
+
+This records the explicitly user-accepted LLC clarification, Active Protocol
+reconstruction and minimal Session progression metadata. It narrowly qualifies
+Decisions 427 and 430 and preserves Decisions 411, 412, 424, 426, 429, 449 and 452.
+It does not reinstate complete reusable Protocol snapshots or version management.
+
+### Fixed procedure and execution associations
+
+Use the existing immutable accepted Session configuration's `protocol_plan` to
+retain the minimum application-owned fixed active procedure: selected Protocol
+and Session Template identities where applicable; ordered stable Step occurrence
+identities; included Steps and required/optional status; operation identities and
+declared capability requirements; and initial execution-relevant Step configuration
+needed to continue. Do not copy unrelated catalog metadata, template histories or
+information already retained elsewhere in accepted configuration. Subsequent
+catalog editing, renaming or removal cannot change the accepted procedure.
+
+Use existing Experiment descriptors and applicable launch-request `details` to
+retain each executed Experiment's Step occurrence association. Repetitions create
+distinct Experiments associated with the same occurrence; separate occurrences of
+one reusable Step remain distinct. Existing accepted Experiment configurations and
+lifecycle evidence remain authoritative; do not duplicate them in Protocol metadata.
+
+### Non-execution progression and reconstruction
+
+Retain only explicit progression decisions not reconstructable from execution
+records: skipping and satisfaction using previous recordings, including applicable
+scientific input identity and provenance. Retain these in existing Session
+information owned by Ingestor during the active Session and preserve them through
+StorageManager's existing Session Record responsibility, without
+mutating immutable accepted configuration or inventing a separate Protocol journal
+or duplicated progression history. The exact existing mechanism must be established
+by the implementation impact assessment; if none suffices, return the specific
+insufficiency to LLC rather than inventing a mechanism.
+
+**Accepted ownership clarification:** The scientific application generates and
+interprets progression information. Retain only the Step occurrence identity,
+explicit non-execution outcome and applicable scientific input identity/provenance;
+reuse enclosing Session identity/configuration. Ingestor receives and retains it
+during the active Session. Controller mediates submission and retrieval under
+existing authority without acquiring mutable application state or an additional
+application-history copy. Active reconstruction must not wait for final Session
+preservation. For repeated or changed decisions, retain only currently applicable
+information and history genuinely needed for scientific integrity/provenance, not
+every intermediate choice. Do not duplicate Step definitions or execution records,
+introduce general application activity history, or transfer complete Session
+Records merely to retrieve progression information.
+
+After browser refresh, disconnection, GUI backend restart or connection from
+another GUI, reconstruct from accepted procedure information, authoritative
+Experiment descriptors/lifecycle outcomes and Ingestor-retained non-execution decisions.
+Derive progression where possible rather than storing redundant derived state.
+Never automatically execute, repeat or advance an operation on reconnection.
+Do not substitute current reusable catalogs or browser-local preparation. Older
+Sessions lacking information must not receive fabricated associations/progression;
+retain available execution history and Stop/Release access. Free Mode is unchanged.
+
+### Ownership, preservation and communication
+
+The scientific application defines and interprets procedures, associations,
+progression and operator choices. Controller retains accepted Session configuration
+and authoritative execution state, including applicable descriptor associations.
+It mediates other application communication without retaining mutable progression
+information, interpreting scientific Steps, selecting operations, enforcing
+procedure completion or becoming a Protocol engine. Ingestor retains minimal
+standalone progression information; StorageManager permanently preserves it in
+the existing Session Record. Browser presentation and reusable catalogs do not
+acquire execution or lifecycle authority.
+
+Retain the fixed procedure once in accepted configuration, only necessary
+occurrence associations in descriptors and only non-execution decisions absent
+from execution history. Reuse existing retrieval and preservation; avoid repeated
+procedure transmission during routine status refreshes or Experiment execution.
+No working-state snapshots, GUI interaction logs, navigation history, redundant
+counters, execution-history copies, separate active-procedure database/file,
+service, persistence subsystem, version management or new communication interface
+where existing mechanisms suffice. Existing authority, correlation, conflict
+detection, recovery and scientific preservation guarantees remain unchanged.
+
+**Historical assessment before final contract clarification:** Existing `protocol_plan` and descriptor `details`
+support the fixed-procedure and execution-association boundary. The subsequent
+Ingestor-owned assessment found reusable durable runtime-evidence intake and
+Session Record preservation, but no existing Controller-mediated standalone
+progression submission/selective active readback contract or decision replacement
+semantics. Generic evidence accepts plain data but does not establish those
+contracts. Implementation is blocked on that specific LLC clarification, not
+ownership, which is settled above. No functionality or validation is claimed by
+this documentation synchronization.
+
+**Final accepted submission, retrieval and supersession clarification:** A narrowly
+scoped application progression submission and selective read-only retrieval through
+Controller to Ingestor are authorized using existing NATS commands/results.
+Controller checks control authority and lifecycle without interpreting progression
+or retaining a second mutable copy. Changes are permitted only in a running
+Session between scientific operations, not during execution or termination.
+Ingestor confirms acceptance only after durable intake. Reconnection/necessary
+refresh retrieves only currently applicable progression, without continuous
+polling, unrelated evidence or complete Session Record transfers.
+
+Each submission retains only occurrence identity, decision identity, non-execution
+outcome and applicable scientific input reference/provenance, reusing existing
+Session/requester/correlation identities. Identical identity/content confirms
+existing acceptance without duplication; changed content under that identity is
+rejected. A new authorized decision replaces the applicable occurrence decision;
+clearing removes its non-execution outcome to permit execution. Delayed retries
+of superseded/cleared decisions cannot restore obsolete state. Retire superseded
+decisions once outstanding correctness/duplicate-protection responsibilities no
+longer require them; retain no chronological operator-choice history. Actual used
+input provenance remains in existing scientific execution records.
+
+Freeze progression changes when termination begins. Include all applicable
+accepted progression in the existing Session Record finalization/preservation
+boundary; Ingestor verifies inclusion before confirming preservation and
+StorageManager preserves it permanently. Controller need not receive progression
+contents to confirm preservation. Existing Kill/partial-preservation semantics
+remain unchanged. This resolves the missing-contract blocker described in the
+preceding assessment. The bounded implementation reuses the existing recovery
+journal/checkpoint and Session Record, with current decisions plus temporary
+duplicate fingerprints, Controller-mediated commands/readback and an owner intake
+fence before coordinated termination. Independent validation/audit and closure
+remain pending; no deployment verification is claimed.
+
+---
+
 # Accepted Architectural Principles
+
+Decision 460 qualifies name-only Protocol retention with a minimal accepted active
+procedure, existing Experiment occurrence associations and Ingestor-owned current
+non-execution progression, preserved by StorageManager through the Session Record.
+It adds no Protocol execution engine or separate application persistence subsystem.
 
 Decisions 458–459 qualify earlier health-mapping and installer mounting restrictions
 only within their explicitly accepted scopes; both are CLOSED within their recorded

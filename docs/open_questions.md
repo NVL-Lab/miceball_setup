@@ -313,6 +313,39 @@ active procedure. Permitted skipping, repetition, recorded inputs and
 pre-execution Experiment configuration remain available. Controller keeps only
 the name; no mandatory persistent snapshot, versioning or new authority is added.
 
+**Subsequent qualification (Decision 460):** The preceding name-only retention
+wording is historical. Accepted `protocol_plan` must retain the minimum fixed
+active procedure, independently of reusable catalog changes. Existing descriptor
+information retains Experiment-to-occurrence associations. Existing Session
+information/Session Records must retain explicit skips and satisfaction using
+previous recordings with applicable input identity/provenance, without mutating
+accepted configuration or duplicating execution history. Reconstruction after
+browser/backend reconnection must not execute or advance operations automatically.
+Implementation was initially blocked on the contracts clarified below; independent
+verification remains pending. The accepted ownership
+clarification assigns active standalone progression retention to Ingestor and
+permanent Session Record preservation to StorageManager. Controller mediates
+submission/readback without retaining a second application-history copy. Retain
+only currently applicable decisions and history needed for scientific provenance,
+not all intermediate choices; active readback must not await final preservation.
+The bounded assessment found reusable durable evidence intake and preservation,
+but no existing standalone submission/selective active readback contract or
+replacement semantics. LLC clarification of those specific contracts is required
+before the coherent implementation proceeds; ownership is settled.
+The final accepted Decision 460 clarification resolves this specific contract gap:
+narrow Controller-mediated submission/selective retrieval, durable Ingestor
+acceptance, identical/conflicting decision protection, replacement/clearing without
+stale restoration and verified Session Record inclusion are authorized. Changes
+are restricted to running Sessions between operations and frozen at termination.
+The contracts are settled, not blocked on the earlier missing requirements;
+implementation status follows below and independent verification remains pending.
+The bounded implementation now retains the minimal accepted procedure and
+descriptor associations, adds Ingestor-owned durable progression submission and
+selective retrieval, fences intake at coordinated termination and includes current
+decisions in Session Record preservation. Developer verification does not close
+Q008 or establish independent validation/audit of Decision 460.
+This does not close Q008 or authorize a new persistence subsystem or Protocol engine.
+
 In Free Mode, the experimenter selects application-supplied scientific operations
 during the Session, including order and repetition. Expose compatible operations
 using the fixed Session device pool and applicable capability/execution

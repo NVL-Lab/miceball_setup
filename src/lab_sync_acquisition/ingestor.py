@@ -107,6 +107,9 @@ class InMemoryIngestor:
         self._framework_write_records = []
         self._framework_verification_scope = None
         self._recovery_checkpoint = None
+        self._application_progression = {}
+        self._progression_decisions = {}
+        self._progression_closed = False
         self._accepted_runtime_evidence: tuple[RuntimeEvidenceMessage, ...] = ()
         self._runtime_evidence_audit: tuple[RuntimeEvidenceAuditRecord, ...] = ()
         if evidence_scope == "framework" and self._recovery_journal_path is not None:
@@ -650,6 +653,101 @@ class InMemoryIngestor:
                 raise RuntimeError("Initial preservation requires prepared intake and paired StorageManager")
             return self._storage_manager.preserve_initial_session_record(session_id, session_record)
 
+    @service_operation(new_work=True)
+    def submit_application_progression(self, session_id: str, decision: dict, requester_id: str) -> dict:
+        """Durably replace one application decision; retain compact retry protection."""
+        with self._intake_lock, self._session_admission_guard():
+            self._require_open_session(session_id)
+            if (session_id != self._session_id or not self._session_prepared
+                    or self._finalized_intake is not None or self._kill_handoff_required or self._progression_closed
+                    or self._recovery_journal_path is None or self._journal_failed):
+                raise RuntimeError("Application progression intake is closed")
+            with self.durable_runtime_evidence_history_guard(
+                    session_id, self._recovery_journal_path, self._accepted_runtime_evidence) as confirmed:
+                if not confirmed:
+                    raise RuntimeError("Application progression journal coverage is unconfirmed")
+            record = {"session_id": session_id, "requester_id": requester_id, "decision": decision}
+            identity, fingerprint = self._application_progression_identity(record, session_id)
+            content = json.dumps(decision, sort_keys=True, separators=(",", ":"), allow_nan=False)
+            previous = self._progression_decisions.get(identity)
+            if previous is not None:
+                if previous != fingerprint:
+                    raise ValueError("Application decision identity conflicts with accepted content")
+                current = self._application_progression.get(decision["occurrence_id"])
+                return {"session_id": session_id, "decision_id": decision["decision_id"],
+                        "accepted": True, "applicable": current == decision}
+            self._append_runtime_evidence(json.dumps({"application_progression": record},
+                sort_keys=True, allow_nan=False))
+            self._progression_decisions[identity] = fingerprint
+            if decision["outcome"] is None:
+                self._application_progression.pop(decision["occurrence_id"], None)
+            else:
+                self._application_progression[decision["occurrence_id"]] = json.loads(content)
+            return {"session_id": session_id, "decision_id": decision["decision_id"],
+                    "accepted": True, "applicable": decision["outcome"] is not None}
+
+    @service_operation()
+    def read_application_progression(self, session_id: str) -> dict:
+        """Read only applicable decisions from the current durable Session intake."""
+        with self._intake_lock:
+            if session_id != self._session_id or self._journal_failed or self._recovery_journal_path is None:
+                raise RuntimeError("Application progression is unavailable")
+            with self.durable_runtime_evidence_history_guard(
+                    session_id, self._recovery_journal_path, self._accepted_runtime_evidence) as confirmed:
+                if not confirmed:
+                    raise RuntimeError("Application progression journal coverage is unconfirmed")
+            return {"session_id": session_id,
+                    "decisions": deepcopy(list(self._application_progression.values()))}
+
+    @service_operation()
+    def freeze_application_progression(self, session_id):
+        """Fence delayed application changes before coordinated Session termination."""
+        with self._intake_lock, self._session_admission_guard():
+            self._require_open_session(session_id)
+            if session_id != self._session_id or self._recovery_journal_path is None or self._journal_failed:
+                raise RuntimeError("Progression finalization requires current durable intake")
+            if not self._progression_closed:
+                self._append_runtime_evidence(json.dumps({"ingestor_checkpoint": {
+                    "kind": "application_progression_finality", "session_id": session_id}}))
+                self._progression_closed = True
+            return {"session_id": session_id, "progression_closed": True}
+
+    @staticmethod
+    def _application_progression_identity(record, session_id):
+        """Validate one application decision consistently at intake and recovery boundaries."""
+        if (not isinstance(record, dict) or set(record) != {"session_id", "requester_id", "decision"}
+                or record["session_id"] != session_id):
+            raise ValueError("Application progression journal Session mismatch")
+        decision = record["decision"]
+        if (not isinstance(decision, dict) or set(decision) != {"occurrence_id", "decision_id", "outcome", "input"}
+                or any(not isinstance(decision[k], str) or not decision[k] for k in ("occurrence_id", "decision_id"))
+                or decision["outcome"] not in ("skipped", "satisfied", None)
+                or not isinstance(record["requester_id"], str) or not record["requester_id"]
+                or (decision["outcome"] == "satisfied" and (
+                    not isinstance(decision["input"], dict) or set(decision["input"]) != {"reference", "provenance"}
+                    or not decision["input"]["reference"] or not decision["input"]["provenance"]))
+                or (decision["outcome"] != "satisfied" and decision["input"] is not None)):
+            raise ValueError("Invalid application progression journal decision")
+        identity = json.dumps([record["requester_id"], decision["decision_id"]], separators=(",", ":"))
+        fingerprint = hashlib.sha256(json.dumps(decision, sort_keys=True, separators=(",", ":"),
+            allow_nan=False).encode("utf-8")).hexdigest()
+        return identity, fingerprint
+
+    @staticmethod
+    def _replay_application_progression(record, session_id, current, identities):
+        """Reduce temporary journal decisions without retaining an operator-choice history."""
+        identity, fingerprint = InMemoryIngestor._application_progression_identity(record, session_id)
+        decision = record["decision"]
+        if identity in identities:
+            if identities[identity] != fingerprint:
+                raise ValueError("Conflicting application progression journal decision")
+            return
+        identities[identity] = fingerprint
+        if decision["outcome"] is None:
+            current.pop(decision["occurrence_id"], None)
+        else:
+            current[decision["occurrence_id"]] = deepcopy(decision)
+
     def _require_kill_handoff(self, session_id: str) -> None:
         """Retain an admitted Kill's handoff obligation independently of archive success."""
         with self._intake_lock:
@@ -736,6 +834,7 @@ class InMemoryIngestor:
                 current = storage.get_persisted_session_preservation_confirmation(session_id)
                 if current is None:
                     record = deepcopy(session_record)
+                    record["application_progression"] = deepcopy(list(self._application_progression.values()))
                     record.update(runtime_evidence=[m.to_dict() for m in compiled["runtime_evidence"]],
                                   runtime_evidence_audit=[])
                     if mode == "normal":
@@ -772,6 +871,7 @@ class InMemoryIngestor:
                 origins = set((current or {}).get("compilation_summary", {}).get("runtime_evidence_origins", {}).get("ingestor", []))
                 if (current is None or [m for m in current["runtime_evidence"] if m["evidence_id"] in origins]
                         != [v.to_dict() for v in compiled["runtime_evidence"]]
+                        or current["session_record"].get("application_progression", []) != list(self._application_progression.values())
                         or current["artifact_collection_handoff"] != self.compile_artifact_collection_handoff(session_id)):
                     raise RuntimeError("Current closeout preservation does not cover intake")
                 normal = self._finalized_intake is not None
@@ -1030,6 +1130,7 @@ class InMemoryIngestor:
             if not before["acquisition_preservation_eligible"]:
                 raise RuntimeError("Partial Kill terminal history is immutable")
             record = deepcopy(session_record)
+            record["application_progression"] = deepcopy(before["session_record"].get("application_progression", []))
             if self._session_id is None:
                 archived = self._storage_manager.get_persisted_session_preservation_confirmation(session_id)
                 origins = set(archived["compilation_summary"]["runtime_evidence_origins"]["ingestor"])
@@ -1063,7 +1164,7 @@ class InMemoryIngestor:
                             if isinstance(storage, PersistentStorageManager) else None)
             partial_kill = (self._kill_handoff_required or (confirmation is not None
                             and confirmation["compilation_summary"].get("kill_preservation") is not None))
-            if (self._accepted_runtime_evidence or self._runtime_evidence_audit
+            if (self._accepted_runtime_evidence or self._runtime_evidence_audit or self._progression_decisions
                     or partial_kill or confirmation is not None):
                 if not isinstance(storage, PersistentStorageManager):
                     raise RuntimeError("Evidence preservation confirmation is required before release")
@@ -1108,6 +1209,9 @@ class InMemoryIngestor:
             self._recovery_journal_path = None
             self._accepted_evidence_content.clear()
             self._accepted_runtime_evidence = ()
+            self._application_progression = {}
+            self._progression_decisions = {}
+            self._progression_closed = False
             self._runtime_evidence_audit = ()
             return True
 
@@ -1148,6 +1252,9 @@ class InMemoryIngestor:
                             snapshot = self._recovery_checkpoint
                             finality_seen = deepcopy(snapshot["finality"]) if snapshot else None
                             kill_seen = snapshot["kill_required"] if snapshot else False
+                            progression_closed = snapshot.get("progression_closed", False) if snapshot else False
+                            progression = deepcopy(snapshot.get("application_progression", {})) if snapshot else {}
+                            decisions = deepcopy(snapshot.get("progression_decisions", {})) if snapshot else {}
                             if snapshot:
                                 self._require_checkpoint_boundary(journal, snapshot)
                                 journal.seek(snapshot["boundary"])
@@ -1157,11 +1264,21 @@ class InMemoryIngestor:
                                     remaining.pop(identity)
                             for line in journal:
                                 data = json.loads(line)
+                                if "application_progression" in data:
+                                    if set(data) != {"application_progression"}:
+                                        raise ValueError("Invalid application progression journal envelope")
+                                    if finality_seen is not None or kill_seen or progression_closed:
+                                        raise ValueError("Application progression follows termination")
+                                    self._replay_application_progression(data["application_progression"], session_id,
+                                                                       progression, decisions)
+                                    continue
                                 if "ingestor_checkpoint" in data:
                                     checkpoint = data["ingestor_checkpoint"]
                                     if checkpoint.get("session_id") != session_id:
                                         raise ValueError("Journal checkpoint Session mismatch")
-                                    if checkpoint.get("kind") == "kill_admission" and finality_seen is None:
+                                    if checkpoint.get("kind") == "application_progression_finality":
+                                        progression_closed = True
+                                    elif checkpoint.get("kind") == "kill_admission" and finality_seen is None:
                                         kill_seen = True
                                     elif checkpoint.get("kind") == "acquisition_finality" and finality_seen is None and not kill_seen:
                                         finality_seen = checkpoint
@@ -1179,6 +1296,8 @@ class InMemoryIngestor:
                             current = self._recovery_journal_path.stat()
                             attributes = ("st_dev", "st_ino", "st_size", "st_mtime_ns")
                             confirmed = (not remaining and finality_seen == self._finalized_intake
+                                and progression == self._application_progression and decisions == self._progression_decisions
+                                and progression_closed == self._progression_closed
                                 and (not kill_seen or self._kill_handoff_required) and all(
                                 getattr(before, name) == getattr(after, name) == getattr(current, name)
                                 for name in attributes))
@@ -1368,6 +1487,8 @@ class InMemoryIngestor:
                 "content": list(self._accepted_evidence_content.items()), "audit": [],
                 "writes": deepcopy(self._framework_write_records), "finality": deepcopy(self._finalized_intake),
                 "kill_required": self._kill_handoff_required, "qualification": qualification}
+            state.update(application_progression=deepcopy(self._application_progression),
+                         progression_decisions=deepcopy(self._progression_decisions), progression_closed=self._progression_closed)
             with journal_path.open("rb") as journal:
                 journal.seek(max(0, info.st_size - 4096))
                 state["boundary_sha256"] = hashlib.sha256(journal.read(min(4096, info.st_size))).hexdigest()
@@ -1488,6 +1609,9 @@ class InMemoryIngestor:
         writes = deepcopy(recovery["writes"]) if recovery else []
         finality = deepcopy(recovery["finality"]) if recovery else None
         kill_required = recovery["kill_required"] if recovery else False
+        progression = deepcopy(recovery.get("application_progression", {})) if recovery else {}
+        decisions = deepcopy(recovery.get("progression_decisions", {})) if recovery else {}
+        progression_closed = recovery.get("progression_closed", False) if recovery else False
         with self._recovery_journal_path.open("r+b") as journal:
             if recovery:
                 self._require_checkpoint_boundary(journal, recovery)
@@ -1532,7 +1656,9 @@ class InMemoryIngestor:
                     checkpoint = data["ingestor_checkpoint"]
                     if not isinstance(checkpoint, dict) or checkpoint.get("session_id") != self._session_id:
                         raise ValueError("Invalid Session journal checkpoint")
-                    if checkpoint.get("kind") == "kill_admission" and finality is None:
+                    if checkpoint.get("kind") == "application_progression_finality":
+                        progression_closed = True
+                    elif checkpoint.get("kind") == "kill_admission" and finality is None:
                         kill_required = True
                     elif checkpoint.get("kind") == "acquisition_finality" and finality is None and not kill_required:
                         self._validate_recovery_finality(checkpoint, {key: value[0] for key, value in restored.items()})
@@ -1543,6 +1669,16 @@ class InMemoryIngestor:
                         journal.write(b"\n")
                         journal.flush()
                         os.fsync(journal.fileno())
+                    continue
+                if self._evidence_scope == "session" and "application_progression" in data:
+                    if set(data) != {"application_progression"}:
+                        raise ValueError("Invalid application progression journal envelope")
+                    if finality is not None or kill_required or progression_closed:
+                        raise ValueError("Application progression follows termination")
+                    self._replay_application_progression(data["application_progression"], self._session_id,
+                                                       progression, decisions)
+                    if not terminated:
+                        journal.write(b"\n"); journal.flush(); os.fsync(journal.fileno())
                     continue
                 if finality is not None:
                     raise ValueError("Journal evidence follows finalized acquisition intake")
@@ -1564,6 +1700,9 @@ class InMemoryIngestor:
         self._accepted_evidence_content = {key: value[0] for key, value in restored.items()}
         self._finalized_intake = finality
         self._kill_handoff_required = kill_required
+        self._application_progression = progression
+        self._progression_decisions = decisions
+        self._progression_closed = progression_closed
         self._runtime_evidence_audit = ()
 
     @staticmethod
@@ -1696,7 +1835,7 @@ class InMemoryIngestor:
                 return ["Recovery journal integrity is unresolved"]
             if self._framework_ingestor is not None and self._framework_ingestor._journal_failed:
                 return ["Framework recovery journal integrity is unresolved"]
-            if not (self._accepted_runtime_evidence or self._runtime_evidence_audit):
+            if not (self._accepted_runtime_evidence or self._runtime_evidence_audit or self._progression_decisions):
                 return []
             with storage_manager.session_preservation_guard(self._session_id) as confirmation:
                 if confirmation is None:
@@ -1707,6 +1846,7 @@ class InMemoryIngestor:
                                [item for item in confirmation["runtime_evidence"] if item["evidence_id"] in origins["ingestor"]])
                 if (acquisition
                         != [item.to_dict() for item in compiled["runtime_evidence"]]
+                        or confirmation["session_record"].get("application_progression", []) != list(self._application_progression.values())
 ):
                     return ["Session intake is not completely preserved"]
             return []

@@ -4,7 +4,7 @@ import { devices, clone, preparedProtocol, preparedFreeOperation, coverage } fro
 import { syncOwnershipPresentation } from './ownership-presentation.js';
 import { deviceExamples, experimentView, experimentIssues, experimentEstimateKey, experimentStorageEstimate } from './experiment-demo.mjs';
 import { resolveParameterContext } from './parameter-context.mjs';
-import { applyControllerSnapshot } from './session-context.mjs';
+import { applyControllerSnapshot, applyApplicationProgression, activeProtocolPlan } from './session-context.mjs';
 import { selectedStepContext } from './session-demo.mjs';
 import { renderSession } from './session-view.js';
 import { renderParameters, renderStorageEstimate } from './parameters-view.js';
@@ -210,10 +210,28 @@ async function refresh() {
   if (refreshing) return;
   refreshing = true;
   try {
-    const snapshot = requireResult(await request('read_controller_state'));
+    const known = current();
+    const snapshot = requireResult(await request('read_controller_state',
+      known?.status?.session_id && confirmed ? {known_session_id: known.status.session_id} : {}));
+    if (snapshot.configuration && !Object.hasOwn(snapshot.configuration, 'protocol_plan')
+        && snapshot.status?.session_id === known?.status?.session_id && snapshot.instance_id === known?.instance_id)
+      snapshot.configuration.protocol_plan = clone(known.configuration.protocol_plan);
     const previous = current();
     const wasConfirmed = confirmed;
     applyControllerSnapshot(state, snapshot); confirmed = true;
+    if (snapshot.status?.session_id && snapshot.configuration?.protocol_plan?.protocol_id
+        && (previous?.status?.session_id !== snapshot.status.session_id || !wasConfirmed
+            || previous?.instance_id !== snapshot.instance_id
+            || previous?.control?.generation !== snapshot.control?.generation)) {
+      try {
+        const progression = requireResult(await request('read_application_progression', {}, snapshot.status.session_id));
+        applyApplicationProgression(state, progression);
+        state.activeSession.progressionUnconfirmed = false;
+      } catch (error) {
+        state.activeSession.progressionUnconfirmed = true;
+        recordActivity('read_application_progression', error.message, 'unknown');
+      }
+    }
     recordExperimentCompletions(snapshot);
     if (previous?.status?.session_id !== snapshot.status?.session_id) state.expectedSize = null;
     recordActivityTransition('connection_status', 'succeeded');
@@ -368,7 +386,7 @@ function sessionLaunchParameters() {
   if (!state.selectedDevices.some(id => deviceExamples[id]?.acquisition)) throw new Error('Select at least one acquisition device.');
   const missingCapabilities = coverage(state).required.filter(item => !item.providers.length).map(item => item.capability);
   if (missingCapabilities.length) throw new Error(`Select devices providing: ${missingCapabilities.join(', ')}`);
-  const config = {protocol_plan: {}, session_parameters: {}};
+  const config = {protocol_plan: activeProtocolPlan(state), session_parameters: {}};
   if (!catalogClient.snapshot?.synchronization_configuration) throw new Error('Backend synchronization settings are unavailable.');
   config.synchronization_configuration = clone(catalogClient.snapshot.synchronization_configuration);
   config.storage_location = selectedArtifactDestination();
@@ -401,12 +419,7 @@ function sessionLaunchParameters() {
 state.actions.launchSession = localAction('launch_session', async entry => {
   if (!canControl(entry) || current()?.status?.session_id) return actionRefusal(entry, 'Session launch is unavailable or already pending. No request was sent.');
   const parameters = sessionLaunchParameters();
-  state.submittedProcedure = preparedProtocol(state);
   state.submittedOperation = preparedFreeOperation(state);
-  if (state.submittedProcedure) {
-    state.submittedProcedure.included = clone(state.included);
-    state.submittedProcedure.templateId = state.templateId;
-  }
   const connection = socket, instance = current().instance_id, generation = current().control.generation;
   entry.continuationPending = true;
   try {
@@ -553,9 +566,25 @@ state.actions.startExperiment = localAction('start_launched_experiment', async e
   if (issues.length) throw new Error(issues.join(' '));
   state.submittedExperiment = {stepId: step.id, experimentId: configuration.experimentId};
   await command('start_launched_experiment', {experiment_id: configuration.experimentId,
-    configuration: frameworkExperimentConfiguration(configuration), scientific_outputs: configuration.outputs}, current()?.status?.session_id || null, entry);
+    configuration: frameworkExperimentConfiguration(configuration), scientific_outputs: configuration.outputs,
+    ...(state.activeSession?.protocolId !== null ? {details: {protocol_occurrence_id: step.id,
+      ...(record.progressionDecision?.input ? {scientific_input: clone(record.progressionDecision.input)} : {})}} : {})}, current()?.status?.session_id || null, entry);
   if (current()?.status.active_experiment_id) navigate('experiment');
 });
+state.actions.submitProgression = async (stepId, outcome, input = null) => {
+  const entry = recordActivity('submit_application_progression');
+  const session = current()?.status?.session_id;
+  if (!canControl(entry) || !session) return actionRefusal(entry, 'Controller control is required.');
+  const decision = {occurrence_id: stepId, decision_id: crypto.randomUUID(), outcome, input};
+  const connection = socket;
+  await command('submit_application_progression', {decision}, session, entry);
+  await waitForPendingOutcome(entry, connection);
+  if (entry.status !== 'succeeded') throw new Error(entry.error || 'Application progression acceptance is unconfirmed.');
+  if (connection !== socket || current()?.status?.session_id !== session) return;
+  applyApplicationProgression(state, requireResult(await request('read_application_progression', {}, session)));
+  state.activeSession.progressionUnconfirmed = false;
+  renderSession();
+};
 document.addEventListener('gui-destinations-changed', () => state.actions.refreshExpectedSize());
 document.addEventListener('change', event => {
   if (event.target.id === 'artifact-destination') state.actions.refreshExpectedSize();

@@ -1736,6 +1736,7 @@ class PersistentStorageManager:
         experiment_descriptors: Iterable[Any] = (),
         runtime_evidence: Iterable[Any] = (),
         runtime_evidence_audit: Iterable[Any] = (),
+        application_progression: Iterable[Any] = (),
     ) -> None:
         """Write a minimal v1 Session Record JSON evidence package."""
 
@@ -1765,6 +1766,7 @@ class PersistentStorageManager:
                 experiment_descriptors=experiment_descriptors,
                 runtime_evidence=runtime_evidence,
                 runtime_evidence_audit=runtime_evidence_audit,
+                application_progression=application_progression,
             )
             serialized = json.dumps(session_record, indent=2)
             self._unfinished_record_contents[path] = serialized
@@ -2981,6 +2983,7 @@ def _session_record_from_evidence(
     experiment_descriptors: Iterable[Any] = (),
     runtime_evidence: Iterable[Any] = (),
     runtime_evidence_audit: Iterable[Any] = (),
+    application_progression: Iterable[Any] = (),
 ) -> dict[str, Any]:
     return {
         "accepted_session_config": _to_plain_data(accepted_session_config),
@@ -2993,6 +2996,7 @@ def _session_record_from_evidence(
             service_readiness_evidence
         ),
         "runtime_evidence": _to_plain_data(runtime_evidence),
+        "application_progression": _to_plain_data(application_progression),
         "final_session_status": _to_plain_data(final_session_status),
         "cleanup_evidence": _to_plain_data(cleanup_evidence),
         "warnings_or_failures": _to_plain_data(warnings_or_failures),

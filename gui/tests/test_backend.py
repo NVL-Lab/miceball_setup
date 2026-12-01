@@ -190,6 +190,45 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 "error_evidence_location": str(self.root / "errors"), "synchronization_configuration": lifecycle.configuration()},
             "scientific_outputs": []}
 
+    async def test_protocol_progression_survives_backend_restart_without_controller_copy(self):
+        browser, _ = await self.browser()
+        await self.take(browser)
+        parameters = self.launch_parameters()
+        plan = {"protocol_id": "protocol", "template_id": None, "included": ["one"],
+                "steps": [{"id": "one", "name": "Acquire", "operation": "acquisition",
+                           "mandatory": False, "required": [], "optional": []}]}
+        parameters["config_parameters"].update(protocol_plan=plan, protocol_reference="Procedure")
+        launch = await self.completed(browser, "launch_session", parameters)
+        self.assertEqual(launch["status"], "succeeded", launch)
+        sid = launch["outcome"]["details"]["session_id"]
+        self.assertEqual((await self.completed(browser, "start_launched_session", sid=sid))["status"], "succeeded")
+        observer, _ = await self.browser()
+        decision = {"occurrence_id": "one", "decision_id": "skip", "outcome": "skipped", "input": None}
+        refused = await self.completed(observer, "submit_application_progression", {"decision": decision}, sid)
+        self.assertEqual(refused["status"], "rejected", refused)
+        accepted = await self.completed(browser, "submit_application_progression", {"decision": decision}, sid)
+        self.assertEqual(accepted["status"], "succeeded", accepted)
+        self.assertNotIn("decisions", accepted["outcome"]["details"])
+        reduced = self.controller.read_controller_state(instance_id="test", control=None, known_session_id=sid).details
+        self.assertNotIn("protocol_plan", reduced["configuration"])
+        self.assertNotIn("application_progression", reduced)
+        await browser.close()
+        await observer.close()
+        await self.web.close()
+        self.web, self.origin = await self.backend()
+        connected, _ = await self.browser()
+        state = (await self.completed(connected, "read_controller_state"))["outcome"]["details"]
+        self.assertEqual(state["configuration"]["protocol_plan"], plan)
+        self.assertIsNone(state["status"]["active_experiment_id"])
+        result = await self.completed(connected, "read_application_progression", sid=sid)
+        self.assertEqual(result["outcome"]["details"], {"session_id": sid, "decisions": [decision]})
+        await self.take(connected)
+        clear = {**decision, "decision_id": "clear", "outcome": None}
+        self.assertEqual((await self.completed(connected, "submit_application_progression", {"decision": clear}, sid))["status"], "succeeded")
+        self.assertEqual((await self.completed(connected, "submit_application_progression", {"decision": decision}, sid))["status"], "succeeded")
+        result = await self.completed(connected, "read_application_progression", sid=sid)
+        self.assertEqual(result["outcome"]["details"]["decisions"], [])
+
     async def test_administrative_device_save_uses_current_browser_authority_and_owner_persistence(self):
         import json
         from lab_sync_acquisition.service_startup import load_acquisition_node
