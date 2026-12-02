@@ -496,6 +496,24 @@ Older name-only Sessions show an unavailable procedure without inventing Step
 associations, retaining Controller execution history and Stop/Release. Independent
 Decision 460 validation/audit remain pending. Unverified device-to-node
 associations remain unavailable until actual inventory establishes a unique match.
+The connected inventory correction obtains the accepted Session's node inventory
+automatically on attachment/reconnection and takeover. Accepted declarations and
+reserved nodes still determine Session membership; current installed devices do
+not enlarge that pool and inventory does not prove readiness. Executed settings,
+repeat preparation and other included Steps reuse that projection without a manual
+Setup refresh. A View Only browser performs bounded necessary reconstruction,
+then remains passive. Failed inventory stays unconfirmed without automatic retries;
+obsolete connection/Session/control-generation responses cannot hydrate current
+state. Protocol capability selectors now read hydrated declarations when rendered.
+This is developer implementation, not independent validation or closure.
+
+Focused checks (existing isolated NATS and Playwright/browser prerequisites):
+
+```sh
+python -B -m unittest gui.tests.test_backend.GUIIntegrationTests.test_active_protocol_inventory_reconstructs_in_connected_browsers gui.tests.test_session_preparation.SessionPreparationTests.test_notification_updates_and_passive_observer_traffic
+node --test gui/tests/test_protocol_reconstruction.mjs
+```
+
 Static GitHub Pages remains demonstration-only; it cannot operate this backend.
 Developer tests: `python -B -m unittest gui.tests.test_backend` from repository root
 with GUI dependencies and the existing optional local NATS test binary installed.

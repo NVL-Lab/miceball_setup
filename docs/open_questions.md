@@ -502,6 +502,28 @@ reopen accepted installation settings or Session/device configuration boundaries
 **Status:** OPEN - Decisions 401, 403 and 425 settle ownership, interruption and
 admission requirements; implementation and detailed invocation remain outstanding.
 
+**Decision 462 accepted local-input clarification:** Inputs must be locally
+accessible to the designated execution computer in the current scope. Explicit
+Controller-mediated node browsing may select framework or external files without
+moving scientific contents through NATS or staging/copying inputs. This does not
+authorize deferred Analysis algorithms, a scheduler or a new execution owner.
+
+The bounded source assessment at `17248bad29882f2275e7d45464b81cdbc243f49a`
+found node/device participation for acquisition, but no authoritative designated
+node field for non-acquisition operation preparation/execution. Connected Analysis
+remains unavailable. Before implementing its input browser, LLC must establish
+how the designated existing execution node is identified before selection: for
+example, explicit per-operation experimenter choice or application-declared
+assignment. These are alternatives for clarification, not accepted new contracts.
+Do not select the first participant or GUI host. Existing NATS identity/routing,
+Controller grants and Session-context enforcement remain reusable once that
+designation exists. Q028 tracks the distinct filesystem access boundary.
+
+The prior Decision 460 inventory correction and its developer verification are
+preserved; its focused independent ICC validation and broader closure remain
+pending. No source/test changes or new runtime verification were performed for
+this Decision 462 assessment.
+
 Analysis is Session-scoped with a unique `analysis_id`, distinct from Experiment
 and Validation. It must not inherit full Experiment lifecycle/readiness/Stop/Kill
 machinery merely to produce products. Controller authorization and local execution
@@ -563,6 +585,24 @@ operational evidence separation. Q002 retains broader Session Record evolution.
 **Status:** OPEN - Decisions 400 and 425 settle traceability, valid-result retention,
 input/parameter provenance and invalid temporary-output disposal; representation
 and implementation remain outstanding.
+
+**Decision 462:** Prospective local input selection, explicit non-execution
+satisfaction and actual scientific execution are distinct. External/unregistered
+files are permitted within authorized local access; replacement or clearing cannot
+rewrite completed-operation provenance. Existing Decision 460 satisfaction accepts
+`reference`/`provenance`, and descriptors retain applicable execution details, but
+neither constitutes a general input-consumption interface or prospective-selection
+authority. Do not persist a prospective selection as a satisfaction decision merely
+to reuse its storage.
+
+The source assessment found only framework-root-confined historical artifact
+readback, not an authorized arbitrary-directory browser. LLC must clarify the
+allowed local browsing/access scope for external inputs: whether existing service
+account permissions suffice, or an explicit scope in existing deployment
+configuration is required. Do not silently widen historical storage boundaries or
+invent a new access-control subsystem. Q026 separately tracks designated execution
+node identity. The local-only/no-staging and experimenter-suitability decisions are
+settled; these specific missing boundaries do not reopen them.
 
 Successful Analysis execution is distinct from experimenter acceptance/selection.
 Preserve completed valid unselected results; failures/cancellations produce no

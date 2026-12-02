@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.document = {documentElement: {dataset: {runtime: 'connected'}}};
-const {createDemo} = await import('../src/miceball_gui/static/protocol-demo.mjs');
+const {createDemo, devices} = await import('../src/miceball_gui/static/protocol-demo.mjs');
 const {activeProtocolPlan, applyControllerSnapshot, applyApplicationProgression, executionSteps} =
   await import('../src/miceball_gui/static/session-context.mjs');
 
@@ -22,6 +22,9 @@ test('accepted procedure and repeated Experiment configurations reconstruct with
   applyControllerSnapshot(refreshed, snapshot);
   assert.deepEqual(executionSteps(refreshed).map(step => step.id), ['one', 'two']);
   const record = refreshed.activeSession.sessionDemo.protocol.steps.one;
+  refreshed.protocols = [{id: 'protocol', name: 'Changed reusable catalog', steps: []}];
+  applyControllerSnapshot(refreshed, snapshot);
+  assert.deepEqual(executionSteps(refreshed).map(step => step.id), ['one', 'two']);
   assert.deepEqual(record.attempts.map(attempt => attempt.id), ['test2', 'test3']);
   assert.deepEqual(record.experiment.attempts.map(attempt => attempt.durationSeconds), [5, 8]);
   assert.equal(record.status, 'completed');
@@ -37,6 +40,27 @@ test('accepted procedure and repeated Experiment configurations reconstruct with
   applyApplicationProgression(refreshed, {session_id: 'session', decisions: []});
   assert.equal(refreshed.activeSession.sessionDemo.protocol.steps.two.status, 'not-started');
   assert.deepEqual(snapshot.configuration.protocol_plan, plan);
+});
+
+test('installed inventory resolves only exact accepted Session declarations on reserved nodes', () => {
+  const accepted = {device_id: 'camera', enabled: true, declared_capabilities: ['camera_frames'],
+    scientific_products: [{data_product_id: 'frames'}]};
+  const extra = {...accepted, device_id: 'extra'};
+  const row = (nodeId, declaration) => ({id: JSON.stringify([nodeId, declaration.device_id]), nodeId,
+    deviceId: declaration.device_id, declaration: structuredClone(declaration)});
+  const snapshot = {status: {session_id: 'membership'}, configuration: {
+    protocol_reference: null, selected_devices: [accepted], expected_runtime_participants: [
+      {component_type: 'acquisition_node', component_id: 'accepted-node'}]}, experiments: []};
+  try {
+    devices.push(row('accepted-node', accepted), row('accepted-node', extra), row('other-node', accepted));
+    const state = createDemo();
+    applyControllerSnapshot(state, snapshot);
+    assert.deepEqual(state.activeSession.selectedDevices, [JSON.stringify(['accepted-node', 'camera'])]);
+    devices[0].declaration.declared_capabilities = ['different_installation'];
+    applyControllerSnapshot(state, snapshot);
+    assert.deepEqual(state.activeSession.selectedDevices, []);
+    assert.deepEqual(snapshot.configuration.selected_devices, [accepted]);
+  } finally {devices.splice(0);}
 });
 
 test('older Protocol Sessions retain execution records without invented Step associations', () => {

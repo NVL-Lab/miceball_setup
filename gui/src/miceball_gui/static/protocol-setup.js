@@ -93,7 +93,6 @@ const optionalTable = document.createElement('div');
 optionalTable.className = 'prototype-table-wrap';
 optionalTable.innerHTML = '<table class="prototype-table"><thead><tr><th>Capability</th><th>Status</th><th>Provided by selected device(s)</th></tr></thead><tbody id="optional-capabilities"></tbody></table>';
 $('#optional-capabilities').replaceWith(optionalTable);
-const capabilityNames = [...new Set(devices.flatMap(device => device.capabilities))];
 const capabilityLabel = id => id.replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase());
 for (const kind of ['required', 'optional']) {
   const old = $('#step-form').elements[kind].closest('label');
@@ -115,6 +114,7 @@ for (const [name, text] of [
 }
 
 function renderCapabilityPickers(step) {
+  const capabilityNames = devices.flatMap(device => device.capabilities);
   for (const kind of ['required', 'optional']) {
     const group = $(`.capability-picker[data-kind="${kind}"]`);
     group.querySelector('.capability-chips').innerHTML = step[kind].map(id => `<button type="button" class="capability-chip" data-remove-capability="${escape(id)}" data-kind="${kind}" aria-label="Remove ${escape(capabilityLabel(id))} from ${kind}">${escape(capabilityLabel(id))} <span aria-hidden="true">×</span></button>`).join('') || '<span class="prototype-caption">None selected</span>';

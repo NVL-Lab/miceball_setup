@@ -231,6 +231,85 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
         result = await self.completed(connected, "read_application_progression", sid=sid)
         self.assertEqual(result["outcome"]["details"]["decisions"], [])
 
+    async def test_active_protocol_inventory_reconstructs_in_connected_browsers(self):
+        import json
+        import os
+        import shutil
+        import subprocess
+        from contextlib import nullcontext
+        from miceball_gui.catalog_store import CatalogStore
+        node = shutil.which('node')
+        module = os.environ.get('LAB_SYNC_PLAYWRIGHT_MODULE', 'playwright')
+        if not node or subprocess.run([node, '-e', 'require(process.argv[1])', module], capture_output=True).returncode:
+            self.skipTest('Node and Playwright required')
+        ws, _ = await self.browser()
+        await self.take(ws)
+        parameters = self.launch_parameters()
+        plan = {'protocol_id': 'procedure', 'template_id': None, 'included': ['one', 'two', 'three'],
+            'steps': [{'id': identity, 'name': identity, 'operation': 'acquisition',
+                       'mandatory': identity != 'three', 'required': ['camera_frames'], 'optional': []}
+                      for identity in ('one', 'two', 'three')]}
+        parameters['config_parameters'].update(protocol_reference='Fixed procedure', protocol_plan=plan,
+            session_parameters={'experimenter': 'Scientist', 'catalog_experimenter_id': 'scientist'})
+        launched = await self.completed(ws, 'launch_session', parameters)
+        self.assertEqual(launched['status'], 'succeeded', launched)
+        sid = launched['outcome']['details']['session_id']
+        self.assertEqual((await self.completed(ws, 'start_launched_session', sid=sid))['status'], 'succeeded')
+        outputs = [dict(source_node_id='node', source_device_id='device', data_product_id='frames')]
+        started = await self.completed(ws, 'start_launched_experiment', {'experiment_id': 'first',
+            'configuration': {'duration_s': .1, 'recording_budgets': {'node': 1000000},
+                'preservation_budget_bytes': 1000000, 'participating_devices': {'node': ['device']}},
+            'scientific_outputs': outputs, 'details': {'protocol_occurrence_id': 'one'}}, sid)
+        self.assertEqual(started['status'], 'succeeded', started)
+        async with asyncio.timeout(10):
+            while not any(e.event_type == 'experiment_stop' for e in self.controller.get_status()['experiment_lifecycle_evidence']):
+                await asyncio.sleep(.01)
+        decision = {'occurrence_id': 'three', 'decision_id': 'skip', 'outcome': 'skipped', 'input': None}
+        self.assertEqual((await self.completed(ws, 'submit_application_progression', {'decision': decision}, sid))['status'], 'succeeded')
+        await ws.close()
+        catalog = CatalogStore(self.root / 'gui-catalog.sqlite3')
+        catalog.put('experimenters', {'id': 'scientist', 'name': 'Scientist'}, actor='scientist', expected_revision=catalog.read()['revision'])
+        catalog.put('projects', {'id': 'project', 'name': 'Project', 'primary_experimenter': 'scientist'},
+                    actor='scientist', expected_revision=catalog.read()['revision'])
+        procedure = {'id': 'procedure', 'name': 'Reusable procedure', 'owner': 'scientist',
+                     'projectId': 'project', 'protected': False, 'steps': plan['steps']}
+        catalog.put('protocols', procedure, actor='scientist', expected_revision=catalog.read()['revision'])
+        async def check_browser(phase):
+            failure = (patch.object(self.node, 'get_inventory', side_effect=RuntimeError('Controlled inventory unavailable'))
+                       if phase == 'unavailable' else nullcontext())
+            with failure:
+                result = await asyncio.to_thread(subprocess.run,
+                    [node, str(Path(__file__).with_name('protocol_inventory_workflow.mjs'))],
+                    env={**os.environ, 'MICEBALL_RECONSTRUCTION_ORIGIN': self.origin,
+                         'MICEBALL_RECONSTRUCTION_PHASE': phase, 'MICEBALL_RECONSTRUCTION_PLAN': json.dumps(plan)},
+                    capture_output=True, text=True, encoding='utf-8', timeout=90)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            print(result.stdout.strip())
+        for phase in ('repeat', 'restart', 'unavailable'):
+            await check_browser(phase)
+            if phase == 'repeat':
+                catalog.put('protocols', {**procedure, 'name': 'Changed catalog', 'steps': []},
+                    actor='scientist', expected_revision=catalog.read()['revision'])
+                await self.web.close()
+                self.web, self.origin = await self.backend()
+        state = self.controller.read_controller_state(instance_id='test', control=None).details
+        self.assertEqual(state['configuration']['protocol_plan'], plan)
+        self.assertEqual([d['experiment_id'] for d in state['experiments']], ['first', 'repeat'])
+        self.assertEqual([d['details']['protocol_occurrence_id'] for d in state['experiments']], ['one', 'one'])
+        self.assertTrue(all(d['scientific_outputs'] == outputs for d in state['experiments']))
+        ws, _ = await self.browser()
+        await self.take(ws)
+        self.assertEqual((await self.completed(ws, 'normal_stop_session', sid=sid))['status'], 'succeeded')
+        self.assertEqual((await self.completed(ws, 'release_session', sid=sid))['status'], 'succeeded')
+        fresh = await self.completed(ws, 'launch_session', self.launch_parameters())
+        self.assertEqual(fresh['status'], 'succeeded', fresh)
+        fresh_id = fresh['outcome']['details']['session_id']
+        self.assertEqual((await self.completed(ws, 'start_launched_session', sid=fresh_id))['status'], 'succeeded')
+        self.assertEqual((await self.completed(ws, 'normal_stop_session', sid=fresh_id))['status'], 'succeeded')
+        self.assertEqual((await self.completed(ws, 'release_session', sid=fresh_id))['status'], 'succeeded')
+        await ws.close()
+        await check_browser('capabilities')
+
     async def test_administrative_device_save_uses_current_browser_authority_and_owner_persistence(self):
         import json
         from lab_sync_acquisition.service_startup import load_acquisition_node

@@ -73,11 +73,12 @@ try {
   if (communication) {
     await page.locator('[data-section="services"]').click();
     assert.equal(await page.locator('#services-refresh').inputValue(), '60');
-    await page.waitForFunction(async () => !(await import('./services-view.js')).serviceActions.activityHistory().some(entry => entry.status === 'pending'));
+    await page.evaluate(async () => { window.testServices = (await import('./services-view.js')).serviceActions; });
+    await page.waitForFunction(() => !window.testServices.activityHistory().some(entry => entry.status === 'pending'));
     await page.waitForTimeout(500);
     const before = requests.length, observerBefore = observerRequests.length;
     await page.waitForTimeout(2500);
-    assert.equal(requests.length, before, 'No two-second state polling at default readiness interval');
+    assert.equal(requests.length, before, `No two-second state polling at default readiness interval: ${JSON.stringify(requests.slice(before))}`);
     assert.equal(observerRequests.length, observerBefore, 'Additional View Only browser adds no monitoring');
     await page.locator('#services-refresh').selectOption('5');
     await page.waitForFunction(before => performance.now() > before, await page.evaluate(() => performance.now() + 5500));

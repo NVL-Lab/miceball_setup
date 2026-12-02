@@ -12116,6 +12116,11 @@ the current Session, another Session or another project. The experimenter owns
 scientific suitability; existing input identity/provenance and historical integrity
 remain authoritative without a universal scientific-input validator.
 
+**Current local-access clarification:** Decision 462 permits framework-generated
+and external inputs locally accessible to the designated execution computer;
+prospective selection, non-execution satisfaction and actual execution remain
+distinct and cannot rewrite completed-operation provenance.
+
 Repeating an operation never erases earlier scientific results. Every executed
 attempt and its products remain scientifically traceable. The GUI/application
 interprets protocol-specific dependencies; the framework preserves necessary
@@ -13396,6 +13401,12 @@ details.
 ## Decision 427: Scientific protocols are application-owned procedures associated by name with fixed Session configuration
 
 **Status:** Accepted
+
+**Subsequently qualified by Decision 462:** Current scientific input access is
+local to the designated execution computer, with explicitly requested
+Controller-mediated node filesystem navigation and support for external inputs.
+No cross-node scientific input transfer or universal compatibility validator is
+introduced; earlier implementation-gap statements remain historical.
 
 **Subsequently qualified by Decision 460:** Retain the minimum fixed active
 procedure in `protocol_plan` for reconnection, not a complete reusable catalog
@@ -16180,7 +16191,103 @@ closure is claimed.
 
 ---
 
+## Decision 462: Scientific input selection uses the designated execution computer's local filesystem
+
+**Status:** Accepted; architecture synchronized; source assessment completed;
+implementation blocked on the specific execution-node designation and filesystem
+access-scope questions recorded under Q026/Q028. No implementation or validation
+is claimed.
+
+This records the explicitly experimenter-accepted LLC architecture conveyed in the
+ICC local scientific input selection and execution handoff. It supplements
+Decisions 400, 403, 411, 427-428, 430 and 460-461 without reopening their ownership,
+acquisition, progression, preservation or communication contracts. Prior
+implementation and validation evidence remains within its original scope.
+
+### Current local-access scope
+
+For the current framework scope, scientific operations may use only input files
+locally accessible to the computer explicitly designated to execute the operation.
+Acquisition continues to write locally and Analysis executes on its designated
+computer. A Protocol Step may select files from that execution node's filesystem,
+including previous Steps, Experiments or Sessions and external sources. Inputs
+need not have been generated or registered by the framework.
+
+Do not introduce active-Session cross-node scientific input transfers, remote
+scientific file reading, shared network storage requirements or automatic input
+copying/staging. Existing StorageManager artifact collection is unchanged. This
+bounded local-access scope is not a permanent prohibition on future distributed
+scientific execution or online scientific information exchange for closed-loop
+experiments; those capabilities are outside this implementation scope.
+
+### Explicit browsing and access
+
+The GUI supports a simple file browser associated with the explicitly designated
+execution node. Directory navigation uses existing Controller-mediated NATS
+requests/results and communicates only information necessary for navigation and
+selection, never scientific file contents. Reuse existing node identities and
+filesystem/request mechanisms where applicable. Browsing is explicitly requested
+by the experimenter; no indexing, periodic directory scanning, centralized file
+registry, persistent browsing state or background discovery is authorized.
+
+Preserve existing filesystem boundaries, requester authorization, Session-context
+restrictions and Decision 461's communication guarantees. This decision does not
+incidentally authorize unrestricted access to a service computer's filesystem.
+Do not infer the execution node from the GUI host, first participating node or
+scientific output source. Where current source has no authoritative designation,
+return that specific insufficiency to ICC/LLC rather than invent an ownership model.
+
+### Selection, execution and scientific provenance
+
+The experimenter may select, replace or clear an existing input and explicitly
+choose among recordings from different attempts or earlier operations. Selection
+does not modify, move, rename, copy or delete the original, implicitly satisfy a
+Step, or execute an operation. Preserve the distinction between prospective input
+selection, explicit satisfaction using a previous recording without execution, and
+actual scientific execution using that input.
+
+The application interprets scientific inputs and intervals, such as selecting the
+last 15 minutes of a 30-minute recording. The experimenter is responsible for
+suitability. Easily determined obvious incompatibility may be reported at selection;
+otherwise permit the operation to attempt use and report unsuitable, inaccessible
+or unreadable input through applicable existing failure mechanisms. Do not add a
+universal validator, mandatory compatibility gate, automatic recording substitution
+or generic scientific dependency engine.
+
+Reuse Decision 460's progression/provenance mechanisms where applicable. Changed
+prospective selections cannot rewrite the actual input provenance, accepted
+configuration or results of completed operations. Application progression and
+interpretation do not transfer to Controller. Do not represent Analysis as a
+zero-device Experiment, implement deferred algorithms to demonstrate selection,
+or claim reference delivery establishes scientific consumption.
+
+### Source assessment and implementation boundary
+
+At `17248bad29882f2275e7d45464b81cdbc243f49a` with the preserved uncommitted
+Decision 460 inventory correction, acquisition uses explicit node/device
+participation. No designated non-acquisition execution-node configuration or
+connected Analysis invocation was found. Existing historical inventory access is
+root-confined framework artifact readback, not an external-file browser. Browser
+recording selection is demonstration-only metadata on the browser host, not a node
+input reference. Decision 460 satisfaction records and Experiment descriptor
+details provide provenance mechanisms, not local file consumption or authority
+to browse arbitrary paths.
+
+Q026/Q028 track the minimum remaining designation/access clarification. Detailed
+request/schema implementation may reuse existing mechanisms after those boundaries
+are established; no replacement service, registry, persistence or execution system
+is selected here. GUI interaction design remains separately coordinated. The prior
+inventory reconstruction correction is preserved, developer-tested and still
+awaits focused independent ICC validation. No broader question or milestone is
+closed by this synchronization.
+
+---
+
 # Accepted Architectural Principles
+
+Decision 462 limits current scientific input access to the designated execution
+computer, permits explicit node-local browsing through Controller/NATS and external
+inputs, and separates selection, satisfaction and actual execution provenance.
 
 Decision 461 makes View Only passive, sets configurable controlling-GUI readiness
 to 60 seconds and removes the Session error-destination requirement while retaining

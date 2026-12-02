@@ -236,6 +236,8 @@ async function refresh() {
       snapshot.configuration.protocol_plan = clone(known.configuration.protocol_plan);
     const previous = current();
     const wasConfirmed = confirmed;
+    const inventoryContextChanged = readinessAfterTakeover || !wasConfirmed
+      || previous?.status?.session_id !== snapshot.status.session_id || previous?.instance_id !== snapshot.instance_id;
     if (snapshot.instance_id === previous?.instance_id && snapshot.control?.generation < previous.control?.generation)
       snapshot.control = clone(previous.control);
     applyControllerSnapshot(state, snapshot); confirmed = true;
@@ -327,9 +329,15 @@ async function refresh() {
     const signature = JSON.stringify([snapshot.instance_id, snapshot.control, snapshot.status, snapshot.configuration, snapshot.experiments]);
     if (signature !== lastRender) { lastRender = signature; renderSetup(); renderSession(); renderExperiment(); if (!$('#panel-parameters').hidden) renderParameters(); }
     if (completedNavigation) navigate(completedNavigation);
-    if ((!controllingAtStart || serviceActions.isControlling())
-        && (previous?.status?.session_id !== snapshot.status.session_id || changedOwner || !wasConfirmed)) {
-      for (const node of Object.keys(state.inventory)) await refreshInventory(node);
+    if ((!controllingAtStart || serviceActions.isControlling()) && inventoryContextChanged) {
+      const generation = current()?.control?.generation;
+      const nodes = new Set(serviceActions.isControlling() ? Object.keys(state.inventory) : []);
+      for (const participant of snapshot.configuration?.expected_runtime_participants || [])
+        if (participant.component_type === 'acquisition_node') nodes.add(participant.component_id);
+      for (const node of nodes) {
+        if (connection !== socket || current()?.control?.generation !== generation) break;
+        await refreshInventory(node);
+      }
     }
   } catch (error) {
     if (connection !== socket) return;
@@ -705,14 +713,17 @@ async function refreshInventory(node) {
   const entry = recordActivity('get_node_inventory');
   if (inventoryRequest || !confirmed || busy || !node) { actionRefusal(entry, 'Inventory refresh is unavailable or already pending. No request was sent.'); return; }
   const connection = socket, instance = current()?.instance_id, session = current()?.status?.session_id || null;
+  const generation = current()?.control?.generation;
+  const scopeIsCurrent = () => connection === socket && socket.readyState === WebSocket.OPEN
+    && instance === current()?.instance_id && generation === current()?.control?.generation
+    && session === (current()?.status?.session_id || null);
   inventoryRequest = node;
   $('#inventory-status').textContent = `${node}: Refreshing inventory; confirmation pending`;
   $('#inventory-status').setAttribute('aria-busy', 'true');
   controls();
   try {
     const inventory = requireResult(await request('get_node_inventory', {node_id: node}));
-    if (connection !== socket || socket.readyState !== WebSocket.OPEN || instance !== current()?.instance_id
-        || session !== (current()?.status?.session_id || null)) throw new Error('Inventory belongs to an unconfirmed connection, Controller or Session');
+    if (!scopeIsCurrent()) throw new Error('Inventory belongs to an obsolete connection, Controller, control generation or Session');
     state.inventory[node] = clone(inventory);
     state.expectedSize = null;
     if (inventory.administrative_configuration?.available) {
@@ -725,17 +736,25 @@ async function refreshInventory(node) {
     if (current()) applyControllerSnapshot(state, current());
     $('#inventory-status').textContent = `${node}: inventory confirmed; readiness remains Controller-owned`;
     updateActivity(entry, {status: 'succeeded'});
-  } catch (error) { updateActivity(entry, {status: 'unknown', error: error.message}); if (state.inventory[node]) { delete state.inventory[node].configured_parameters; delete state.inventory[node].administrative_configuration; } for (const device of devices.filter(item => item.nodeId === node)) device.available = false; $('#inventory-status').textContent = `${node}: unconfirmed · ${error.message}`; }
+  } catch (error) {
+    updateActivity(entry, {status: 'unknown', error: error.message});
+    if (scopeIsCurrent()) {
+      if (state.inventory[node]) { delete state.inventory[node].configured_parameters; delete state.inventory[node].administrative_configuration; }
+      for (const device of devices.filter(item => item.nodeId === node)) device.available = false;
+      $('#inventory-status').textContent = `${node}: unconfirmed · ${error.message}`;
+    }
+  }
   finally {
     inventoryRequest = null;
     $('#inventory-status').removeAttribute('aria-busy');
     renderSetup(); renderSession(); controls();
     if (!$('#panel-parameters').hidden) renderParameters();
   }
-  // A Session transition can occur while this read is pending. Its refresh was
+  // A Session/control transition can occur while this read is pending. Its refresh was
   // serialized out above; now read the new scope rather than retaining the old one.
-  if (confirmed && connection === socket && instance === current()?.instance_id
-      && session !== (current()?.status?.session_id || null)) await refreshInventory(node);
+  if (confirmed && serviceActions.isControlling() && connection === socket && instance === current()?.instance_id
+      && (session !== (current()?.status?.session_id || null) || generation !== current()?.control?.generation))
+    await refreshInventory(node);
 }
 $('#load-inventory').onclick = () => refreshInventory($('#inventory-node').value);
 state.actions.refreshInventory = refreshInventory;

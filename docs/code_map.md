@@ -1,5 +1,23 @@
 # Code Map
 
+## Local scientific inputs (Decision 462; accepted, not implemented)
+
+Source assessment at `17248bad29882f2275e7d45464b81cdbc243f49a` plus the preserved
+Decision 460 inventory correction found no non-acquisition execution-node
+designation or authorized node directory-browser interface. Q026/Q028 track those
+specific blockers; the accepted local-access/provenance contract is in Decision
+462. No file picker, directory command, scientific consumer or new persistence is
+implemented by this assessment.
+
+- `Controller.start_launched_experiment`: Uses explicit reserved node/device participation for acquisition, not a designated non-acquisition scientific executor.
+- `Controller.get_node_inventory`: Reuses current-node addressing and correlated readback for declarations/parameter definitions, not directory navigation.
+- `Controller._read_original_owners`: Retrieves framework historical artifact inventory from identified AcquisitionNodes, not arbitrary external files.
+- `local_storage._historical_path`: Enforces root containment, unaliased paths and applicable required filesystem checks for framework historical storage access.
+- `recording-picker.openRecordingPicker`: Selects browser-host demonstration metadata without absolute node paths, content transfer or execution.
+- `recording-identity.describeRecordingSelection`: Copies browser-provided recording names/relative paths/sizes/times for demonstration selection only.
+- `connected.state.actions.startExperiment`: Submits actual Experiment configuration/outputs and applicable occurrence/input provenance in descriptor details, without a generic scientific file-consumption interface.
+- `InMemoryIngestor._application_progression_identity`: Validates Decision 460 explicit satisfaction input reference/provenance and exact retry identity, not prospective input selection or file compatibility.
+
 ## Integrated Storage workflow correction (developer work; independent verification pending)
 
 - `NatsStorageManagerCommunication._execute_owned`: Runs blocking storage owner work outside the event loop, shielding and joining admitted work before cancellation releases its delivery ownership.
@@ -51,6 +69,20 @@ failure preservation. No independent validation/audit or closure is claimed.
 - `SessionConfig.error_evidence_location`: Optional historical roundtrip field; new Sessions need no destination and omit the absent field.
 
 ## Active Protocol reconstruction (Decision 460; implementation, independent verification pending)
+
+The connected inventory correction hydrates the accepted Session's AcquisitionNodes
+on attachment/reconnection and explicit takeover through existing bounded
+`get_node_inventory` readback. It reuses `applyControllerSnapshot`'s exact accepted
+declaration/reserved-node membership filter, not installed membership or readiness.
+View Only performs this necessary reconstruction once, not general monitoring.
+Connection, Controller instance, Session and control-generation fencing prevents
+obsolete inventory from replacing current presentation. Missing/ambiguous ownership
+remains unconfirmed; Controller admission is unchanged. Independent verification
+and Decision 460 closure remain pending.
+
+- `connected.refresh()`: Reconstructs current Session state and requests its missing initial node declarations through the existing inventory path without adding a polling cycle.
+- `connected.refreshInventory(node)`: Hydrates declarations/parameter definitions within the current connection, Controller, Session and control generation, preserving owner-readiness separation.
+- `protocol-setup.renderCapabilityPickers(step)`: Derives available capability identifiers from hydrated declarations at render time while preserving explicit saved Step requirements.
 
 Accepted `SessionConfig.protocol_plan` retains the minimal ordered procedure;
 Experiment descriptor `details.protocol_occurrence_id` associates actual executions.
