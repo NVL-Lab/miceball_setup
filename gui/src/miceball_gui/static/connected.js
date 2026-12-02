@@ -4,7 +4,7 @@ import { devices, clone, preparedProtocol, preparedFreeOperation, coverage } fro
 import { syncOwnershipPresentation } from './ownership-presentation.js';
 import { deviceExamples, experimentView, experimentIssues, experimentEstimateKey, experimentStorageEstimate } from './experiment-demo.mjs';
 import { resolveParameterContext } from './parameter-context.mjs';
-import { applyControllerSnapshot, applyApplicationProgression, activeProtocolPlan } from './session-context.mjs';
+import { applyControllerSnapshot, applyApplicationProgression, activeProtocolPlan, selectNextUnresolvedStep, advanceProtocolCompletion } from './session-context.mjs';
 import { selectedStepContext, sessionStepView } from './session-demo.mjs';
 import { renderSession } from './session-view.js';
 import { renderParameters, renderStorageEstimate } from './parameters-view.js';
@@ -145,7 +145,7 @@ function controls() {
   }
   for (const button of document.querySelectorAll('[data-launch-experiment], [data-stop-experiment], [data-reconcile-expiry], [data-stop-session], [data-start-session], [data-release-session]')) {
     if (!canControl()) button.disabled = true;
-    if (button.hasAttribute('data-start-session')) button.disabled = !canControl() || status?.session_state !== 'initialized';
+    if (button.hasAttribute('data-start-session')) { button.disabled = !canControl() || status?.session_state !== 'initialized'; button.hidden = status?.session_state !== 'initialized'; }
     if (button.hasAttribute('data-stop-session')) button.disabled = !canControl() || !['running', 'stopping', 'failed'].includes(status?.session_state);
     if (button.hasAttribute('data-release-session')) {
       button.hidden = !status?.session_id || !['completed', 'failed', 'aborted'].includes(status?.session_state);
@@ -240,18 +240,20 @@ async function refresh() {
       || previous?.status?.session_id !== snapshot.status.session_id || previous?.instance_id !== snapshot.instance_id;
     if (snapshot.instance_id === previous?.instance_id && snapshot.control?.generation < previous.control?.generation)
       snapshot.control = clone(previous.control);
-    applyControllerSnapshot(state, snapshot, {advance: wasConfirmed && !inventoryContextChanged}); confirmed = true;
+    applyControllerSnapshot(state, snapshot); confirmed = true;
     const active = snapshot.status?.active_experiment_id;
     if (!active) state.experimentClock = null;
     else if (!wasConfirmed || changedExperiment(previous, snapshot)) readExperimentClock(snapshot);
     if (snapshot.status?.session_id && snapshot.configuration?.protocol_plan?.protocol_id
         && (previous?.status?.session_id !== snapshot.status.session_id || !wasConfirmed
             || previous?.instance_id !== snapshot.instance_id
-            || previous?.control?.generation !== snapshot.control?.generation)) {
+            || previous?.control?.generation !== snapshot.control?.generation
+            || JSON.stringify(previous?.status?.experiment_lifecycle_evidence) !== JSON.stringify(snapshot.status.experiment_lifecycle_evidence))) {
       try {
         const progression = requireResult(await request('read_application_progression', {}, snapshot.status.session_id));
         applyApplicationProgression(state, progression);
         state.activeSession.progressionUnconfirmed = false;
+        if (wasConfirmed && !inventoryContextChanged) advanceProtocolCompletion(state, previous, snapshot);
       } catch (error) {
         state.activeSession.progressionUnconfirmed = true;
         recordActivity('read_application_progression', error.message, 'unknown');
@@ -332,6 +334,8 @@ async function refresh() {
     if ((!controllingAtStart || serviceActions.isControlling()) && inventoryContextChanged) {
       const generation = current()?.control?.generation;
       const nodes = new Set(serviceActions.isControlling() ? Object.keys(state.inventory) : []);
+      if (serviceActions.isControlling() && !snapshot.status.session_id)
+        for (const participant of snapshot.configured_nodes || []) nodes.add(participant.node_id || participant.component_id || participant);
       for (const participant of snapshot.configuration?.expected_runtime_participants || [])
         if (participant.component_type === 'acquisition_node') nodes.add(participant.component_id);
       for (const node of nodes) {
@@ -692,12 +696,21 @@ state.actions.submitProgression = async (stepId, outcome, input = null) => {
   if (!canControl(entry) || !session) return actionRefusal(entry, 'Controller control is required.');
   const decision = {occurrence_id: stepId, decision_id: crypto.randomUUID(), outcome, input};
   const connection = socket;
+  const prior = state.activeSession?.sessionDemo[state.activeSession.protocolId]?.steps[stepId]?.fulfillment;
+  const instance = current()?.instance_id, generation = current()?.control?.generation;
   await command('submit_application_progression', {decision}, session, entry);
   await waitForPendingOutcome(entry, connection);
   if (entry.status !== 'succeeded') throw new Error(entry.error || 'Application progression acceptance is unconfirmed.');
-  if (connection !== socket || current()?.status?.session_id !== session || !serviceActions.isControlling()) return;
-  applyApplicationProgression(state, requireResult(await request('read_application_progression', {}, session)));
+  const isCurrent = () => connection === socket && current()?.status?.session_id === session
+    && current()?.instance_id === instance && current()?.control?.generation === generation && serviceActions.isControlling();
+  if (!isCurrent()) return;
+  const readback = requireResult(await request('read_application_progression', {}, session));
+  if (!isCurrent()) return;
+  applyApplicationProgression(state, readback);
   state.activeSession.progressionUnconfirmed = false;
+  const record = state.activeSession.sessionDemo[state.activeSession.protocolId]?.steps[stepId];
+  if (record) record.preparingExperiment = false;
+  if (outcome === 'confirmed' || outcome === 'skipped' || outcome === 'satisfied' && prior?.outcome !== 'satisfied') selectNextUnresolvedStep(state, stepId);
   renderSession();
 };
 state.actions.browseScientificInputs = async (node_id, path = null, offset = 0) => {

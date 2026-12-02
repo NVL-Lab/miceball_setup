@@ -715,7 +715,7 @@ class ExternalControllerRequest:
             "update_device_configuration": ({"node_id", "device_id", "parameters", "expected_revision", "administrator_id", "authorized"}, set()),
             "read_session_configuration": (set(), set()),
             "submit_application_progression": ({"decision"}, set()),
-            "read_application_progression": (set(), set()),
+            "read_application_progression": (set(), {"decision"}),
             "start_launched_session": (set(), set()),
             "start_launched_experiment": ({"experiment_id", "configuration", "scientific_outputs"}, {"details", "runtime_health_mapping"}),
             "stop_launched_experiment": ({"experiment_id"}, {"details"}),

@@ -223,13 +223,110 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state["configuration"]["protocol_plan"], plan)
         self.assertIsNone(state["status"]["active_experiment_id"])
         result = await self.completed(connected, "read_application_progression", sid=sid)
-        self.assertEqual(result["outcome"]["details"], {"session_id": sid, "decisions": [decision]})
+        self.assertEqual(result["outcome"]["details"]["session_id"], sid)
+        accepted_decision = result["outcome"]["details"]["decisions"][0]
+        self.assertEqual({key: accepted_decision[key] for key in decision}, decision)
+        self.assertTrue(result["outcome"]["details"]["steps"][0]["fulfilled"])
         await self.take(connected)
         clear = {**decision, "decision_id": "clear", "outcome": None}
         self.assertEqual((await self.completed(connected, "submit_application_progression", {"decision": clear}, sid))["status"], "succeeded")
         self.assertEqual((await self.completed(connected, "submit_application_progression", {"decision": decision}, sid))["status"], "succeeded")
         result = await self.completed(connected, "read_application_progression", sid=sid)
-        self.assertEqual(result["outcome"]["details"]["decisions"], [])
+        self.assertEqual([item["outcome"] for item in result["outcome"]["details"]["decisions"]], [None])
+        self.assertFalse(result["outcome"]["details"]["steps"][0]["fulfilled"])
+
+    async def test_ordered_protocol_reassessment_is_enforced_and_preserved(self):
+        import json
+        ws, _ = await self.browser()
+        await self.take(ws)
+        self.assertEqual((await self.completed(ws, "start_launched_experiment", {"experiment_id": "no-session"}))["status"], "rejected")
+        parameters = self.launch_parameters()
+        plan = {"protocol_id": "ordered", "template_id": None, "included": ["one", "two", "three", "four"],
+            "steps": [{"id": key, "name": key, "operation": "acquisition", "mandatory": key == "one",
+                       "required": [], "optional": []} for key in ("one", "two", "three", "four")]}
+        parameters["config_parameters"].update(protocol_plan=plan, protocol_reference="Ordered")
+        launched = await self.completed(ws, "launch_session", parameters)
+        self.assertEqual(launched["status"], "succeeded", launched)
+        sid = launched["outcome"]["details"]["session_id"]
+        self.assertEqual((await self.completed(ws, "start_launched_session", sid=sid))["status"], "succeeded")
+        async def decide(key, outcome, identity=None):
+            decision = {"occurrence_id": key, "decision_id": identity or uuid4().hex, "outcome": outcome,
+                "input": {"reference": "external-recording", "provenance": "operator-selected"} if outcome == "satisfied" else None}
+            return await self.completed(ws, "submit_application_progression", {"decision": decision}, sid)
+        async def projection():
+            result = await self.completed(ws, "read_application_progression", sid=sid)
+            self.assertEqual(result["status"], "succeeded", result)
+            return result["outcome"]["details"]
+        configuration = {"duration_s": .1, "recording_budgets": {"node": 1000000},
+            "preservation_budget_bytes": 1000000, "participating_devices": {"node": ["device"]}}
+        async def execute(key, identity):
+            return await self.completed(ws, "start_launched_experiment", {"experiment_id": identity,
+                "configuration": configuration, "scientific_outputs": [{"source_node_id": "node",
+                    "source_device_id": "device", "data_product_id": "frames"}],
+                "details": {"protocol_occurrence_id": key}}, sid)
+        async def wait_completion(identity):
+            async with asyncio.timeout(10):
+                while not any(e.event_type == "experiment_stop" and e.experiment_id == identity
+                              for e in self.controller.get_status()["experiment_lifecycle_evidence"]):
+                    await asyncio.sleep(.01)
+        self.assertEqual((await execute("two", "blocked"))["status"], "rejected")
+        self.assertEqual((await decide("two", "skipped"))["status"], "rejected")
+        self.assertEqual((await decide("two", "satisfied"))["status"], "rejected")
+        self.assertEqual((await decide("one", "skipped"))["status"], "rejected")
+        self.assertEqual((await execute("one", "first"))["status"], "succeeded")
+        await wait_completion("first")
+        self.assertEqual((await decide("two", "satisfied", "recording-two"))["status"], "succeeded")
+        self.assertEqual((await decide("three", "skipped"))["status"], "succeeded")
+        self.assertEqual((await execute("one", "repeat"))["status"], "succeeded")
+        await wait_completion("repeat")
+        projected = {item["occurrence_id"]: item for item in (await projection())["steps"]}
+        self.assertTrue(projected["two"]["reassessment"])
+        self.assertTrue(projected["three"]["reassessment"])
+        self.assertFalse(projected["four"]["reassessment"])
+        self.assertEqual((await decide("two", "satisfied", "recording-two"))["status"], "succeeded")
+        self.assertTrue({item["occurrence_id"]: item for item in (await projection())["steps"]}["two"]["reassessment"])
+        self.assertEqual((await decide("three", "confirmed"))["status"], "rejected")
+        import os
+        import shutil
+        import subprocess
+        node = shutil.which('node')
+        if node and os.environ.get('LAB_SYNC_PLAYWRIGHT_MODULE'):
+            rendered = await asyncio.to_thread(subprocess.run, [node,
+                str(Path(__file__).with_name('protocol_ordered_workflow.mjs'))],
+                env={**os.environ, 'MICEBALL_RECONSTRUCTION_ORIGIN': self.origin}, capture_output=True,
+                text=True, encoding='utf-8', timeout=60)
+            self.assertEqual(rendered.returncode, 0, rendered.stdout + rendered.stderr)
+            print(rendered.stdout)
+            await self.take(ws)
+        else:
+            print('NOT TESTED: rendered ordered Protocol controls require Node and LAB_SYNC_PLAYWRIGHT_MODULE')
+            self.assertEqual((await decide("two", "confirmed"))["status"], "succeeded")
+            self.assertEqual((await decide("three", "confirmed"))["status"], "succeeded")
+        retained = await projection()
+        confirmation_id = next(item['decision_id'] for item in retained['decisions'] if item['occurrence_id'] == 'two')
+        await ws.close()
+        await self.web.close()
+        self.web, self.origin = await self.backend()
+        ws, _ = await self.browser()
+        self.assertEqual(await projection(), retained)
+        self.assertEqual((await decide("two", None))["status"], "rejected")
+        await self.take(ws)
+        self.assertEqual((await decide("two", None))["status"], "succeeded")
+        self.assertEqual((await decide("two", "confirmed", confirmation_id))["status"], "succeeded")
+        self.assertFalse(next(item for item in (await projection())['steps'] if item['occurrence_id'] == 'two')['fulfilled'])
+        self.assertEqual((await decide("three", "confirmed"))["status"], "rejected")
+        self.assertEqual((await decide("two", "satisfied"))["status"], "succeeded")
+        self.assertEqual((await decide("three", "confirmed"))["status"], "succeeded")
+        retained = await projection()
+        self.assertEqual(len(self.controller.read_controller_state(instance_id="test", control=None).details["experiments"]), 2)
+        self.assertEqual((await self.completed(ws, "normal_stop_session", sid=sid))["status"], "succeeded")
+        self.assertEqual((await self.completed(ws, "release_session", sid=sid))["status"], "succeeded")
+        final_path = next(path for path in self.storage.storage_root.rglob("session_record_final.json")
+                          if json.loads(path.read_text())["accepted_session_config"]["session_id"] == sid)
+        final = json.loads(final_path.read_text())
+        self.assertEqual(final["application_progression"], retained["decisions"])
+        self.assertEqual(final["accepted_session_config"]["protocol_plan"], plan)
+        self.assertEqual([item["experiment_id"] for item in final["experiment_descriptors"]], ["first", "repeat"])
 
     async def test_node_local_browsing_is_read_only_and_session_authorized(self):
         import os
@@ -364,6 +461,9 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
         async with asyncio.timeout(10):
             while not any(e.event_type == 'experiment_stop' for e in self.controller.get_status()['experiment_lifecycle_evidence']):
                 await asyncio.sleep(.01)
+        prerequisite = {'occurrence_id': 'two', 'decision_id': 'prior-recording', 'outcome': 'satisfied',
+                        'input': {'reference': 'prior-recording', 'provenance': 'operator-selected'}}
+        self.assertEqual((await self.completed(ws, 'submit_application_progression', {'decision': prerequisite}, sid))['status'], 'succeeded')
         decision = {'occurrence_id': 'three', 'decision_id': 'skip', 'outcome': 'skipped', 'input': None}
         self.assertEqual((await self.completed(ws, 'submit_application_progression', {'decision': decision}, sid))['status'], 'succeeded')
         await ws.close()

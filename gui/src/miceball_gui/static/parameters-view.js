@@ -247,6 +247,7 @@ export function renderParameters() {
     configurationStringEditor(control, control.hasAttribute('data-invalid-string')
       ? {invalidString: control.value} : control.value ? parseConfigurationString(control.value) : '');
   }
+  panel.querySelector('[data-framework-field="experimentId"] + [data-string-mode]')?.remove();
   for (const control of panel.querySelectorAll('[data-example-value]')) {
     const field = Object.values(deviceExamples).flatMap(device => device.fields).find(item => item.id === control.dataset.exampleValue);
     if (field && Object.hasOwn(configuration.values, field.id)) control.setCustomValidity(parameterIssue(field, configuration.values[field.id]));

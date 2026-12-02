@@ -29,6 +29,21 @@ function finished(value, event_type = 'experiment_stop') {
     details: {reason: 'configured_duration_expired'}}];
   return value;
 }
+test('new Session start selects its first included Step without resetting later inspection', () => {
+  const state = createDemo(), initial = snapshot();
+  initial.status.session_state = 'initialized';
+  applyControllerSnapshot(state, initial);
+  const progress = state.activeSession.sessionDemo.p;
+  assert.equal(progress.selectedId, 'one');
+  progress.selectedId = 'next';
+  const running = structuredClone(initial);
+  running.status.session_state = 'running';
+  applyControllerSnapshot(state, running);
+  assert.equal(progress.selectedId, 'one');
+  progress.selectedId = 'next';
+  applyControllerSnapshot(state, running);
+  assert.equal(progress.selectedId, 'next');
+});
 test('only a new successful autonomous completion navigates to the next included unfinished Step', () => {
   const state = createDemo(), initial = snapshot();
   applyControllerSnapshot(state, initial);

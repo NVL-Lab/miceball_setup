@@ -75,6 +75,7 @@ async function verifyWorkflow() {
   }
   await page.locator('#take-over').click();
   await page.locator('html[data-control-mode="controlling"]').waitFor();
+  await page.locator('#load-inventory:enabled').waitFor();
   if (phase === 'recordings') {
     await verifyRecordings(page);
     return;
@@ -110,6 +111,7 @@ async function verifyWorkflow() {
     assert.equal(await page.locator('[data-framework-field="experimentId"]').inputValue(), 'first-repeat');
     await page.locator('#experiment-duration').fill('0.2');
     await page.locator('[data-framework-field="experimentId"]').fill('repeat');
+    await page.waitForFunction(() => window.model.activeSession.sessionDemo.procedure.steps.one.experiment.working.experimentId === 'repeat');
     await page.locator('[data-section="session"]').click();
     await page.locator('[data-launch-experiment]:enabled').click();
     await page.waitForFunction(() => window.model.controllerSnapshot.status.experiment_lifecycle_evidence
@@ -134,7 +136,7 @@ async function verifyWorkflow() {
   }
   assert.equal(sent.filter(r => r.operation === 'start_launched_experiment').length, phase === 'repeat' ? 1 : 0);
   assert.deepEqual(await page.evaluate(() => window.model.activeSession.protocols[0].steps.map(s => s.id)), ['one', 'two', 'three']);
-  assert.equal(await page.evaluate(() => window.model.activeSession.sessionDemo.procedure.steps.three.status), 'skipped');
+  assert.equal(await page.evaluate(() => window.model.activeSession.sessionDemo.procedure.steps.three.status), 'needs-review');
   assert.deepEqual(errors, []);
   console.log(`PASS: ${phase} connected reconstruction, accepted membership/products, explicit execution and passive observation`);
 }
@@ -143,8 +145,8 @@ async function verifyRecordings(page) {
   await page.locator('[data-session-step="two"]').click();
   const original = await page.evaluate(() => JSON.stringify(window.model.controllerSnapshot.experiments));
   const row = page.locator('[data-progression-occurrence="two"] .session-action-buttons');
-  assert.deepEqual(await row.locator('button').allTextContents(), ['Launch Experiment', 'Load existing recording', 'Skip Step']);
-  assert.equal(await row.locator('[data-progression="skipped"]').isDisabled(), true);
+  assert.deepEqual(await row.locator('button').allTextContents(), ['Confirm Step', 'Launch Experiment', 'Change recording']);
+  assert.equal(await row.locator('[data-progression="skipped"]').count(), 0);
   assert.equal(await page.locator('[data-progression-reference], [data-progression-provenance]').count(), 0);
   if (process.env.LAB_SYNC_GUI_EVIDENCE_DIR) {
     await page.setViewportSize({width: 1440, height: 1000});
@@ -157,7 +159,7 @@ async function verifyRecordings(page) {
     if (framework) {
       const path = process.env.MICEBALL_RECONSTRUCTION_RECORDING;
       await modal.locator('[data-input-path]').fill(path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))));
-      await modal.locator('[data-input-location] button').click();
+      await modal.locator('[data-input-location] button[type="submit"]').click();
     } else {
       await modal.locator('[data-input-parent]').click();
       await modal.locator('[data-input-entry]').filter({hasText: 'external inputs'}).click();
@@ -183,7 +185,7 @@ async function verifyRecordings(page) {
     await modal.waitFor({state: 'hidden'});
   };
   await selectFile('recording-one.bin', false, true);
-  assert.equal(await page.evaluate(() => Boolean(window.model.activeSession.sessionDemo.procedure.steps.two.progressionDecision)), false);
+  assert.equal(await page.evaluate(() => window.model.activeSession.sessionDemo.procedure.steps.two.progressionDecision.decision_id), 'prior-recording');
   const framework = process.env.MICEBALL_RECONSTRUCTION_RECORDING.split(/[\\/]/).at(-1);
   await selectFile(framework, true);
   assert.match(await page.locator('.existing-recording-decision').textContent(), /Using existing recording/);
@@ -193,6 +195,7 @@ async function verifyRecordings(page) {
   assert.match(await page.locator('.existing-recording-decision').textContent(), /recording-two.bin/);
   await page.locator('[data-progression="clear"]').click();
   await page.locator('.existing-recording-decision').waitFor({state: 'hidden'});
+  await selectFile('recording-two.bin');
   await page.locator('[data-session-step="three"]').click();
   await page.getByRole('button', {name: 'Undo skip', exact: true}).click();
   await page.getByRole('button', {name: 'Skip Step', exact: true}).waitFor();

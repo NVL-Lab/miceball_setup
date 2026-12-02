@@ -671,15 +671,21 @@ class InMemoryIngestor:
             content = json.dumps(decision, sort_keys=True, separators=(",", ":"), allow_nan=False)
             previous = self._progression_decisions.get(identity)
             if previous is not None:
-                if previous != fingerprint:
+                if isinstance(previous, dict) and "applicability" not in decision:
+                    matches = previous["submission"] == fingerprint
+                else:
+                    matches = (previous["content"] if isinstance(previous, dict) else previous) == fingerprint
+                if not matches:
                     raise ValueError("Application decision identity conflicts with accepted content")
                 current = self._application_progression.get(decision["occurrence_id"])
                 return {"session_id": session_id, "decision_id": decision["decision_id"],
-                        "accepted": True, "applicable": current == decision}
+                        "accepted": True, "applicable": current is not None and current["decision_id"] == decision["decision_id"]}
+            if decision["outcome"] == "confirmed":
+                raise ValueError("A new confirmation requires application-prepared applicability")
             self._append_runtime_evidence(json.dumps({"application_progression": record},
                 sort_keys=True, allow_nan=False))
-            self._progression_decisions[identity] = fingerprint
-            if decision["outcome"] is None:
+            self._progression_decisions[identity] = self._progression_proof(decision, fingerprint)
+            if decision["outcome"] is None and "applicability" not in decision:
                 self._application_progression.pop(decision["occurrence_id"], None)
             else:
                 self._application_progression[decision["occurrence_id"]] = json.loads(content)
@@ -687,7 +693,7 @@ class InMemoryIngestor:
                     "accepted": True, "applicable": decision["outcome"] is not None}
 
     @service_operation()
-    def read_application_progression(self, session_id: str) -> dict:
+    def read_application_progression(self, session_id: str, *, decision=None, requester_id=None) -> dict:
         """Read only applicable decisions from the current durable Session intake."""
         with self._intake_lock:
             if session_id != self._session_id or self._journal_failed or self._recovery_journal_path is None:
@@ -696,8 +702,29 @@ class InMemoryIngestor:
                     session_id, self._recovery_journal_path, self._accepted_runtime_evidence) as confirmed:
                 if not confirmed:
                     raise RuntimeError("Application progression journal coverage is unconfirmed")
-            return {"session_id": session_id,
-                    "decisions": deepcopy(list(self._application_progression.values()))}
+            result = {"session_id": session_id,
+                      "decisions": deepcopy(list(self._application_progression.values()))}
+            if decision is not None:
+                # A selective retry lookup exposes no old decision contents.
+                identity = json.dumps([requester_id, decision["decision_id"]], separators=(",", ":"))
+                fingerprint = hashlib.sha256(json.dumps(decision, sort_keys=True, separators=(",", ":"),
+                    allow_nan=False).encode()).hexdigest()
+                proof = self._progression_decisions.get(identity)
+                expected = proof.get("submission") if isinstance(proof, dict) else proof
+                if proof is not None and fingerprint != expected:
+                    raise ValueError("Application decision identity conflicts with accepted content")
+                result["previously_accepted"] = proof is not None
+            return result
+
+    @staticmethod
+    def _progression_proof(decision, fingerprint):
+        applicability = decision.get("applicability", {})
+        submission = applicability.get("submission_fingerprint")
+        if submission is None:
+            return fingerprint
+        if not isinstance(submission, str) or len(submission) != 64 or any(c not in "0123456789abcdef" for c in submission):
+            raise ValueError("Invalid application submission fingerprint")
+        return {"content": fingerprint, "submission": submission}
 
     @service_operation()
     def freeze_application_progression(self, session_id):
@@ -719,9 +746,13 @@ class InMemoryIngestor:
                 or record["session_id"] != session_id):
             raise ValueError("Application progression journal Session mismatch")
         decision = record["decision"]
-        if (not isinstance(decision, dict) or set(decision) != {"occurrence_id", "decision_id", "outcome", "input"}
+        if (not isinstance(decision, dict) or set(decision) not in (
+                    {"occurrence_id", "decision_id", "outcome", "input"},
+                    {"occurrence_id", "decision_id", "outcome", "input", "applicability"})
                 or any(not isinstance(decision[k], str) or not decision[k] for k in ("occurrence_id", "decision_id"))
-                or decision["outcome"] not in ("skipped", "satisfied", None)
+                or decision["outcome"] not in ("skipped", "satisfied", "completed", "confirmed", None)
+                or (decision["outcome"] == "completed" and "applicability" not in decision)
+                or ("applicability" in decision and not isinstance(decision["applicability"], dict))
                 or not isinstance(record["requester_id"], str) or not record["requester_id"]
                 or (decision["outcome"] == "satisfied" and (
                     not isinstance(decision["input"], dict) or set(decision["input"]) != {"reference", "provenance"}
@@ -731,6 +762,7 @@ class InMemoryIngestor:
         identity = json.dumps([record["requester_id"], decision["decision_id"]], separators=(",", ":"))
         fingerprint = hashlib.sha256(json.dumps(decision, sort_keys=True, separators=(",", ":"),
             allow_nan=False).encode("utf-8")).hexdigest()
+        InMemoryIngestor._progression_proof(decision, fingerprint)
         return identity, fingerprint
 
     @staticmethod
@@ -738,12 +770,15 @@ class InMemoryIngestor:
         """Reduce temporary journal decisions without retaining an operator-choice history."""
         identity, fingerprint = InMemoryIngestor._application_progression_identity(record, session_id)
         decision = record["decision"]
+        if decision["outcome"] == "confirmed":
+            raise ValueError("Unprepared confirmation in application progression journal")
+        proof = InMemoryIngestor._progression_proof(decision, fingerprint)
         if identity in identities:
-            if identities[identity] != fingerprint:
+            if identities[identity] != proof:
                 raise ValueError("Conflicting application progression journal decision")
             return
-        identities[identity] = fingerprint
-        if decision["outcome"] is None:
+        identities[identity] = proof
+        if decision["outcome"] is None and "applicability" not in decision:
             current.pop(decision["occurrence_id"], None)
         else:
             current[decision["occurrence_id"]] = deepcopy(decision)

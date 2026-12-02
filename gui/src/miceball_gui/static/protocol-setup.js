@@ -137,6 +137,7 @@ function coverageRows(rows, empty) {
   return rows.length ? rows.map(row => `<tr><td>${escape(row.capability)}</td><td class="${row.providers.length ? 'coverage-good' : 'coverage-missing'}">${row.providers.length ? '✓ Covered' : '○ Missing'}</td><td>${row.providers.map(device => escape(device.name)).join(', ') || '—'}</td></tr>`).join('') : `<tr><td colspan="3">${empty}</td></tr>`;
 }
 export function renderSetup() {
+  if (draft?.steps[selectedStep]) renderCapabilityPickers(draft.steps[selectedStep]);
   const protocol = state.connected && state.activeSession ? executionProtocol(state) : currentProtocol();
   const futureProtocol = currentProtocol();
   const parameterSteps = futureProtocol ? futureProtocol.steps.filter(step => operations.find(op => op.id === step.operation)?.type === 'Experiment')

@@ -1,5 +1,34 @@
 # Code Map
 
+## Ordered Protocol progression (Decision 463; developer implementation, independent verification pending)
+
+- `gui/src/miceball_gui/protocol_progression.py:protocol_progression(snapshot, decisions)`: Derives ordered eligibility and applicability from fixed procedure, authoritative execution outcomes and minimal Ingestor-retained decision metadata.
+- `prepare_protocol_action(snapshot, decisions, operation, parameters)`: Enforces application-owned order and required-Step constraints before existing Controller operations, attaching predecessor identity references rather than copying execution history.
+- `backend.create_gui_app(...)`: Serializes application progression preparation across browser connections, retrieves authoritative state/duplicate proofs and projects applicability through existing readback without polling or authoritative application-state caching.
+- `InMemoryIngestor._progression_proof(decision, fingerprint)`: Retains compact exact-content and original-submission fingerprints for retries without retaining superseded decision contents.
+- `InMemoryIngestor.read_application_progression(session_id, *, decision=None, requester_id=None)`: Returns current durable decisions and optionally confirms an exact prior submission without exposing historical contents.
+- `Controller.read_application_progression(*, expected_session_id=None, decision=None)`: Mediates current decisions or a selective duplicate lookup without interpreting scientific progression.
+- `session-context.advanceProtocolCompletion(state, previous, snapshot)`: Fences newly confirmed successful-completion navigation by Controller, Session and control generation.
+- `session-context.selectNextUnresolvedStep(state, occurrence)`: Selects the next subsequent included unresolved occurrence without execution or lifecycle commands.
+
+Applicability uses existing descriptor `details.progression_basis` and optional
+decision `applicability`: an execution sequence boundary, predecessor identity
+references, current fulfillment identity and original submission hash. Confirmation
+retains the fulfillment identity; successful repetition/replacement changes it.
+Clearing retains the current invalidation tombstone where necessary so historical
+executions cannot silently restore applicability. Journal/checkpoint replay and
+the existing final Session Record preserve these fields. No new persistence
+subsystem or scientific-content transfer is introduced. Existing Controller active
+and pending-operation readback fences application preparation while an earlier
+operation remains unconfirmed; no additional polling or pending-operation store is
+introduced.
+
+`protocol-setup.renderSetup()` refreshes capability options for an open draft from
+current declarations, preserving unsaved fields and required/optional selections.
+Initial controlling attachment/takeover reuses inventory retrieval for configured
+nodes; View Only retains existing passive/bounded reconstruction behavior.
+Independent validation, audit and closure remain pending.
+
 ## Local scientific inputs (Decision 462; developer implementation, independent verification pending)
 
 The initial assessment at `17248bad29882f2275e7d45464b81cdbc243f49a` found missing
@@ -117,12 +146,12 @@ preservation readback verifies inclusion before confirmation. These are develope
 implementation descriptions, not independent validation, audit or closure.
 
 - `InMemoryIngestor.submit_application_progression(session_id, decision, requester_id)`: Durably applies a new occurrence decision or confirms an exact prior identity without restoring superseded decisions.
-- `InMemoryIngestor.read_application_progression(session_id)`: Returns only applicable decisions after journal-coverage verification.
+- `InMemoryIngestor.read_application_progression(session_id, *, decision=None, requester_id=None)`: Returns current decisions after journal verification and optionally confirms an exact prior application submission without exposing superseded contents.
 - `InMemoryIngestor.freeze_application_progression(session_id)`: Durably closes progression admission before coordinated Session termination.
 - `InMemoryIngestor._replay_application_progression(record, session_id, current, identities)`: Validates/reduces recovery records into current decisions and compact duplicate fingerprints.
 - `InMemoryIngestor._application_progression_identity(record, session_id)`: Shares exact decision validation and representation-sensitive identity fingerprints between intake and recovery.
 - `Controller.submit_application_progression(decision, *, expected_session_id=None)`: Mediates owner acceptance under existing operation serialization and running/between-operations admission.
-- `Controller.read_application_progression(*, expected_session_id=None)`: Returns the current Ingestor projection without Controller-owned progression state.
+- `Controller.read_application_progression(*, expected_session_id=None, decision=None)`: Mediates current owner decisions or a selective retry lookup without Controller-owned progression state.
 - `Controller._ingestor_participant()`: Resolves the Session's unique authoritative Ingestor for progression communication.
 - `Controller.read_controller_state(*, instance_id, control, known_session_id=None)`: Returns authoritative current state, optionally omitting an already-known Session's fixed protocol plan.
 - `session-context.activeProtocolPlan(state)`: Builds the minimal launch-time procedure without copying reusable catalog records.

@@ -1,5 +1,34 @@
 # Future GUI Design Notes
 
+## Decision 463 approved Protocol presentation (developer implementation; independent verification pending)
+
+Select the first included Step for a new Session; hide Start Session after start.
+Keep unrestricted Step navigation independent of fulfillment styling: completed
+and existing recording green, explicit skip neutral grey with a distinct icon,
+reassessment orange, and blocked unfinished grey. Blocked Steps identify the
+preceding unresolved Step and show a lock; blocked reassessment remains orange.
+
+Below Parameters, distribute applicable actions across the full width: Launch
+Experiment, Load/Change recording and optional Skip/Undo skip; prepend orange
+Confirm Step only during reassessment, without reserving an empty slot otherwise.
+Keep Clear selection in a compact recording-information card with filename,
+ellipsized path/full-path access and the nondeletion explanation. Suppress irrelevant
+acquisition preparation warnings for fulfilled recording/skip states, restoring
+them for new Experiment preparation without relaxing admission.
+
+Navigate after newly confirmed completion, initial recording satisfaction, skip,
+confirmation and successful repeat to the next subsequent unresolved included Step,
+including reassessment. Keep selection after recording replacement/clear/undo skip.
+Never replay navigation on reconstruction/takeover or execute automatically.
+
+The node-local picker opens directly for a single applicable node, omits redundant
+Recording locations navigation, uses an adjacent up-arrow and places Load more
+entries below the listing only when needed. Preserve legitimate multi-node
+associations and explicit bounded pagination. Remove Experiment ID's extra exact
+character editor while preserving ordinary input fidelity; display executed-history
+Session times to three decimals without altering records. No general redesign,
+new polling, connected Analysis or validation closure is authorized.
+
 ## Decision 462 connected Session actions (developer implementation)
 
 The existing selected-Step panel retains its configuration and history layout.

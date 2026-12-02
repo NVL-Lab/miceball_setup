@@ -16333,7 +16333,56 @@ progression persistence or lifecycle mechanism is authorized by these refinement
 
 ---
 
+## Decision 463: Ordered Protocol fulfillment and downstream reassessment
+
+**Status:** Accepted; developer implementation present; independent validation,
+audit and closure pending.
+
+This records the explicitly accepted LLC ordered-progression handoff, qualifying
+Decisions 400, 411, 427-428, 430 and 460 without changing Controller authority,
+Decision 461 communication or Decision 462 local-input ownership.
+
+All Protocols follow included Step order. Execution, recording satisfaction,
+explicit skip and reassessment confirmation require every preceding included
+Step to be currently fulfilled. Required Steps cannot be skipped; excluded
+optional Steps do not participate. Included optional Steps require fulfillment or
+explicit skip. Navigation, configuration inspection and history remain unrestricted.
+Earlier Steps may be repeated subject to the same prerequisites. Free Mode is
+unchanged; no Ordered/Flexible modes are introduced.
+
+Successful repetition of an earlier fulfilled Step makes every subsequent
+previously fulfilled included Step require reassessment, including completed,
+recording-satisfied and skipped Steps. Changing/clearing an earlier recording or
+undoing its skip has the same downstream effect. Unfinished Steps remain unfinished.
+Navigation, Prepare repeat and prospective editing do not trigger reassessment;
+unsuccessful repetition is not successful fulfillment.
+
+Reassessment is not current fulfillment. In order, the experimenter may confirm
+the previous fulfillment remains appropriate, successfully execute again, satisfy
+using an existing recording, or skip an optional Step. Confirmation restores
+applicability without another Experiment or scientific execution and does not
+itself cause further downstream reassessment. Preserve all actual executions,
+outcomes, configurations, recordings and scientific input provenance.
+
+The scientific application generates, interprets and functionally enforces this
+progression; disabled browser controls alone are insufficient. Controller retains
+lifecycle/communication authority and does not become a scientific progression
+engine. Reuse accepted Session configuration, Experiment associations/lifecycle
+outcomes and Ingestor-owned progression intake. Retain only necessary applicability
+and explicit-confirmation information, deriving state where possible. Reconstruct
+after refresh, reconnect, backend restart, second-browser attachment and takeover;
+preserve applicable information through the existing permanent Session Record.
+No additional progression database/journal, execution-history copy, interaction
+log, dependency graph, polling or orchestration service is authorized. Connected
+Analysis remains deferred. Independent validation, audit and closure are pending.
+
+---
+
 # Accepted Architectural Principles
+
+Decision 463 requires linear included-Step fulfillment order and explicit
+downstream reassessment after upstream changes, with application-owned enforcement
+and existing Ingestor/Session Record persistence; scientific history is unchanged.
 
 Decision 462 limits current scientific input access to the designated execution
 computer, permits explicit node-local browsing through Controller/NATS and external

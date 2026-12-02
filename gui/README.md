@@ -1,5 +1,46 @@
 # Miceball GUI
 
+## Ordered Protocol applicability (Decision 463; developer implementation)
+
+The application backend enforces included Step order for execution, recording
+satisfaction, optional skip and reassessment confirmation. Controller remains the
+lifecycle/communication authority. Current fulfillment derives from accepted
+procedure, execution outcomes and minimal applicability metadata retained by
+Ingestor and preserved in the existing Session Record.
+
+Successful upstream repetition or recording change/clear/skip undo makes previously
+fulfilled downstream Steps require reassessment. Confirm Step restores applicability
+without another Experiment; historical scientific facts and inputs remain unchanged.
+Current identity references, not execution-history copies, establish dependencies.
+The existing duplicate-proof map also retains an original-submission hash so retries
+do not recompute an old action against a new applicability context.
+
+Historical entries without predecessor-applicability metadata retain their scientific
+facts; the application does not invent prior approval for a nonempty predecessor
+prefix. Explicit reassessment can establish current applicability without rerunning
+science. No deployment data migration or historical rewriting is performed.
+
+Connected presentation distinguishes completed/recording (green), skip (grey),
+reassessment (orange) and blocking with the preceding Step. Confirmation shares
+the existing full-width action row. File navigation remains node-local metadata-only,
+with an up-arrow and explicit bottom pagination. Open Protocol capability pickers
+refresh from new inventory without recreating the Step. Free Mode, passive View
+Only and independently running acquisition remain unchanged.
+
+Focused developer checks, from the repository root with GUI dependencies installed:
+
+```text
+python -B -m unittest gui.tests.test_protocol_progression tests.test_application_progression
+python -B -m unittest gui.tests.test_backend.GUIIntegrationTests.test_ordered_protocol_reassessment_is_enforced_and_preserved
+python -B -m unittest gui.tests.test_scientific_input_picker
+node --test gui/tests/test_protocol_session_refinements.mjs gui/tests/test_protocol_reconstruction.mjs
+```
+
+Native workflows need the existing disposable NATS fixture; rendered checks need
+Node/Playwright and a supported browser. These are developer checks, not independent
+ICC validation, audit, deployment qualification or closure. Prior reported 92/92
+Decision 460 and 33/33 Decision 462 independent checks retain their original scope.
+
 ## Local recording satisfaction and Protocol refinements (Decision 462)
 
 Developer implementation; independent ICC validation/audit remain pending.

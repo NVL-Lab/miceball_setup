@@ -3055,9 +3055,10 @@ class NatsIngestorCommunication:
                 return _participant_result(self._boundary, command, True, None,
                     {**payload, "request_nonce": nonce})
             if command.command_type == "read_application_progression":
-                if set(command.payload) != {"request_nonce"}:
+                if set(command.payload) not in ({"request_nonce"}, {"request_nonce", "decision"}):
                     raise ValueError("Progression readback accepts only Session correlation")
-                payload = self._ingestor.read_application_progression(command.session_id)
+                payload = self._ingestor.read_application_progression(command.session_id,
+                    decision=command.payload.get("decision"), requester_id=command.source_id)
                 return _participant_result(self._boundary, command, True, None,
                     {**payload, "request_nonce": nonce})
             if command.command_type == "read_runtime_evidence_acceptance":

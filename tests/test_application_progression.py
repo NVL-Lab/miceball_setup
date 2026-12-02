@@ -11,6 +11,53 @@ from tests import test_communication_payloads as fixtures
 
 
 class ProgressionRecoveryTests(unittest.TestCase):
+    def test_application_applicability_and_retry_proofs_survive_owner_restart(self):
+        import hashlib
+        import json
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'session.jsonl'
+            def owner():
+                return InMemoryIngestor(session_id='session', recovery_journal_path=path)
+            raw = dict(occurrence_id='step', decision_id='one', outcome='skipped', input=None)
+            digest = hashlib.sha256(json.dumps(raw, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
+            accepted = {**raw, 'applicability': {'boundary': 1, 'predecessors': {},
+                'fulfillment': ['decision', 'one'], 'submission_fingerprint': digest}}
+            intake = owner()
+            intake.submit_application_progression('session', accepted, 'controller')
+            clear = {**raw, 'decision_id': 'clear', 'outcome': None,
+                     'applicability': {'boundary': 2, 'predecessors': {}, 'fulfillment': ['decision', 'clear']}}
+            intake.submit_application_progression('session', clear, 'controller')
+            intake = owner()
+            before = path.read_bytes()
+            self.assertTrue(intake.read_application_progression('session', decision=raw,
+                requester_id='controller')['previously_accepted'])
+            self.assertFalse(intake.submit_application_progression('session', raw, 'controller')['applicable'])
+            self.assertEqual(intake.read_application_progression('session')['decisions'], [clear])
+            with self.assertRaisesRegex(ValueError, 'conflicts'):
+                intake.read_application_progression('session', decision={**raw, 'outcome': None}, requester_id='controller')
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_confirmed_applicability_retries_do_not_restore_superseded_fulfillment(self):
+        import hashlib
+        import json
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'session.jsonl'
+            raw = dict(occurrence_id='step', decision_id='confirm', outcome='confirmed', input=None)
+            digest = hashlib.sha256(json.dumps(raw, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+            confirmed = {**raw, 'outcome': 'completed', 'applicability': {
+                'boundary': 5, 'predecessors': {}, 'fulfillment': ['execution', 'actual', 3],
+                'submission_fingerprint': digest}}
+            intake = InMemoryIngestor(session_id='session', recovery_journal_path=path)
+            intake.submit_application_progression('session', confirmed, 'controller')
+            intake.submit_application_progression('session', {**raw, 'decision_id': 'clear', 'outcome': None}, 'controller')
+            intake = InMemoryIngestor(session_id='session', recovery_journal_path=path)
+            before = path.read_bytes()
+            self.assertFalse(intake.submit_application_progression('session', raw, 'controller')['applicable'])
+            self.assertEqual(intake.read_application_progression('session')['decisions'], [])
+            with self.assertRaises(ValueError):
+                intake.submit_application_progression('session', {**raw, 'decision_id': 'new-unprepared'}, 'controller')
+            self.assertEqual(path.read_bytes(), before)
+
     def test_replacement_clearing_and_stale_retry_survive_restart(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / 'session.jsonl'

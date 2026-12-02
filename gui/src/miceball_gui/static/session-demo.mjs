@@ -73,9 +73,14 @@ export function sessionStepView(state, step) {
   if (status === 'running') actions.push('complete', 'error');
   if (state.connected) {
     actions.splice(0, actions.length);
-    if (included && experiment && ready && !running && !state.progressionUnconfirmed && !record.progressionDecision && !experiment.readOnly && !operation.unavailable) actions.push('run');
+    if (included && (state.protocolId === null || record.fulfillment?.eligible) && experiment && ready && !running && !state.progressionUnconfirmed && !experiment.readOnly && !operation.unavailable) actions.push('run');
+    if (record.fulfillment?.reassessment) status = 'needs-review';
+    else if (record.fulfillment?.blocked_by && !record.fulfillment.fulfilled && status !== 'running') status = 'blocked';
+    else if (record.fulfillment?.eligible && !record.fulfillment.fulfilled && ready && !['running', 'error'].includes(status)) status = 'ready';
   }
-  const preparationLabel = state.connected && status === 'unavailable' && experiment
+  const preparationLabel = state.connected && record.fulfillment?.blocked_by
+    ? `${record.fulfillment.reassessment ? 'Reassessment required · ' : ''}🔒 Waiting for Step ${executionSteps(state).findIndex(item => item.id === record.fulfillment.blocked_by) + 1}`
+    : state.connected && status === 'unavailable' && experiment
     ? experiment.configuration.participants.some(id => !devices.find(device => device.id === id)?.available)
       ? 'Inventory unconfirmed' : issues.length ? 'Configuration incomplete' : 'Required participants unavailable'
     : null;

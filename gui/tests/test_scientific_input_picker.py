@@ -12,6 +12,11 @@ class ScientificInputPickerTests(unittest.IsolatedAsyncioTestCase):
     asyncSetUp = test_catalog.CatalogHttpTests.asyncSetUp
 
     async def test_explicit_locations_access_recovery_and_stale_dialog(self):
+        catalog = test_catalog.CatalogStore(self.path)
+        catalog.put('experimenters', {'id': 'scientist', 'name': 'Scientist'},
+                    actor='scientist', expected_revision=catalog.read()['revision'])
+        catalog.put('projects', {'id': 'project', 'name': 'Project', 'primary_experimenter': 'scientist'},
+                    actor='scientist', expected_revision=catalog.read()['revision'])
         node = shutil.which('node')
         module = os.environ.get('LAB_SYNC_PLAYWRIGHT_MODULE', 'playwright')
         if not node or subprocess.run([node, '-e', 'require(process.argv[1])', module], capture_output=True).returncode:

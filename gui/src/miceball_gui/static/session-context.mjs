@@ -14,7 +14,7 @@ export function applyControllerSnapshot(state, snapshot, {advance = false} = {})
     const parameters = config.session_parameters || {};
     state.activeSession = { connected: true, sessionId: snapshot.status.session_id,
       protocolId: procedure?.id ?? (config.protocol_reference == null ? null : 'unavailable-protocol'), protocols: procedure ? [clone(procedure)] : [],
-      included: procedure?.included || procedure?.steps.filter(step => step.mandatory).map(step => step.id) || [], templateId: procedure?.templateId || '', selectedDevices: [], freeOperations: [], sessionDemo: {},
+      included: procedure?.included || procedure?.steps.filter(step => step.mandatory).map(step => step.id) || [], templateId: procedure?.templateId || '', selectedDevices: [], freeOperations: [], sessionDemo: procedure ? {[procedure.id]: {selectedId: procedure.steps.find(step => step.mandatory || procedure.included.includes(step.id))?.id, steps: {}}} : {},
       identity: { name: parameters.name || snapshot.status.session_id, date: parameters.date || '',
         experimenter: parameters.experimenter || 'Not recorded', owner: parameters.catalog_experimenter_id || parameters.experimenter || '',
         project: parameters.project || 'Not recorded', animal: parameters.animal || 'Not recorded' },
@@ -29,6 +29,10 @@ export function applyControllerSnapshot(state, snapshot, {advance = false} = {})
   });
   // The Controller descriptors, not working edits or elapsed browser time, define executed attempts.
   const progress = context.sessionDemo[context.protocolId] ??= { selectedId: null, steps: {} };
+  if (context.protocolId && previous?.status?.session_id === snapshot.status.session_id
+      && previous.status.session_state === 'initialized' && snapshot.status.session_state === 'running') {
+    progress.selectedId = context.protocols[0].steps.find(step => step.mandatory || context.included.includes(step.id))?.id;
+  }
   const lifecycle = snapshot.status.experiment_lifecycle_evidence || [];
   // Monitoring follows executed chronology, independently of preparation selection.
   const latestStart = lifecycle.reduce((latest, event) => event.event_type === 'experiment_start'
@@ -59,7 +63,7 @@ export function applyControllerSnapshot(state, snapshot, {advance = false} = {})
       && !['running', 'completed', 'error'].includes(record.attempts[attemptIndex].status);
     record.attempts[attemptIndex].status = record.status;
     record.history = lifecycle.filter(event => record.attempts.some(attempt => attempt.id === event.experiment_id))
-      .map(event => `${event.experiment_id} / ${event.sequence}: ${event.event_type} · Session time ${event.session_time_s ?? 'unavailable'}`);
+      .map(event => `${event.experiment_id} / ${event.sequence}: ${event.event_type} · Session time ${Number.isFinite(event.session_time_s) ? event.session_time_s.toFixed(3) + ' s' : 'unavailable'}`);
     const executed = descriptor.configuration;
     if (executed) {
       const configuration = { durationSeconds: executed.duration_s,
@@ -79,23 +83,19 @@ export function applyControllerSnapshot(state, snapshot, {advance = false} = {})
     progress.selectedId ??= step.id;
   }
   if (context.progressionReadback) applyApplicationProgression(state, context.progressionReadback);
-  if (advance && context.protocolId && previous?.instance_id === snapshot.instance_id
-      && previous.status?.session_id === snapshot.status.session_id && previous.control?.controlling
-      && snapshot.control?.controlling && previous.control.generation === snapshot.control.generation) {
-    const boundary = Math.max(0, ...(previous.status.experiment_lifecycle_evidence || []).map(event => event.sequence));
-    const completion = lifecycle.findLast(event => event.sequence > boundary && event.event_type === 'experiment_stop'
-      && event.details?.reason === 'configured_duration_expired');
-    const finalEvent = completion && lifecycle.findLast(event => event.experiment_id === completion.experiment_id);
-    const descriptor = completion && finalEvent === completion
-      && snapshot.experiments.find(item => item.experiment_id === completion.experiment_id);
-    const steps = context.protocols[0].steps;
-    const index = steps.findIndex(step => step.id === descriptor?.details?.protocol_occurrence_id);
-    if (index >= 0) {
-      const next = steps.slice(index + 1).find(step => (step.mandatory || context.included.includes(step.id))
-        && !['completed', 'skipped', 'satisfied', 'running'].includes(progress.steps[step.id]?.status));
-      if (next) progress.selectedId = next.id;
-    }
-  }
+  if (advance) advanceProtocolCompletion(state, previous, snapshot);
+}
+
+export function advanceProtocolCompletion(state, previous, snapshot) {
+  if (!state.activeSession?.protocolId || previous?.instance_id !== snapshot.instance_id
+      || previous.status?.session_id !== snapshot.status.session_id || !previous.control?.controlling
+      || !snapshot.control?.controlling || previous.control.generation !== snapshot.control.generation) return;
+  const lifecycle = snapshot.status.experiment_lifecycle_evidence || [];
+  const boundary = Math.max(0, ...(previous.status.experiment_lifecycle_evidence || []).map(event => event.sequence));
+  const completion = lifecycle.findLast(event => event.sequence > boundary && event.event_type === 'experiment_stop');
+  if (!completion || lifecycle.findLast(event => event.experiment_id === completion.experiment_id) !== completion) return;
+  const descriptor = snapshot.experiments.find(item => item.experiment_id === completion.experiment_id);
+  if (descriptor?.details?.protocol_occurrence_id) selectNextUnresolvedStep(state, descriptor.details.protocol_occurrence_id);
 }
 
 export function applyApplicationProgression(state, readback) {
@@ -114,9 +114,27 @@ export function applyApplicationProgression(state, readback) {
     if (!context.protocols[0]?.steps.some(step => step.id === decision.occurrence_id)) continue;
     const record = progress.steps[decision.occurrence_id] ??= {results: [], history: [], attempts: [], reviewReason: ''};
     record.progressionDecision = clone(decision);
-    record.status = decision.outcome;
+    if (decision.outcome !== null) record.status = decision.outcome;
     if (decision.input) record.recordedInputs = [{inputId: decision.decision_id, selection: clone(decision.input), outcome: 'accepted'}];
   }
+  for (const item of readback.steps || []) {
+    const record = progress.steps[item.occurrence_id] ??= {results: [], history: [], attempts: [], reviewReason: ''};
+    record.fulfillment = clone(item);
+    if (record.attempts?.at(-1)?.status === 'running') record.status = 'running';
+    else if (item.reassessment) record.status = 'needs-review';
+    else if (item.fulfilled) record.status = item.outcome;
+    else if (record.status !== 'running') record.status = record.attempts?.at(-1)?.status === 'error' ? 'error' : 'not-started';
+  }
+}
+
+export function selectNextUnresolvedStep(state, occurrence) {
+  const context = executionContext(state), steps = executionSteps(state);
+  const progress = context.sessionDemo?.[context.protocolId];
+  const index = steps.findIndex(step => step.id === occurrence);
+  const next = steps.slice(index + 1).find(step => (step.mandatory || context.included.includes(step.id))
+    && !(progress.steps[step.id]?.fulfillment?.fulfilled
+      ?? ['completed', 'satisfied', 'skipped', 'running'].includes(progress.steps[step.id]?.status)));
+  if (index >= 0 && next) progress.selectedId = next.id;
 }
 
 export function activeProtocolPlan(state) {

@@ -40,7 +40,7 @@ export function experimentView(state, step, record) {
   if (!record.experiment) {
     const working = step.parameters ? clone(step.parameters) : state.connected ? { durationSeconds: null, participants: [], values: {}, experimentId: '', recordingBudgets: {}, preservationBudget: null, outputs: [] } : exampleConfiguration(step.operation);
     if (!step.parameters) working.participants = working.participants.filter(id => state.selectedDevices.includes(id));
-    const historical = ['completed', 'needs-review'].includes(record.status);
+    const historical = !state.connected && ['completed', 'needs-review'].includes(record.status);
     if (state.connected && !historical) { working.recordingBudgets = {}; working.preservationBudget = null; }
     record.experiment = { working, startingConfiguration: clone(working), templateId: '', editing: !historical, attempts: historical ? [freezeConfiguration(working)] : [] };
   }

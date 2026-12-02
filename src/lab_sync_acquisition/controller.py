@@ -3496,16 +3496,18 @@ class Controller:
             return ControllerCommandResult('browse_scientific_inputs', True, deepcopy(result.payload))
 
     @service_operation()
-    async def read_application_progression(self, *, expected_session_id=None):
+    async def read_application_progression(self, *, expected_session_id=None, decision=None):
         """Return a selective live Ingestor projection without caching application state."""
         session = self._require_session(expected_session_id=expected_session_id)
         self._require_launched_workflow()
-        result = await self._request_launched_runtime(self._ingestor_participant(), "read_application_progression", {})
+        result = await self._request_launched_runtime(self._ingestor_participant(), "read_application_progression",
+            {} if decision is None else {"decision": deepcopy(decision)})
         self._require_session(expected_session_id=session.session_id)
         if not result or not result.success or result.payload.get("session_id") != session.session_id:
             raise RuntimeError("Application progression readback is unconfirmed")
         return ControllerCommandResult("read_application_progression", True,
-            {"session_id": session.session_id, "decisions": deepcopy(result.payload["decisions"])})
+            {"session_id": session.session_id, "decisions": deepcopy(result.payload["decisions"]),
+             **({"previously_accepted": result.payload["previously_accepted"]} if decision is not None else {})})
 
     def get_status(self) -> dict[str, Any]:
         """Return a small Controller view without redefining owned lifecycles."""

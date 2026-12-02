@@ -7,6 +7,7 @@ import math
 import re
 import socket
 import sqlite3
+from dataclasses import replace
 from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
@@ -18,6 +19,7 @@ from lab_sync_acquisition import (ExternalControllerRequest, ExternalSessionLaun
     NatsCommunicationBoundary, NatsExternalSessionLaunchClient)
 from lab_sync_acquisition.communication import SERVICE_RECOVERY_COMMAND_TYPES
 from .catalog_store import CatalogStore, CatalogConflict
+from .protocol_progression import protocol_progression, prepare_protocol_action
 
 READS = {"estimate_experiment_storage", "read_controller_state", "read_operation_outcome", "read_session_configuration", "get_node_inventory", "read_service_status", "read_synchronization_status", "list_artifact_destinations", "read_storage_sessions", "read_storage_session"}
 READS.add("read_application_progression")
@@ -100,6 +102,7 @@ def create_gui_app(*, servers, controller_id, client_id, origin, timeout_s, cata
     browser_contexts = {}
     connection = None
     change_subscription = None
+    progression_lock = asyncio.Lock()
 
     async def transport_restored():
         for socket in tuple(sockets):
@@ -202,10 +205,33 @@ def create_gui_app(*, servers, controller_id, client_id, origin, timeout_s, cata
         browser_contexts[socket] = context
         await socket.send_json({"type": "connected", "browser_id": browser_id})
 
-        async def submit(operation, parameters, session_id, identifier):
+        async def submit(operation, parameters, session_id, identifier, *, prepared=False):
             if operation == "launch_session" and catalog is None:
                 raise ValueError("Persistent synchronization settings are not configured")
             await transport()
+            if operation in {"start_launched_experiment", "submit_application_progression"} and not prepared:
+                async with progression_lock:
+                    state_result = await submit("read_controller_state", {}, None, uuid4().hex)
+                    if state_result.status != "succeeded":
+                        raise RuntimeError("Current Protocol state is unconfirmed")
+                    snapshot = state_result.outcome["details"]
+                    if snapshot["status"]["session_id"] != session_id or snapshot.get("configuration") is None:
+                        raise ValueError("Protocol action belongs to another Session")
+                    if snapshot["configuration"].get("protocol_reference") is not None:
+                        if (snapshot["status"]["session_state"] != "running"
+                                or snapshot["status"].get("active_experiment_id") is not None
+                                or any(item["session_id"] == session_id and item["operation"] in {
+                                    "start_launched_experiment", "stop_launched_experiment", "submit_application_progression"}
+                                    for item in snapshot.get("pending_operations", []))):
+                            raise ValueError("Protocol progression requires confirmed completion of the current operation")
+                        retained = await submit("read_application_progression",
+                            {} if operation == "start_launched_experiment" else {"decision": parameters["decision"]}, session_id, uuid4().hex)
+                        if retained.status != "succeeded":
+                            raise RuntimeError("Current Protocol progression is unconfirmed")
+                        if not retained.outcome["details"].get("previously_accepted", False):
+                            parameters = prepare_protocol_action(snapshot, retained.outcome["details"]["decisions"],
+                                                                 operation, parameters)
+                    return await submit(operation, parameters, session_id, identifier, prepared=True)
             envelope = dict(controller_id=controller_id, client_id=client_id, request_id=identifier,
                             browser_context=dict(context))
             if operation == "launch_session":
@@ -227,6 +253,13 @@ def create_gui_app(*, servers, controller_id, client_id, origin, timeout_s, cata
                     raise ValueError("Controller must configure browser_control_required=true for this GUI client")
                 if context["instance_id"] != state["instance_id"] or state["control"]["generation"] >= context["generation"]:
                     context.update(instance_id=state["instance_id"], generation=state["control"]["generation"])
+            if operation == "read_application_progression" and result.status == "succeeded":
+                snapshot = await submit("read_controller_state", {}, None, uuid4().hex)
+                if snapshot.status != "succeeded" or snapshot.outcome["details"]["status"]["session_id"] != session_id:
+                    raise RuntimeError("Protocol projection context is unconfirmed")
+                details = result.outcome["details"]
+                result = replace(result, outcome={**result.outcome, "details": {**details,
+                    "steps": protocol_progression(snapshot.outcome["details"], details["decisions"])}})
             return result
 
         try:

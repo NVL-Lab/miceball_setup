@@ -45,10 +45,33 @@ try {
   await page.evaluate(() => window.showInputs(['unavailable']));
   await modal.locator('[data-input-error]').filter({hasText: 'access denied'}).waitFor();
   await modal.locator('[data-input-path]').fill('/accessible');
-  await modal.locator('[data-input-location] button').click();
+  await modal.locator('[data-input-location] button[type="submit"]').click();
   await modal.locator('[data-input-entry]').waitFor();
   await page.evaluate(() => {window.currentInputScope = false; document.dispatchEvent(new Event('gui-control-status'));});
   await modal.waitFor({state: 'hidden'});
   assert.equal(await page.evaluate(() => window.confirmations.length), 1);
+  await page.setViewportSize({width: 1440, height: 900});
+  await page.locator('[data-open-setup]').click();
+  await page.locator('#experimenter-select').selectOption('scientist');
+  await page.locator('#project-select').selectOption('project');
+  await page.locator('#new-protocol').click();
+  await page.locator('#add-step').click();
+  assert.equal(await page.locator('.capability-options input').count(), 0);
+  await page.evaluate(async () => {
+    const {devices} = await import('/protocol-demo.mjs');
+    devices.push({id: 'declared-device', name: 'Camera', nodeId: 'node-b', available: true,
+      capabilities: ['camera_frames', 'auxiliary']});
+    (await import('/protocol-setup.js')).renderSetup();
+  });
+  for (const kind of ['required', 'optional']) assert.equal(await page.locator(
+    `.capability-picker[data-kind="${kind}"] [data-capability="camera_frames"]`).count(), 1);
+  await page.locator('.capability-picker[data-kind="required"] summary').click();
+  await page.locator('[data-kind="required"][data-capability="camera_frames"]').check();
+  await page.locator('.capability-picker[data-kind="optional"] summary').click();
+  await page.locator('[data-kind="optional"][data-capability="auxiliary"]').check();
+  await page.evaluate(async () => (await import('/protocol-setup.js')).renderSetup());
+  assert.equal(await page.locator('[data-kind="required"][data-capability="camera_frames"]').isChecked(), true);
+  assert.equal(await page.locator('[data-kind="optional"][data-capability="auxiliary"]').isChecked(), true);
   console.log('PASS: explicit multi-location routing, permission recovery, stale-dialog refusal and light/dark desktop/mobile rendering; controlled readback only');
+  console.log('PASS: already-open capability selectors refresh from changed declarations without losing required/optional selections; controlled inventory projection');
 } finally {await browser.close();}
