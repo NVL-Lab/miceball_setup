@@ -3475,6 +3475,27 @@ class Controller:
                 "accepted": True})
 
     @service_operation()
+    async def browse_scientific_inputs(self, node_id, *, path=None, offset=0, expected_session_id=None):
+        """Mediate explicit read-only input navigation on an existing Session acquisition node."""
+        async with self._experiment_operation_lock:
+            session = self._require_session(expected_session_id=expected_session_id)
+            self._require_launched_workflow()
+            if (session.current_state != SessionState.RUNNING or self._active_experiment_id is not None
+                    or self._normal_stop_task is not None or self._normal_stop_owns_cleanup(session)
+                    or self._acquisition_marker_session is session):
+                raise RuntimeError('Input browsing requires a running Session between operations')
+            matches = [p for p in self._reserved_participants
+                       if p.component_type == 'acquisition_node' and p.component_id == node_id]
+            if len(matches) != 1:
+                raise ValueError('Input browsing requires an accepted reserved acquisition node')
+            result = await self._request_launched_runtime(matches[0], 'browse_scientific_inputs',
+                {'path': path, 'offset': offset})
+            self._require_session(expected_session_id=session.session_id)
+            if result.payload.get('session_id') != session.session_id or result.payload.get('node_id') != node_id:
+                raise RuntimeError('Input navigation response identity is unconfirmed')
+            return ControllerCommandResult('browse_scientific_inputs', True, deepcopy(result.payload))
+
+    @service_operation()
     async def read_application_progression(self, *, expected_session_id=None):
         """Return a selective live Ingestor projection without caching application state."""
         session = self._require_session(expected_session_id=expected_session_id)

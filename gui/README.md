@@ -1,5 +1,47 @@
 # Miceball GUI
 
+## Local recording satisfaction and Protocol refinements (Decision 462)
+
+Developer implementation; independent ICC validation/audit remain pending.
+The existing selected-Step panel groups Launch Experiment, Load existing recording
+and permitted optional Skip Step below View/Edit Parameters. A recording is browsed
+on the acquisition node associated with the Step's selected devices (or accepted
+Session acquisition pool before participation is chosen). Multiple applicable
+locations are explicit directory roots, never an automatic first-node selection or
+an independent execution-node configuration.
+
+The transient dialog starts in node scientific storage and supports parent/other
+accessible directory navigation, pages of 100 entries, file highlighting, Select
+file and Cancel. Service-account OS permissions apply. Only navigation/file stat
+metadata uses Controller/NATS; contents are not read, transferred or staged.
+Highlighting/cancellation makes no progression change. Select file explicitly
+requests durable satisfaction with generated node/file reference and provenance.
+Authoritative decisions show the recording and allow Change recording/Clear
+selection; clearing does not delete the file. Explicit skips offer Undo skip.
+View Only cannot browse or mutate this workflow, and stale grants/Session contexts
+cannot confirm it. There is no background scan or additional polling schedule.
+
+Fresh optional Steps are included but remain explicitly excludable; templates and
+accepted plans retain their choices. Only a new authoritative successful autonomous
+completion may select the next included unfinished Step, never execute or terminate
+anything or replay navigation on attachment/takeover. Repeat preparation suggests
+`name-repeat`, `name-repeat-2`, etc., avoiding existing Session IDs while retaining
+editable names and Controller identity checks. Connected reusable-Step wording now
+identifies its real catalog; demonstration wording remains mode-specific.
+
+This is recording selection and non-execution satisfaction, not Analysis execution
+or proof that an algorithm consumed a file. Connected Analysis remains deferred.
+Future file changes/availability and scientific suitability remain distinct from
+selection metadata. Existing acquisition, StorageManager collection/deletion and
+scientific history ownership are unchanged.
+
+Focused developer checks (existing isolated NATS and Playwright prerequisites):
+
+```sh
+python -B -m unittest gui.tests.test_backend.GUIIntegrationTests.test_node_local_browsing_is_read_only_and_session_authorized gui.tests.test_backend.GUIIntegrationTests.test_active_protocol_inventory_reconstructs_in_connected_browsers
+node --test gui/tests/test_protocol_session_refinements.mjs gui/tests/test_protocol_reconstruction.mjs
+```
+
 ## Integrated connected Storage (developer implementation)
 
 Storage uses one common Session list, collection and deletion buckets, explicit

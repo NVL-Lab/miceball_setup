@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+const {chromium} = createRequire(import.meta.url)(process.env.LAB_SYNC_PLAYWRIGHT_MODULE || 'playwright');
+const browser = await chromium.launch({headless: true, channel: process.env.LAB_SYNC_BROWSER_CHANNEL || undefined});
+try {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  await page.routeWebSocket('**/ws', socket => {
+    socket.onMessage(raw => {
+      const request = JSON.parse(raw);
+      const state = {controller_id: 'rendering', instance_id: 'owner', control: {controlling: true, generation: 1},
+        status: {session_id: null}, configuration: null, experiments: [], configured_nodes: [], configured_services: [], pending_operations: []};
+      socket.send(JSON.stringify({type: 'result', id: request.id, result: {status: 'succeeded', outcome: {details: state}}}));
+    });
+    socket.send(JSON.stringify({type: 'connected', browser_id: 'rendering'}));
+  });
+  await page.goto(process.env.MICEBALL_PICKER_ORIGIN);
+  await page.locator('html[data-control-mode="controlling"]').waitFor();
+  await page.evaluate(async () => {
+    const {openScientificInputPicker} = await import('/scientific-input-picker.js');
+    window.reads = []; window.confirmations = []; window.currentInputScope = true;
+    window.showInputs = nodes => openScientificInputPicker({nodes, isCurrent: () => window.currentInputScope,
+      read: async (node, path) => {
+        window.reads.push({node, path});
+        if (node === 'unavailable' && !path) throw new Error('Directory access denied');
+        if (path?.endsWith('recording.bin')) return {kind: 'file', path, name: 'recording.bin', size_bytes: 20, modified_at: 1};
+        return {kind: 'directory', path: path || `/${node}/scientific`, parent: '/', next_offset: null,
+          entries: [{name: 'recording.bin', path: `/${node}/recording.bin`, kind: 'file'}]};
+      }, confirm: async input => window.confirmations.push(input)});
+  });
+  const modal = page.locator('.scientific-input-dialog[open]');
+  await page.evaluate(() => window.showInputs(['node-b', 'node-a']));
+  assert.deepEqual(await page.evaluate(() => window.reads), [], 'No arbitrary first node');
+  await modal.locator('[data-input-root="node-b"]').click();
+  await modal.locator('[data-input-entry]').click();
+  for (const theme of ['light', 'dark']) for (const width of [1440, 390]) {
+    await page.setViewportSize({width, height: 900});
+    await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
+    const bounds = await modal.boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+    if (process.env.LAB_SYNC_GUI_EVIDENCE_DIR) await page.screenshot({path: `${process.env.LAB_SYNC_GUI_EVIDENCE_DIR}/scientific-input-${theme}-${width}.png`, fullPage: true});
+  }
+  await modal.locator('[data-input-confirm]').click();
+  await modal.waitFor({state: 'hidden'});
+  assert.deepEqual(await page.evaluate(() => window.confirmations[0].reference), {node_id: 'node-b', path: '/node-b/recording.bin'});
+  await page.evaluate(() => window.showInputs(['unavailable']));
+  await modal.locator('[data-input-error]').filter({hasText: 'access denied'}).waitFor();
+  await modal.locator('[data-input-path]').fill('/accessible');
+  await modal.locator('[data-input-location] button').click();
+  await modal.locator('[data-input-entry]').waitFor();
+  await page.evaluate(() => {window.currentInputScope = false; document.dispatchEvent(new Event('gui-control-status'));});
+  await modal.waitFor({state: 'hidden'});
+  assert.equal(await page.evaluate(() => window.confirmations.length), 1);
+  console.log('PASS: explicit multi-location routing, permission recovery, stale-dialog refusal and light/dark desktop/mobile rendering; controlled readback only');
+} finally {await browser.close();}

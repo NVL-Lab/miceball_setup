@@ -5,7 +5,7 @@ import { syncOwnershipPresentation } from './ownership-presentation.js';
 import { deviceExamples, experimentView, experimentIssues, experimentEstimateKey, experimentStorageEstimate } from './experiment-demo.mjs';
 import { resolveParameterContext } from './parameter-context.mjs';
 import { applyControllerSnapshot, applyApplicationProgression, activeProtocolPlan } from './session-context.mjs';
-import { selectedStepContext } from './session-demo.mjs';
+import { selectedStepContext, sessionStepView } from './session-demo.mjs';
 import { renderSession } from './session-view.js';
 import { renderParameters, renderStorageEstimate } from './parameters-view.js';
 import { renderExperiment } from './scientific-views.js';
@@ -155,7 +155,7 @@ function controls() {
     if (button.hasAttribute('data-launch-experiment')) {
       const {step, record} = selectedStepContext(state);
       button.disabled = !canControl() || status?.session_state !== 'running' || Boolean(status?.active_experiment_id)
-        || !step || experimentIssues(state, step, experimentView(state, step, record).configuration).length > 0;
+        || !step || !sessionStepView(state, step).actions.includes('run');
     }
   }
   for (const button of document.querySelectorAll('[data-live-session-kill]')) button.disabled = !canControl() || current()?.status?.last_command?.command !== 'normal_stop_session' || current()?.status?.last_command?.succeeded !== false;
@@ -240,7 +240,7 @@ async function refresh() {
       || previous?.status?.session_id !== snapshot.status.session_id || previous?.instance_id !== snapshot.instance_id;
     if (snapshot.instance_id === previous?.instance_id && snapshot.control?.generation < previous.control?.generation)
       snapshot.control = clone(previous.control);
-    applyControllerSnapshot(state, snapshot); confirmed = true;
+    applyControllerSnapshot(state, snapshot, {advance: wasConfirmed && !inventoryContextChanged}); confirmed = true;
     const active = snapshot.status?.active_experiment_id;
     if (!active) state.experimentClock = null;
     else if (!wasConfirmed || changedExperiment(previous, snapshot)) readExperimentClock(snapshot);
@@ -683,8 +683,7 @@ state.actions.startExperiment = localAction('start_launched_experiment', async e
   state.submittedExperiment = {stepId: step.id, experimentId: configuration.experimentId};
   await command('start_launched_experiment', {experiment_id: configuration.experimentId,
     configuration: frameworkExperimentConfiguration(configuration), scientific_outputs: configuration.outputs,
-    ...(state.activeSession?.protocolId !== null ? {details: {protocol_occurrence_id: step.id,
-      ...(record.progressionDecision?.input ? {scientific_input: clone(record.progressionDecision.input)} : {})}} : {})}, current()?.status?.session_id || null, entry);
+    ...(state.activeSession?.protocolId !== null ? {details: {protocol_occurrence_id: step.id}} : {})}, current()?.status?.session_id || null, entry);
   if (current()?.status.active_experiment_id) navigate('experiment');
 });
 state.actions.submitProgression = async (stepId, outcome, input = null) => {
@@ -700,6 +699,16 @@ state.actions.submitProgression = async (stepId, outcome, input = null) => {
   applyApplicationProgression(state, requireResult(await request('read_application_progression', {}, session)));
   state.activeSession.progressionUnconfirmed = false;
   renderSession();
+};
+state.actions.browseScientificInputs = async (node_id, path = null, offset = 0) => {
+  if (!canControl()) throw new Error('Current Controller control is required for input browsing.');
+  const connection = socket, instance = current()?.instance_id, session = current()?.status?.session_id;
+  const generation = current()?.control?.generation;
+  const result = requireResult(await request('browse_scientific_inputs', {node_id, ...(path == null ? {} : {path}), offset}, session));
+  if (connection !== socket || !confirmed || instance !== current()?.instance_id || session !== current()?.status?.session_id
+      || generation !== current()?.control?.generation || !current()?.control?.controlling
+      || result.node_id !== node_id || result.session_id !== session) throw new Error('Input navigation belongs to an obsolete Session or control grant.');
+  return result;
 };
 document.addEventListener('gui-destinations-changed', () => state.actions.refreshExpectedSize());
 document.addEventListener('change', event => {

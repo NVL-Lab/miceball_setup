@@ -73,7 +73,7 @@ export function sessionStepView(state, step) {
   if (status === 'running') actions.push('complete', 'error');
   if (state.connected) {
     actions.splice(0, actions.length);
-    if (experiment && ready && !running && !state.progressionUnconfirmed && !record.progressionDecision && !experiment.readOnly && !operation.unavailable) actions.push('run');
+    if (included && experiment && ready && !running && !state.progressionUnconfirmed && !record.progressionDecision && !experiment.readOnly && !operation.unavailable) actions.push('run');
   }
   const preparationLabel = state.connected && status === 'unavailable' && experiment
     ? experiment.configuration.participants.some(id => !devices.find(device => device.id === id)?.available)

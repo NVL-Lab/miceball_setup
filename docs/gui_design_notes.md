@@ -1,5 +1,29 @@
 # Future GUI Design Notes
 
+## Decision 462 connected Session actions (developer implementation)
+
+The existing selected-Step panel retains its configuration and history layout.
+Directly below View / Edit Parameters, one row offers primary Launch Experiment,
+secondary Load existing recording and optional-Step Skip Step. Authoritative
+satisfaction displays filename/location with Change recording and Clear selection;
+an explicit skip offers Undo skip. Clearing never deletes the source recording.
+
+The transient file dialog starts at the applicable AcquisitionNode scientific
+storage location, presents applicable node roots without choosing the first of
+multiple nodes, and supports parent/subdirectory navigation and explicit file
+confirmation. It uses Controller-mediated metadata reads, not browser-host files
+or scientific-content transfer. Highlighting/cancellation does not mutate
+progression. Existing control and Session-context guards remain authoritative.
+
+Fresh Protocol selection includes optional Steps while preserving explicit/template
+choices. Newly confirmed successful autonomous completion selects the next included
+unfinished Step only during the same controlling connection; attachment/takeover
+does not replay navigation. Repeat preparation suggests a distinct editable name.
+Connected reusable-definition wording identifies the persistent catalog.
+
+This records developer implementation, not independent validation or audit closure.
+Connected Analysis execution and scientific input consumption remain deferred.
+
 ## Integrated Storage arrangement (accepted presentation; developer implementation)
 
 Storage remains one page: a shared searchable AcquisitionNode Session list at

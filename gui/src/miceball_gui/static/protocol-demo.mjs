@@ -97,13 +97,13 @@ export function createDemo() {
       { id: 'holographic', protocol: 'cabmi', name: 'CaBMI with holography', description: 'Includes the optional holographic step; select a suitable demonstration device.', included: steps.map(s => s.id), devices: ['orca', 'display', 'reward', 'logitech'] },
       { id: 'reference-template', protocol: 'reference', name: 'Lab imaging defaults', description: 'Imaging-only demonstration defaults.', included: steps.slice(0, 3).map(s => s.id), devices: ['orca'] },
     ],
-    protocolId: 'cabmi', templateId: '', included: steps.filter(s => s.mandatory).map(s => s.id), selectedDevices: ['orca', 'display', 'logitech', 'extra', 'stage'],
+    protocolId: 'cabmi', templateId: '', included: steps.map(s => s.id), selectedDevices: ['orca', 'display', 'logitech', 'extra', 'stage'],
   };
 }
 export function selectProtocol(state, id) {
   state.protocolId = id;
   state.templateId = '';
-  state.included = state.protocols.find(p => p.id === id)?.steps.filter(s => s.mandatory).map(s => s.id) || [];
+  state.included = state.protocols.find(p => p.id === id)?.steps.map(s => s.id) || [];
 }
 export function selectTemplate(state, id) {
   const template = state.templates.find(t => t.id === id && t.protocol === state.protocolId);

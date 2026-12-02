@@ -10,6 +10,7 @@ import { executionContext, executionProtocol, executionSteps } from './session-c
 import { configurationStringText, stringifyConfiguration } from './configuration-values.mjs';
 import { selectedStepContext, freeOperationChoices, prepareFreeOperation, selectRecording, clearRecordingSelection } from './session-demo.mjs';
 import { openRecordingPicker } from './recording-picker.js';
+import { openScientificInputPicker } from './scientific-input-picker.js';
 import { startDeviceValidation } from './device-validation-demo.mjs';
 import { confirmStop } from './stop-confirmation.mjs';
 
@@ -77,9 +78,6 @@ function readinessRows(rows) {
 
 export function renderSession() {
   const disclosures = new Map([...panel.querySelectorAll('details')].map(item => [item.querySelector('summary')?.textContent, item.open]));
-  const progressionDraft = {id: panel.querySelector('[data-progression-occurrence]')?.dataset.progressionOccurrence,
-    reference: panel.querySelector('[data-progression-reference]')?.value,
-    provenance: panel.querySelector('[data-progression-provenance]')?.value};
   const scroll = panel.scrollTop;
   const context = executionContext(state);
   const protocol = executionProtocol(state);
@@ -120,10 +118,6 @@ export function renderSession() {
     if (disclosures.has(key)) item.open = disclosures.get(key);
   }
   panel.scrollTop = scroll;
-  if (progressionDraft.id && progressionDraft.id === panel.querySelector('[data-progression-occurrence]')?.dataset.progressionOccurrence) {
-    panel.querySelector('[data-progression-reference]').value = progressionDraft.reference || '';
-    panel.querySelector('[data-progression-provenance]').value = progressionDraft.provenance || '';
-  }
   if (state.connected) {
     for (const button of panel.querySelectorAll('[data-validate-device]')) { button.disabled = true; button.title = 'Device Validation integration unavailable'; }
     state.actions.syncControls?.();
@@ -140,7 +134,6 @@ function selectedStepMarkup(state, protocol, step) {
     <p class="session-step-description">${escape(step.description || 'No description supplied.')}</p>
     ${experimentConfigurationMarkup(step, view)}
     ${recordingSelectionMarkup(record, view)}
-    ${progressionMarkup(step, record)}
     ${record.reviewReason ? `<div class="session-review-explanation"><strong>Design proposal · review requested</strong><p>${escape(record.reviewReason)}</p></div>` : ''}
     ${experimentHistoryMarkup(record)}<p class="session-feedback" id="session-feedback" role="status">${escape(feedback)}</p>`;
   const actions = view.actions.map(action => {
@@ -206,7 +199,7 @@ function experimentConfigurationMarkup(step, view) {
       ${otherIssues.length ? `<p class="experiment-device-warning">${otherIssues.map(escape).join(' ')}</p>` : ''}
       <p class="experiment-readiness-note">${state.connected ? state.controllerSnapshot?.status?.session_state !== 'running' ? 'Session must be running before an Experiment can start. Prepared values remain unsent.' : state.controllerSnapshot?.status?.active_experiment_id ? 'An Experiment is active. Further execution requires its authoritative completion.' : 'Declaration coverage is not readiness. Controller validates participation, storage and timing before execution. Pending, uncertain and rejected commands are reported in Activity History.' : 'Declaration coverage and illustrative checks only — not full Controller readiness or storage-capacity confirmation.'}</p>
     </section>
-    <div class="experiment-launch-stack"><button type="button" data-session-navigate="parameters">View / Edit Parameters ↗</button><button type="button" class="session-primary launch-experiment-demo" data-launch-experiment ${canLaunch ? '' : 'disabled'}>▶ Launch Experiment <small>${state.connected ? 'Controller acquisition request' : 'Simulation only — no acquisition'}</small></button></div>
+    <div class="experiment-launch-stack"><button type="button" data-session-navigate="parameters">View / Edit Parameters ↗</button>${progressionMarkup(step, view.record, `<button type="button" class="session-primary launch-experiment-demo" data-launch-experiment ${canLaunch ? '' : 'disabled'}>Launch Experiment</button>`)}</div>
     ${auxiliary.length ? `<div class="experiment-step-actions">${auxiliary.map(action => `<button type="button" data-session-action="${action}">${actionLabels[action]} (demo)</button>`).join('')}</div>` : ''}
     ${!state.connected && view.status === 'running' && !view.stopPending ? '<details class="experiment-simulation-controls"><summary>Simulation controls</summary><button type="button" data-session-action="complete">Complete simulation</button><button type="button" data-session-action="error">Simulate error</button></details>' : ''}
     ${view.stopPending ? '<p class="experiment-readiness-note">Normal Stop requested in Experiment. The local stop scenario is pending; cleanup and preservation are not confirmed.</p>' : ''}`;
@@ -228,18 +221,18 @@ function recordingSelectionMarkup(record, view) {
   return `<section class="session-detail-box recording-context"><h4>Previous recording · browser-local demonstration</h4>${input ? `<p><strong>${escape(input.selection.name)}</strong> · ${escape(input.selection.kind)} · ${escape(input.review)}</p><p>${escape(input.selection.entries[0]?.relativePath || input.selection.entries[0]?.name || '')} · ${input.selection.entries.length} file(s). No absolute path available.</p><p>Selection is not acceptance. Simulated outcomes do not validate, import or process these data.</p><button type="button" data-clear-recording ${view.running ? 'disabled' : ''}>Clear selection</button>` : ''}${reviews.length ? `<details><summary>Recorded-input outcome history (${reviews.length})</summary><ol>${reviews.map(review => `<li>${escape(review.id)} · ${escape(review.selection.name)} · ${escape(review.outcome)} (simulated) — no new execution or output</li>`).join('')}</ol></details>` : ''}</section>`;
 }
 
-function progressionMarkup(step, record) {
-  if (!state.connected || !executionProtocol(state)) return '';
+function progressionMarkup(step, record, launch = '') {
+  if (!state.connected || !executionProtocol(state)) return launch;
+  if (!launch) return '';
   const blocked = state.controllerSnapshot?.status?.session_state !== 'running'
-    || !!state.controllerSnapshot?.status?.active_experiment_id || !state.controllerSnapshot?.control?.controlling;
+    || !!state.controllerSnapshot?.status?.active_experiment_id || !state.controllerSnapshot?.control?.controlling
+    || executionContext(state).progressionUnconfirmed || !(step.mandatory || executionContext(state).included.includes(step.id));
   const input = record.progressionDecision?.input;
-  return `<fieldset class="session-detail-box" data-progression-occurrence="${escape(step.id)}" ${blocked ? 'disabled' : ''}><legend>Step progression</legend>
-    ${record.progressionDecision ? `<p>${escape(record.progressionDecision.outcome)}</p><button type="button" data-progression="clear">Clear decision</button>` : ''}
-    ${input ? `<dl><dt>Scientific input reference</dt><dd>${escape(typeof input.reference === 'string' ? input.reference : stringifyConfiguration(input.reference))}</dd><dt>Input provenance</dt><dd>${escape(typeof input.provenance === 'string' ? input.provenance : stringifyConfiguration(input.provenance))}</dd></dl>` : ''}
-    ${!step.mandatory ? '<button type="button" data-progression="skipped">Skip Step</button>' : ''}
-    <label>Scientific input reference<input data-progression-reference></label>
-    <label>Input provenance<input data-progression-provenance></label>
-    <button type="button" data-progression="satisfied">Satisfy using previous recording</button></fieldset>`;
+  const location = input?.reference?.path || (typeof input?.reference === 'string' ? input.reference : input ? stringifyConfiguration(input.reference) : '');
+  return `<fieldset class="session-progression-actions" data-progression-occurrence="${escape(step.id)}" ${blocked ? 'disabled' : ''}>
+    <div class="session-action-buttons">${launch}<button type="button" data-load-existing-recording>${input ? 'Change recording' : 'Load existing recording'}</button>
+    <button type="button" data-progression="${record.progressionDecision?.outcome === 'skipped' ? 'clear' : 'skipped'}" ${step.mandatory ? 'disabled' : ''}>${record.progressionDecision?.outcome === 'skipped' ? 'Undo skip' : 'Skip Step'}</button></div>
+    ${input ? `<div class="existing-recording-decision"><strong>Using existing recording</strong><p>${escape(input.provenance?.name || location.split(/[\\/]/).at(-1))}</p><p>${escape(input.reference?.node_id || '')} ${escape(location)}</p><button type="button" data-progression="clear">Clear selection</button><small>Clearing does not delete the scientific file. No scientific operation has consumed this selection.</small></div>` : record.progressionDecision?.outcome === 'skipped' ? '<p>Step explicitly skipped.</p>' : ''}</fieldset>`;
 }
 
 function attemptHistoryMarkup(record) {
@@ -248,14 +241,30 @@ function attemptHistoryMarkup(record) {
 
 panel.addEventListener('click', event => {
   if (state.connected) {
+    if (event.target.closest('[data-load-existing-recording]')) {
+      const {step, record} = selectedStepContext(state);
+      const current = state.controllerSnapshot;
+      const instance = current.instance_id, session = current.status.session_id, generation = current.control.generation;
+      const configuration = sessionStepView(state, step).experiment.configuration;
+      const accepted = executionContext(state).selectedDevices;
+      const candidates = configuration.participants.length ? configuration.participants : accepted;
+      const nodes = [...new Set(devices.filter(device => candidates.includes(device.id) && accepted.includes(device.id)
+        && device.declaration?.scientific_products?.length).map(device => device.nodeId))];
+      if (!nodes.length) {feedback = 'Acquisition device/node information is unconfirmed.'; renderSession(); return;}
+      const isCurrent = () => state.controllerSnapshot?.instance_id === instance
+        && state.controllerSnapshot?.status?.session_id === session
+        && state.controllerSnapshot?.control?.generation === generation
+        && state.controllerSnapshot?.control?.controlling && state.controllerSnapshot.status.session_state === 'running'
+        && !state.controllerSnapshot.status.active_experiment_id && selectedStepContext(state).step?.id === step.id;
+      openScientificInputPicker({nodes, isCurrent, read: state.actions.browseScientificInputs,
+        confirm: input => state.actions.submitProgression(step.id, 'satisfied', input)});
+      return;
+    }
     const progression = event.target.closest('[data-progression]');
     if (progression) {
       const {step} = selectedStepContext(state);
       const outcome = progression.dataset.progression === 'clear' ? null : progression.dataset.progression;
-      const input = outcome === 'satisfied' ? {
-        reference: panel.querySelector('[data-progression-reference]').value,
-        provenance: panel.querySelector('[data-progression-provenance]').value} : null;
-      state.actions.submitProgression(step.id, outcome, input).catch(error => {
+      state.actions.submitProgression(step.id, outcome, null).catch(error => {
         feedback = error.message; renderSession();
       });
       return;

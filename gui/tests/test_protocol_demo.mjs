@@ -19,6 +19,8 @@ test('disconnected clients can attach independent action handlers during initial
 test('optional step inclusion updates requirements without editing the protocol', () => {
   const state = createDemo();
   const saved = clone(state.protocols[0]);
+  assert.equal(coverage(state).required.some(r => r.capability === 'holographic_stimulation'), true);
+  state.included = state.included.filter(id => id !== 'step-3');
   assert.equal(coverage(state).required.some(r => r.capability === 'holographic_stimulation'), false);
   state.included.push('step-3');
   assert.equal(coverage(state).required.find(r => r.capability === 'holographic_stimulation').providers.length, 0);
@@ -203,6 +205,7 @@ test('Session actions reflect simulated capability availability, operation suppo
   assert.ok(!sessionStepView(state, baseline).actions.includes('load'));
   assert.throws(() => actOnSessionStep(state, baseline.id, 'skip'), /not available/);
   assert.throws(() => actOnSessionStep(state, loop.id, 'run'), /not available/);
+  state.included = state.included.filter(id => id !== holo.id);
   assert.equal(sessionStepView(state, holo).status, 'skipped');
   state.included.push(holo.id);
   assert.equal(sessionStepView(state, holo).status, 'unavailable');

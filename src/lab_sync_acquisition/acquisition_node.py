@@ -6,6 +6,9 @@ from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass, asdict, is_dataclass
 import json
+import os
+import stat
+from itertools import islice
 from math import isfinite
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -175,6 +178,44 @@ class AcquisitionNode:
     def declared_devices(self) -> tuple[DeviceDeclaration, ...]:
         """Deployment inventory, independent of Session selections and availability."""
         return self._declared_devices
+
+    @service_operation()
+    def browse_scientific_inputs(self, session_id: str, *, path: str | None = None, offset: int = 0) -> dict:
+        """Read one explicit local navigation page or file metadata, never scientific contents."""
+        self._validate_session_id(session_id)
+        with self._reservation_lock:
+            if (self._session_id != session_id or self.reserved_for_session_id != session_id
+                    or self._active_experiment_runtime_context is not None):
+                raise RuntimeError('Input browsing requires the current reserved Session between acquisitions')
+            if type(offset) is not int or offset < 0 or (path is not None and (not isinstance(path, str) or not path)):
+                raise ValueError('A local path and nonnegative directory offset are required')
+            if path is None and self._default_local_storage_root is None:
+                raise RuntimeError('Scientific storage directory is not configured')
+            target = Path(path) if path is not None else self._default_local_storage_root
+            if path is not None and not target.is_absolute():
+                raise ValueError('An absolute node-local path is required')
+            target = target.resolve(strict=True)
+            info = target.stat()
+            result = {'session_id': session_id, 'node_id': self.node_id, 'path': str(target),
+                      'parent': str(target.parent), 'name': target.name or str(target)}
+            if stat.S_ISREG(info.st_mode):
+                if not os.access(target, os.R_OK):
+                    raise PermissionError('Selected file is not readable by the node service account')
+                return {**result, 'kind': 'file', 'size_bytes': info.st_size, 'modified_at': info.st_mtime}
+            if not stat.S_ISDIR(info.st_mode):
+                raise ValueError('Select a regular file or directory')
+            entries = []
+            # Each explicit page is bounded; there is no index or retained browsing state.
+            with os.scandir(target) as directory:
+                page = list(islice(directory, offset, offset + 101))
+                for entry in page[:100]:
+                    try:
+                        kind = 'directory' if entry.is_dir() else 'file' if entry.is_file() else 'unavailable'
+                    except OSError:
+                        kind = 'unavailable'
+                    entries.append({'name': entry.name, 'path': entry.path, 'kind': kind})
+            return {**result, 'kind': 'directory', 'entries': entries,
+                    'next_offset': offset + 100 if len(page) > 100 else None}
 
     def get_inventory(self) -> dict[str, Any]:
         """Return declarations and scoped requested settings, never measured hardware values."""

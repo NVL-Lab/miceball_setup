@@ -1,13 +1,26 @@
 # Code Map
 
-## Local scientific inputs (Decision 462; accepted, not implemented)
+## Local scientific inputs (Decision 462; developer implementation, independent verification pending)
 
-Source assessment at `17248bad29882f2275e7d45464b81cdbc243f49a` plus the preserved
-Decision 460 inventory correction found no non-acquisition execution-node
-designation or authorized node directory-browser interface. Q026/Q028 track those
-specific blockers; the accepted local-access/provenance contract is in Decision
-462. No file picker, directory command, scientific consumer or new persistence is
-implemented by this assessment.
+The initial assessment at `17248bad29882f2275e7d45464b81cdbc243f49a` found missing
+designation/access boundaries. Decision 462's final accepted clarification resolves
+them: acquisition browsing follows existing device/node associations and service
+account permissions, while Analysis deployment/consumption remains deferred. The
+bounded implementation adds explicit metadata-only Core NATS navigation and uses
+Decision 460 satisfaction/supersession/clearing, not new persistence or execution.
+Multiple applicable acquisition locations appear as directory roots in the dialog,
+not a new execution-node setting. No arbitrary first-node choice or one-node
+Experiment restriction is introduced. Prior inventory reconstruction is preserved.
+
+- `AcquisitionNode.browse_scientific_inputs(session_id, *, path=None, offset=0)`: Returns an explicit local directory page (100 entries) or file stat metadata under OS permissions, without reading scientific contents or changing files.
+- `Controller.browse_scientific_inputs(node_id, *, path=None, offset=0, expected_session_id=None)`: Mediates current reserved-node navigation between operations using existing lifecycle serialization and correlated owner readback.
+- `NatsCommunicationBoundary._authorized_dispatch(message, target_component_type)`: Shares the existing Controller registration, instance proof and in-flight dispatch ownership between durable dispatch and protected Core readback; ordinary authority-independent reads retain their previous representation.
+- `scientific-input-picker.openScientificInputPicker({nodes, read, confirm, isCurrent})`: Presents ephemeral directory navigation, file highlighting and explicit durable-satisfaction confirmation, closing on obsolete control context.
+- `connected.state.actions.browseScientificInputs(node_id, path=null, offset=0)`: Requests explicit Controller-mediated navigation with connection/instance/Session/control-generation fencing.
+- `session-view.progressionMarkup(step, record, launch='')`: Renders the consolidated launch/load/skip row, authoritative recording decision, Clear selection and Undo skip without manual provenance fields.
+- `session-context.applyControllerSnapshot(state, snapshot, {advance=false}={})`: Reconstructs accepted procedure/executions and optionally navigates after only a newly confirmed successful autonomous completion in an unchanged controlling context.
+- `experiment-demo.prepareExperimentRepeat(state, step, record)`: Copies executed settings into working preparation and suggests a collision-free continuation of repeat naming without changing accepted attempts.
+- `protocol-demo.selectProtocol(state, id)`: Includes optional Steps on fresh selection while explicit exclusions and separately applied template choices remain working preparation.
 
 - `Controller.start_launched_experiment`: Uses explicit reserved node/device participation for acquisition, not a designated non-acquisition scientific executor.
 - `Controller.get_node_inventory`: Reuses current-node addressing and correlated readback for declarations/parameter definitions, not directory navigation.
@@ -15,8 +28,16 @@ implemented by this assessment.
 - `local_storage._historical_path`: Enforces root containment, unaliased paths and applicable required filesystem checks for framework historical storage access.
 - `recording-picker.openRecordingPicker`: Selects browser-host demonstration metadata without absolute node paths, content transfer or execution.
 - `recording-identity.describeRecordingSelection`: Copies browser-provided recording names/relative paths/sizes/times for demonstration selection only.
-- `connected.state.actions.startExperiment`: Submits actual Experiment configuration/outputs and applicable occurrence/input provenance in descriptor details, without a generic scientific file-consumption interface.
+- `connected.state.actions.startExperiment`: Submits actual Experiment configuration/outputs and occurrence association without falsely treating a non-execution recording satisfaction as consumed scientific input.
 - `InMemoryIngestor._application_progression_identity`: Validates Decision 460 explicit satisfaction input reference/provenance and exact retry identity, not prospective input selection or file compatibility.
+
+The existing external operation `browse_scientific_inputs` requires a concrete
+Session and node identity, with optional absolute path and nonnegative offset.
+The corresponding node Core read requires existing Controller registration/claim
+proof; it is not added to authority-independent read commands. No file data or
+persistent browsing state is transported. Generated satisfaction input uses
+`reference={node_id,path}` and `provenance={kind,name,size_bytes,modified_at}`.
+These are selection metadata, not hashes or proof of future file consumption.
 
 ## Integrated Storage workflow correction (developer work; independent verification pending)
 

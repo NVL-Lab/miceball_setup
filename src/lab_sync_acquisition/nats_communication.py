@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager, nullcontext
 from hashlib import sha256
 from copy import deepcopy
 import json
@@ -142,6 +143,7 @@ class DurablePublicationError(RuntimeError):
 
 _core_command_reply = ContextVar("core_command_reply", default=None)
 _TRANSIENT_READS = frozenset({
+    "browse_scientific_inputs",
     "check_readiness", "get_inventory", "read_controller_admission", "read_operational_instance",
     "list_storage_sessions", "read_storage_session", "read_session_preservation",
     "get_saved_session_collection_status", "confirm_collected_originals", "compile_session_evidence",
@@ -848,7 +850,12 @@ class NatsCommunicationBoundary:
         target_component_type: str,
     ) -> None:
         """Publish a durable command and require JetStream acceptance."""
+        async with self._authorized_dispatch(message, target_component_type) as admitted:
+            await self._publish_command_wire(admitted, target_component_type)
 
+    @asynccontextmanager
+    async def _authorized_dispatch(self, message, target_component_type):
+        """Share existing registration/dispatch ownership across durable commands and protected reads."""
         service_owned = (self.component_type == "controller" and
             message.command_type in (DEPENDENT_MAINTENANCE_COMMANDS | {"preserve_service_evidence"}))
         if service_owned:
@@ -871,7 +878,7 @@ class NatsCommunicationBoundary:
                         if retained is not None and retained != value:
                             raise RuntimeError("Command attempt belongs to a previous operational instance")
                     message = replace(message, issuer_type="controller", **registration)
-                await self._publish_command_wire(message, target_component_type)
+                yield message
             finally:
                 with owner._admission_lock:
                     count = owner._controller_dispatch_tasks[task] - 1
@@ -884,7 +891,7 @@ class NatsCommunicationBoundary:
             message = replace(message, issuer_type=self.component_type)
         if message.command_type in _INSTANCE_SCOPED_ADMIN and message.receiver_instance_id is None:
             raise RuntimeError("Administrative command requires its admitted recipient instance")
-        await self._publish_command_wire(message, target_component_type)
+        yield message
 
     async def _publish_command_wire(self, message, target_component_type):
         self._validate_source_id(message.source_id)
@@ -948,7 +955,10 @@ class NatsCommunicationBoundary:
                               participant.component_id, command.command_type)
         subject = f"runtime_read.{participant.component_type}.{participant.component_id}.{command.command_type}"
         try:
-            reply = await self._require_client().request(subject, self._encode(command.to_dict()), timeout=timeout_s)
+            dispatch = (nullcontext(command) if command.command_type in AUTHORITY_READ_COMMANDS
+                        else self._authorized_dispatch(command, participant.component_type))
+            async with dispatch as admitted:
+                reply = await self._require_client().request(subject, self._encode(admitted.to_dict()), timeout=timeout_s)
         except (TimeoutError, NoRespondersError):
             return None
         try:
@@ -1236,7 +1246,7 @@ class NatsExternalSessionLaunchReceiver:
             if self._browser_control_required and request.browser_context is None:
                 raise ValueError("This external client requires browser connection context")
             record = self._requests.get(request.request_id)
-            if operation in {"read_application_progression", "estimate_experiment_storage", "read_controller_state", "read_operation_outcome", "get_node_inventory", "read_service_status", "read_synchronization_status", "list_artifact_destinations"}:
+            if operation in {"browse_scientific_inputs", "read_application_progression", "estimate_experiment_storage", "read_controller_state", "read_operation_outcome", "get_node_inventory", "read_service_status", "read_synchronization_status", "list_artifact_destinations"}:
                 if record is not None:
                     raise ValueError("Read request identity conflicts with a retained operation")
                 if request.browser_context is not None:
@@ -1341,6 +1351,13 @@ class NatsExternalSessionLaunchReceiver:
                 return ControllerCommandResult(request.operation, True, {"instance_id": instance,
                     "status": "unknown" if not same or target is None else result["status"] if result else "pending",
                     "result": result})
+            if request.operation == 'browse_scientific_inputs':
+                result = await self._controller.browse_scientific_inputs(**request.parameters,
+                    expected_session_id=request.session_id)
+                if request.browser_context is not None:
+                    self._controller.browser_control(request.client_id, request.browser_context, request.operation,
+                        instance_id=self._maintenance.operational_instance_id)
+                return result
             if request.operation == "get_node_inventory":
                 matches = [p for p in self._participants if p.component_type == "acquisition_node"
                            and p.component_id == request.parameters["node_id"]]
@@ -2478,6 +2495,8 @@ class NatsAcquisitionNodeCommunication:
                         await message.ack()
                     await storage_operation(self._acquisition_node)
                     return
+                elif command.command_type == 'browse_scientific_inputs':
+                    result = await asyncio.to_thread(self.execute_command, command)
                 else:
                     result = (await _execute_maintenance_command(self._boundary, self._acquisition_node, command)
                               if command.command_type in ({"stop", "kill", "cancel", "prepare_stop", "check_stop_readiness"} | SERVICE_RECOVERY_COMMAND_TYPES | DEPENDENT_MAINTENANCE_COMMANDS) else self.execute_command(command))
@@ -2600,7 +2619,12 @@ class NatsAcquisitionNodeCommunication:
                 AcquisitionNode._validate_session_id(command.session_id)
             if command.command_type not in {"check_readiness", "get_inventory", "update_device_configuration", "reserve", "release_reservation", "initialize_session", "abort_session_initialization"} and command.session_id != self._acquisition_node.status()["session_id"]:
                 raise RuntimeError("Command session_id does not match AcquisitionNode")
-            if command.command_type == "get_inventory":
+            if command.command_type == 'browse_scientific_inputs':
+                payload = self._acquisition_node.browse_scientific_inputs(command.session_id,
+                    **{k: v for k, v in command.payload.items() if k != 'request_nonce'})
+                if 'request_nonce' in command.payload:
+                    payload['request_nonce'] = command.payload['request_nonce']
+            elif command.command_type == "get_inventory":
                 payload = self._acquisition_node.get_inventory()
                 if "request_nonce" in command.payload:
                     payload["request_nonce"] = command.payload["request_nonce"]

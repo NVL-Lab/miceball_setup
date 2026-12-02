@@ -231,6 +231,106 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
         result = await self.completed(connected, "read_application_progression", sid=sid)
         self.assertEqual(result["outcome"]["details"]["decisions"], [])
 
+    async def test_node_local_browsing_is_read_only_and_session_authorized(self):
+        import os
+        from itertools import repeat
+        from lab_sync_acquisition import AcquisitionNode, DeviceManager
+        camera = lifecycle.FakeCV2(repeat(self.frame), {0: 12.5})
+        def reopen(source, api):
+            if camera.capture.released:
+                camera.capture = lifecycle.FakeCapture(repeat(self.frame), {0: 12.5})
+            return camera.capture
+        camera.VideoCapture = reopen
+        declaration = replace(self.declaration, device_id='device-two')
+        adapter = type(self.adapter)('device-two', 'opencv', ('camera_frames',), True, cv2_module=camera)
+        second = AcquisitionNode(device_manager=DeviceManager((adapter,)), node_id='node-two', role='acquisition',
+            synchronization_source_id='sync', default_local_storage_root=self.root / 'local-two',
+            error_evidence_location=str(self.root / 'errors-two'), device_declarations=(declaration,),
+            deployment_device_configurations={'device-two': lifecycle.OpenCVCameraConfig(0, 0, 1)})
+        participant = RuntimeParticipant('acquisition_node', 'node-two')
+        ServiceMaintenanceInterface(second, participant, ingestor=self.ingestor, storage_manager=self.storage,
+                                    preservation_window_s=1, close_resources=AsyncMock(return_value=True))
+        boundary = NatsCommunicationBoundary('acquisition_node', 'node-two', self.communication._boundary.servers)
+        await boundary.connect()
+        self.addAsyncCleanup(boundary.close)
+        boundary.configure_controller_authority(account='LAB', bucket='AUTHORITY', key='controller', timeout_s=2)
+        handler = NatsAcquisitionNodeCommunication(boundary, second)
+        await handler.subscribe_commands()
+        await handler.start_acquisition_execution()
+        self.addAsyncCleanup(handler.stop_acquisition_execution)
+        self.receiver._participants = (*self.receiver._participants, participant)
+        ws, _ = await self.browser()
+        observer, _ = await self.browser()
+        await self.take(ws)
+        parameters = self.launch_parameters()
+        parameters['selections']['node-two'] = [declaration.to_dict()]
+        launched = await self.completed(ws, 'launch_session', parameters)
+        sid = launched['outcome']['details']['session_id']
+        self.assertEqual((await self.completed(ws, 'start_launched_session', sid=sid))['status'], 'succeeded')
+        external = self.root / 'external'
+        external.mkdir()
+        source = external / 'previous recording.bin'
+        source.write_bytes(b'scientific-content-must-not-enter-nats-462')
+        pages = external / 'pages'
+        pages.mkdir()
+        for number in range(101):
+            (pages / f'{number:03d}.bin').touch()
+        before = source.read_bytes(), source.stat().st_mtime_ns
+        messages = []
+        async def observed(message):
+            messages.append(message.data)
+        subscription = await self.service_boundary._require_client().subscribe('>', cb=observed)
+        await self.service_boundary.flush()
+        try:
+            denied = await self.completed(observer, 'browse_scientific_inputs', {'node_id': 'node'}, sid)
+            self.assertEqual(denied['status'], 'rejected', denied)
+            root = await self.completed(ws, 'browse_scientific_inputs', {'node_id': 'node'}, sid)
+            self.assertEqual(root['status'], 'succeeded', root)
+            self.assertEqual(root['outcome']['details']['path'], str((self.root / 'local').resolve()))
+            second_root = await self.completed(ws, 'browse_scientific_inputs', {'node_id': 'node-two'}, sid)
+            self.assertEqual(second_root['status'], 'succeeded', second_root)
+            self.assertEqual(second_root['outcome']['details']['node_id'], 'node-two')
+            self.assertEqual(second_root['outcome']['details']['path'], str((self.root / 'local-two').resolve()))
+            listing = await self.completed(ws, 'browse_scientific_inputs',
+                {'node_id': 'node', 'path': str(external)}, sid)
+            self.assertEqual(listing['status'], 'succeeded', listing)
+            self.assertIn(source.name, [entry['name'] for entry in listing['outcome']['details']['entries']])
+            first_page = await self.completed(ws, 'browse_scientific_inputs', {'node_id': 'node', 'path': str(pages)}, sid)
+            self.assertEqual(len(first_page['outcome']['details']['entries']), 100)
+            last_page = await self.completed(ws, 'browse_scientific_inputs', {'node_id': 'node', 'path': str(pages), 'offset': 100}, sid)
+            self.assertEqual(len(last_page['outcome']['details']['entries']), 1)
+            direct = await NatsControllerCommunication(self.client_boundary).request_runtime_command(
+                RuntimeParticipant('acquisition_node', 'node'), 'browse_scientific_inputs', sid, {}, 2)
+            self.assertTrue(direct is None or not direct.success, direct)
+            selected = await self.completed(ws, 'browse_scientific_inputs',
+                {'node_id': 'node', 'path': str(source)}, sid)
+            self.assertEqual(selected['status'], 'succeeded', selected)
+            self.assertEqual(selected['outcome']['details']['kind'], 'file')
+            wrong = await self.completed(ws, 'browse_scientific_inputs', {'node_id': 'other'}, sid)
+            self.assertEqual(wrong['status'], 'rejected', wrong)
+            missing = await self.completed(ws, 'browse_scientific_inputs',
+                {'node_id': 'node', 'path': str(external / 'missing')}, sid)
+            self.assertNotEqual(missing['status'], 'succeeded', missing)
+            scandir = os.scandir
+            def unavailable(path):
+                if Path(path) == external:
+                    raise PermissionError('Controlled inaccessible directory')
+                return scandir(path)
+            with patch('lab_sync_acquisition.acquisition_node.os.scandir', side_effect=unavailable):
+                denied_directory = await self.completed(ws, 'browse_scientific_inputs',
+                    {'node_id': 'node', 'path': str(external)}, sid)
+                self.assertNotEqual(denied_directory['status'], 'succeeded', denied_directory)
+            self.assertEqual((source.read_bytes(), source.stat().st_mtime_ns), before)
+            self.assertFalse(self.controller.read_controller_state(instance_id='test', control=None).details['experiments'])
+            self.assertFalse(self.ingestor.read_application_progression(sid)['decisions'])
+            self.assertFalse(any(before[0] in data for data in messages))
+            self.assertEqual((await self.completed(ws, 'normal_stop_session', sid=sid))['status'], 'succeeded')
+            self.assertEqual((await self.completed(ws, 'release_session', sid=sid))['status'], 'succeeded')
+            stale = await self.completed(ws, 'browse_scientific_inputs', {'node_id': 'node'}, sid)
+            self.assertEqual(stale['status'], 'rejected', stale)
+        finally:
+            await subscription.unsubscribe()
+
     async def test_active_protocol_inventory_reconstructs_in_connected_browsers(self):
         import json
         import os
@@ -274,6 +374,19 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
         procedure = {'id': 'procedure', 'name': 'Reusable procedure', 'owner': 'scientist',
                      'projectId': 'project', 'protected': False, 'steps': plan['steps']}
         catalog.put('protocols', procedure, actor='scientist', expected_revision=catalog.read()['revision'])
+        external = self.root / 'external inputs'
+        external.mkdir()
+        originals = {external / name: content for name, content in (
+            ('recording-one.bin', b'original-external-scientific-content-one-462'),
+            ('recording-two.bin', b'original-external-scientific-content-two-462'))}
+        for path, content in originals.items():
+            path.write_bytes(content)
+        untouched = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in originals}
+        wire = []
+        async def observe_input_wire(message):
+            wire.append(message.data)
+        subscription = await self.service_boundary._require_client().subscribe('>', cb=observe_input_wire)
+        self.addAsyncCleanup(subscription.unsubscribe)
         async def check_browser(phase):
             failure = (patch.object(self.node, 'get_inventory', side_effect=RuntimeError('Controlled inventory unavailable'))
                        if phase == 'unavailable' else nullcontext())
@@ -281,15 +394,19 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 result = await asyncio.to_thread(subprocess.run,
                     [node, str(Path(__file__).with_name('protocol_inventory_workflow.mjs'))],
                     env={**os.environ, 'MICEBALL_RECONSTRUCTION_ORIGIN': self.origin,
-                         'MICEBALL_RECONSTRUCTION_PHASE': phase, 'MICEBALL_RECONSTRUCTION_PLAN': json.dumps(plan)},
+                         'MICEBALL_RECONSTRUCTION_PHASE': phase, 'MICEBALL_RECONSTRUCTION_PLAN': json.dumps(plan),
+                         'MICEBALL_RECONSTRUCTION_EXTERNAL': str(external),
+                         'MICEBALL_RECONSTRUCTION_RECORDING': (str(next(iter(self.node.local_storage_manager.manifests)).local_storage_path)
+                                                              if phase == 'recordings' else '')},
                     capture_output=True, text=True, encoding='utf-8', timeout=90)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             print(result.stdout.strip())
-        for phase in ('repeat', 'restart', 'unavailable'):
+        for phase in ('repeat', 'restart', 'unavailable', 'recordings', 'recording-reconnect'):
             await check_browser(phase)
             if phase == 'repeat':
                 catalog.put('protocols', {**procedure, 'name': 'Changed catalog', 'steps': []},
                     actor='scientist', expected_revision=catalog.read()['revision'])
+            if phase in ('repeat', 'recordings'):
                 await self.web.close()
                 self.web, self.origin = await self.backend()
         state = self.controller.read_controller_state(instance_id='test', control=None).details
@@ -297,10 +414,18 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([d['experiment_id'] for d in state['experiments']], ['first', 'repeat'])
         self.assertEqual([d['details']['protocol_occurrence_id'] for d in state['experiments']], ['one', 'one'])
         self.assertTrue(all(d['scientific_outputs'] == outputs for d in state['experiments']))
+        self.assertEqual(untouched, {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in originals})
+        self.assertFalse(any(content in data for content in originals.values() for data in wire))
         ws, _ = await self.browser()
         await self.take(ws)
         self.assertEqual((await self.completed(ws, 'normal_stop_session', sid=sid))['status'], 'succeeded')
         self.assertEqual((await self.completed(ws, 'release_session', sid=sid))['status'], 'succeeded')
+        final_path = next(path for path in self.storage.storage_root.rglob('session_record_final.json')
+                          if json.loads(path.read_text())['accepted_session_config']['session_id'] == sid)
+        final_record = json.loads(final_path.read_text())
+        self.assertEqual(final_record['accepted_session_config']['protocol_plan'], plan)
+        self.assertEqual(final_record['experiment_descriptors'], state['experiments'])
+        self.assertEqual({d['occurrence_id'] for d in final_record['application_progression']}, {'two', 'three'})
         fresh = await self.completed(ws, 'launch_session', self.launch_parameters())
         self.assertEqual(fresh['status'], 'succeeded', fresh)
         fresh_id = fresh['outcome']['details']['session_id']
@@ -308,6 +433,11 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.completed(ws, 'normal_stop_session', sid=fresh_id))['status'], 'succeeded')
         self.assertEqual((await self.completed(ws, 'release_session', sid=fresh_id))['status'], 'succeeded')
         await ws.close()
+        catalog.put('protocols', {**procedure, 'name': 'Fresh procedure'},
+            actor='scientist', expected_revision=catalog.read()['revision'])
+        catalog.put('templates', {'id': 'required-only', 'name': 'Required only', 'owner': 'scientist',
+            'projectId': 'project', 'protocol': 'procedure', 'included': ['one', 'two'], 'devices': []},
+            actor='scientist', expected_revision=catalog.read()['revision'])
         await check_browser('capabilities')
 
     async def test_administrative_device_save_uses_current_browser_authority_and_owner_persistence(self):

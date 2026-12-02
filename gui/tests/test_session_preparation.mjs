@@ -75,6 +75,8 @@ try {
     assert.equal(await page.locator('#services-refresh').inputValue(), '60');
     await page.evaluate(async () => { window.testServices = (await import('./services-view.js')).serviceActions; });
     await page.waitForFunction(() => !window.testServices.activityHistory().some(entry => entry.status === 'pending'));
+    await page.evaluate(async () => { window.testActivities = (await import('./activity-history.mjs')).activities; });
+    await page.waitForFunction(() => !window.testActivities.some(entry => entry.controllerCommand && ['pending', 'uncertain'].includes(entry.status)));
     await page.waitForTimeout(500);
     const before = requests.length, observerBefore = observerRequests.length;
     await page.waitForTimeout(2500);

@@ -62,6 +62,7 @@ editor.append(footer);
 const stepActions = document.createElement('div');
 stepActions.className = 'reusable-step-actions';
 stepActions.innerHTML = '<p id="step-definition-status" class="prototype-caption"></p><button type="button" id="copy-step">Copy to edit</button><button type="button" id="save-reusable-step">Save as reusable step</button><p class="prototype-caption">Reusable definitions are saved separately from this protocol, in demonstration memory only.</p>';
+if (state.connected) stepActions.querySelector('p:last-child').textContent = 'Reusable Step definitions are saved separately from this Protocol in the connected catalog.';
 $('#step-form').before(stepActions);
 const currentExperimenter = () => $('#experimenter-select').value;
 const removeProtocol = document.createElement('button');

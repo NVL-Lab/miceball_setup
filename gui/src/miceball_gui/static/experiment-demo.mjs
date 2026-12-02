@@ -91,7 +91,17 @@ export function prepareExperimentRepeat(state, step, record) {
   view.bundle.working = clone(view.configuration);
   view.bundle.startingConfiguration = clone(view.configuration);
   view.bundle.editing = true;
-  if (state.connected) view.bundle.catalogRevision = catalogClient.snapshot?.revision;
+  if (state.connected) {
+    const current = view.bundle.working.experimentId || '';
+    const suffix = /-repeat(?:-(\d+))?$/.exec(current);
+    const base = suffix ? current.slice(0, suffix.index) : current;
+    const used = new Set((state.controllerSnapshot?.experiments || []).map(item => item.experiment_id));
+    let number = suffix ? BigInt(suffix[1] || 1) + 1n : 1n;
+    let candidate;
+    do { candidate = `${base}-repeat${number === 1n ? '' : '-' + number}`; number++; } while (used.has(candidate));
+    view.bundle.working.experimentId = candidate;
+    view.bundle.catalogRevision = catalogClient.snapshot?.revision;
+  }
 }
 export function experimentEstimateKey(configuration) {
   return JSON.stringify([configuration.durationSeconds, configuration.participants,

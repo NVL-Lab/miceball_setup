@@ -16193,10 +16193,8 @@ closure is claimed.
 
 ## Decision 462: Scientific input selection uses the designated execution computer's local filesystem
 
-**Status:** Accepted; architecture synchronized; source assessment completed;
-implementation blocked on the specific execution-node designation and filesystem
-access-scope questions recorded under Q026/Q028. No implementation or validation
-is claimed.
+**Status:** Accepted; final local-browsing clarification synchronized;
+bounded developer implementation present, independent validation/audit pending.
 
 This records the explicitly experimenter-accepted LLC architecture conveyed in the
 ICC local scientific input selection and execution handoff. It supplements
@@ -16261,7 +16259,7 @@ interpretation do not transfer to Controller. Do not represent Analysis as a
 zero-device Experiment, implement deferred algorithms to demonstrate selection,
 or claim reference delivery establishes scientific consumption.
 
-### Source assessment and implementation boundary
+### Historical source assessment and implementation boundary
 
 At `17248bad29882f2275e7d45464b81cdbc243f49a` with the preserved uncommitted
 Decision 460 inventory correction, acquisition uses explicit node/device
@@ -16273,13 +16271,65 @@ input reference. Decision 460 satisfaction records and Experiment descriptor
 details provide provenance mechanisms, not local file consumption or authority
 to browse arbitrary paths.
 
-Q026/Q028 track the minimum remaining designation/access clarification. Detailed
+At that assessment, Q026/Q028 tracked the missing designation/access clarification. Detailed
 request/schema implementation may reuse existing mechanisms after those boundaries
 are established; no replacement service, registry, persistence or execution system
 is selected here. GUI interaction design remains separately coordinated. The prior
 inventory reconstruction correction is preserved, developer-tested and still
 awaits focused independent ICC validation. No broader question or milestone is
 closed by this synchronization.
+
+### Final accepted clarification: acquisition recording selection
+
+The preceding designation/access blockers are resolved. Scientific Analysis is
+developed and deployed by the experimenter before execution on the node where its
+required data are acquired. Local inputs, dependencies and resources are deployment
+responsibilities. No runtime placement, independent node selector or application
+design validator is required. Connected Analysis and actual Analysis input
+consumption remain outside this implementation slice.
+
+Acquisition Step browsing follows existing acquisition device-to-node associations
+and starts at the applicable node's configured scientific storage directory. Future
+Analysis browsing follows its installed node. Multiple acquisition nodes remain
+supported; do not impose one-node execution, mandatory per-device recording
+selection or arbitrarily choose the first ambiguous association.
+
+Read-only browsing uses service-account operating-system permissions and permits
+parent navigation and other accessible locations, including external/unregistered
+files. No additional permitted-directory setting, privilege elevation or permission
+subsystem is introduced. Existing requester authorization and applicable lifecycle
+restrictions remain. Only explicitly requested navigation metadata traverses the
+existing Controller/NATS path; scientific contents, transfers, staging, indexing,
+background discovery and additional polling remain excluded.
+
+For an acquisition Step, confirming Load existing recording explicitly requests
+Decision 460 satisfaction using reference/provenance generated from the selected
+node-local file information. Browsing, highlighting and cancellation do not mutate
+progression. Replacement creates a new applicable decision; Clear selection removes
+that satisfaction, not the file or earlier execution provenance. Satisfaction is
+not an executed Experiment or proof of scientific algorithm consumption.
+
+The approved Session presentation retains its existing layout and puts Launch
+Experiment, Load existing recording and permitted optional Skip Step together
+below View/Edit Parameters and above Results/history. Current recording decisions
+show filename/location with Change recording and Clear selection; skipped decisions
+offer Undo skip. Remove manual reference/provenance entry and the separate
+progression section. Use a conventional transient node-local file dialog, not the
+browser host's file picker or an independently configured node selector.
+
+Fresh Protocol preparation initially includes optional Steps, preserving explicit
+exclusions and template choices and never modifying accepted plans. Only a newly
+observed authoritative successful autonomous Experiment completion may navigate
+to the next included unfinished Step; exclude skipped/satisfied/completed Steps,
+retain selection if none follows, and never execute, terminate or replay historical
+navigation on reconnect/takeover. Failed completion does not advance.
+
+Prepare repeat suggests an editable collision-free name using `name-repeat`, then
+`name-repeat-2`, `name-repeat-3`, continuing an existing repeat suffix. Controller
+terminal-identity rejection is unchanged. Connected reusable-Step wording identifies
+the connected catalog; demonstration wording remains mode-accurate. Existing
+Decision 460 inventory reconstruction is preserved. No new scientific execution,
+progression persistence or lifecycle mechanism is authorized by these refinements.
 
 ---
 

@@ -44,8 +44,21 @@ async function verifyWorkflow() {
     await page.locator('#inventory-status').filter({hasText: 'inventory confirmed'}).waitFor();
     await page.locator('#new-protocol').click();
     await page.locator('#add-step').click();
+    assert.match(await page.locator('.reusable-step-actions').textContent(), /connected catalog/);
     for (const kind of ['required', 'optional']) assert.equal(await page.locator(
       `.capability-picker[data-kind="${kind}"] [data-capability="camera_frames"]`).count(), 1);
+    await page.locator('#cancel-protocol').click();
+    const discard = page.locator('dialog[aria-labelledby="discard-title"]');
+    if (await discard.isVisible()) await discard.locator('button[value="discard"]').click();
+    await page.locator('#protocol-select').selectOption('procedure');
+    assert.equal(await page.locator('[data-step="three"]').isChecked(), true);
+    assert.equal(await page.locator('[data-step="one"]').isDisabled(), true);
+    await page.locator('[data-step="three"]').uncheck();
+    await page.locator('[data-section="session"]').click();
+    await page.locator('[data-section="setup"]').click();
+    assert.equal(await page.locator('[data-step="three"]').isChecked(), false);
+    await page.locator('#session-template').selectOption('required-only');
+    assert.equal(await page.locator('[data-step="three"]').isChecked(), false);
     console.log('PASS: hydrated owner capability in both existing Protocol selectors');
     return;
   }
@@ -62,6 +75,29 @@ async function verifyWorkflow() {
   }
   await page.locator('#take-over').click();
   await page.locator('html[data-control-mode="controlling"]').waitFor();
+  if (phase === 'recordings') {
+    await verifyRecordings(page);
+    return;
+  }
+  if (phase === 'recording-reconnect') {
+    await page.locator('[data-section="session"]').click();
+    await page.locator('[data-session-step="two"]').click();
+    assert.match(await page.locator('.existing-recording-decision').textContent(), /recording-two.bin/);
+    const second = await attach('0.2');
+    await second.locator('[data-section="session"]').click();
+    await second.locator('[data-session-step="two"]').click();
+    assert.match(await second.locator('.existing-recording-decision').textContent(), /recording-two.bin/);
+    assert.equal(await second.locator('[data-load-existing-recording]').isDisabled(), true);
+    await page.locator('[data-load-existing-recording]').click();
+    await page.locator('.scientific-input-dialog[open]').waitFor();
+    await second.locator('#take-over').click();
+    await second.locator('html[data-control-mode="controlling"]').waitFor();
+    await page.locator('.scientific-input-dialog').waitFor({state: 'hidden'});
+    assert.equal(sent.filter(r => r.operation === 'submit_application_progression').length, 0);
+    await second.close();
+    console.log('PASS: recording decision survives backend restart and second browser; takeover invalidates the stale file dialog');
+    return;
+  }
   await page.locator('[data-section="session"]').click();
   await page.locator('[data-session-step="one"]').click();
   await page.locator('[data-prepare-experiment]:enabled').click();
@@ -71,12 +107,14 @@ async function verifyWorkflow() {
   assert.equal(await participant.isEnabled(), true);
   if (phase === 'repeat') {
     await page.locator('[data-session-navigate="parameters"]').click();
+    assert.equal(await page.locator('[data-framework-field="experimentId"]').inputValue(), 'first-repeat');
     await page.locator('#experiment-duration').fill('0.2');
     await page.locator('[data-framework-field="experimentId"]').fill('repeat');
     await page.locator('[data-section="session"]').click();
     await page.locator('[data-launch-experiment]:enabled').click();
     await page.waitForFunction(() => window.model.controllerSnapshot.status.experiment_lifecycle_evidence
       .some(e => e.experiment_id === 'repeat' && e.event_type === 'experiment_stop'));
+    await page.locator('[data-session-step="two"][aria-pressed="true"]').waitFor();
     await page.reload();
     await page.evaluate(async () => {window.model = (await import('/protocol-setup.js')).state;});
     await page.waitForFunction(() => window.model.activeSession?.selectedDevices.length === 1);
@@ -99,6 +137,80 @@ async function verifyWorkflow() {
   assert.equal(await page.evaluate(() => window.model.activeSession.sessionDemo.procedure.steps.three.status), 'skipped');
   assert.deepEqual(errors, []);
   console.log(`PASS: ${phase} connected reconstruction, accepted membership/products, explicit execution and passive observation`);
+}
+async function verifyRecordings(page) {
+  await page.locator('[data-section="session"]').click();
+  await page.locator('[data-session-step="two"]').click();
+  const original = await page.evaluate(() => JSON.stringify(window.model.controllerSnapshot.experiments));
+  const row = page.locator('[data-progression-occurrence="two"] .session-action-buttons');
+  assert.deepEqual(await row.locator('button').allTextContents(), ['Launch Experiment', 'Load existing recording', 'Skip Step']);
+  assert.equal(await row.locator('[data-progression="skipped"]').isDisabled(), true);
+  assert.equal(await page.locator('[data-progression-reference], [data-progression-provenance]').count(), 0);
+  if (process.env.LAB_SYNC_GUI_EVIDENCE_DIR) {
+    await page.setViewportSize({width: 1440, height: 1000});
+    await page.screenshot({path: `${process.env.LAB_SYNC_GUI_EVIDENCE_DIR}/protocol-session-actions.png`, fullPage: true});
+  }
+  const modal = page.locator('.scientific-input-dialog[open]');
+  const selectFile = async (name, framework = false, cancel = false) => {
+    await page.locator('[data-load-existing-recording]:enabled').click();
+    await modal.locator('[data-input-parent]:enabled').waitFor();
+    if (framework) {
+      const path = process.env.MICEBALL_RECONSTRUCTION_RECORDING;
+      await modal.locator('[data-input-path]').fill(path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))));
+      await modal.locator('[data-input-location] button').click();
+    } else {
+      await modal.locator('[data-input-parent]').click();
+      await modal.locator('[data-input-entry]').filter({hasText: 'external inputs'}).click();
+    }
+    await modal.locator('[data-input-entry]').filter({hasText: name}).click();
+    assert.equal(await modal.locator('[data-input-entry][aria-pressed="true"]').count(), 1);
+    if (cancel) {
+      if (process.env.LAB_SYNC_GUI_EVIDENCE_DIR) for (const theme of ['light', 'dark']) {
+        await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
+        for (const width of [1440, 390]) {
+          await page.setViewportSize({width, height: 900});
+          const bounds = await modal.boundingBox();
+          assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+          await page.screenshot({path: `${process.env.LAB_SYNC_GUI_EVIDENCE_DIR}/scientific-input-${theme}-${width}.png`, fullPage: true});
+        }
+      }
+      await page.setViewportSize({width: 1440, height: 1000});
+      await page.evaluate(() => document.documentElement.dataset.theme = 'light');
+      await modal.locator('[data-input-cancel]').click();
+    } else {
+      await modal.locator('[data-input-confirm]:enabled').click();
+    }
+    await modal.waitFor({state: 'hidden'});
+  };
+  await selectFile('recording-one.bin', false, true);
+  assert.equal(await page.evaluate(() => Boolean(window.model.activeSession.sessionDemo.procedure.steps.two.progressionDecision)), false);
+  const framework = process.env.MICEBALL_RECONSTRUCTION_RECORDING.split(/[\\/]/).at(-1);
+  await selectFile(framework, true);
+  assert.match(await page.locator('.existing-recording-decision').textContent(), /Using existing recording/);
+  await selectFile('recording-one.bin');
+  assert.match(await page.locator('.existing-recording-decision').textContent(), /recording-one.bin/);
+  await selectFile('recording-two.bin');
+  assert.match(await page.locator('.existing-recording-decision').textContent(), /recording-two.bin/);
+  await page.locator('[data-progression="clear"]').click();
+  await page.locator('.existing-recording-decision').waitFor({state: 'hidden'});
+  await page.locator('[data-session-step="three"]').click();
+  await page.getByRole('button', {name: 'Undo skip', exact: true}).click();
+  await page.getByRole('button', {name: 'Skip Step', exact: true}).waitFor();
+  await page.getByRole('button', {name: 'Skip Step', exact: true}).click();
+  await page.getByRole('button', {name: 'Undo skip', exact: true}).waitFor();
+  await page.locator('[data-session-step="two"]').click();
+  await selectFile('recording-two.bin');
+  await page.reload();
+  await page.locator('html[data-control-mode="view-only"]').waitFor();
+  await page.evaluate(async () => {window.model = (await import('/protocol-setup.js')).state;});
+  await page.waitForFunction(() => window.model.activeSession?.progressionReadback);
+  await page.locator('[data-section="session"]').click();
+  await page.locator('[data-session-step="two"]').click();
+  assert.match(await page.locator('.existing-recording-decision').textContent(), /recording-two.bin/);
+  assert.equal(await page.locator('[data-load-existing-recording]').isDisabled(), true);
+  assert.equal(await page.evaluate(() => JSON.stringify(window.model.controllerSnapshot.experiments)), original);
+  assert.equal(sent.filter(r => r.operation === 'start_launched_experiment').length, 0);
+  console.log('PASS: real node navigation, cancel, framework/external recordings, replace/clear, skip/undo and durable reconstruction without execution');
 }
 try {
   await verifyWorkflow();

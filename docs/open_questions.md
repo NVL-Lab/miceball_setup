@@ -508,16 +508,25 @@ Controller-mediated node browsing may select framework or external files without
 moving scientific contents through NATS or staging/copying inputs. This does not
 authorize deferred Analysis algorithms, a scheduler or a new execution owner.
 
-The bounded source assessment at `17248bad29882f2275e7d45464b81cdbc243f49a`
+**Historical source assessment, resolved for current browsing by Decision 462's
+final clarification:** The bounded assessment at `17248bad29882f2275e7d45464b81cdbc243f49a`
 found node/device participation for acquisition, but no authoritative designated
 node field for non-acquisition operation preparation/execution. Connected Analysis
-remains unavailable. Before implementing its input browser, LLC must establish
-how the designated existing execution node is identified before selection: for
+remains unavailable. The assessment requested clarification of
+how the designated existing execution node would be identified before selection: for
 example, explicit per-operation experimenter choice or application-declared
 assignment. These are alternatives for clarification, not accepted new contracts.
 Do not select the first participant or GUI host. Existing NATS identity/routing,
 Controller grants and Session-context enforcement remain reusable once that
 designation exists. Q028 tracks the distinct filesystem access boundary.
+
+The final accepted clarification requires no runtime execution-node assignment.
+Acquisition browsing follows existing device/node associations; future Analysis
+follows its installation on the data-acquisition node. The experimenter develops
+and deploys Analysis and its dependencies beforehand. Connected Analysis execution
+and consumption remain deferred; current acquisition recording satisfaction does
+not require implementing them. This settles the browsing designation blocker, not
+the broader Analysis invocation/cleanup work in Q026.
 
 The prior Decision 460 inventory correction and its developer verification are
 preserved; its focused independent ICC validation and broader closure remain
@@ -595,14 +604,24 @@ neither constitutes a general input-consumption interface or prospective-selecti
 authority. Do not persist a prospective selection as a satisfaction decision merely
 to reuse its storage.
 
-The source assessment found only framework-root-confined historical artifact
-readback, not an authorized arbitrary-directory browser. LLC must clarify the
+**Historical access-scope assessment, resolved by the final Decision 462 clarification:**
+The assessment found only framework-root-confined historical artifact
+readback, not an authorized arbitrary-directory browser. It requested clarification of the
 allowed local browsing/access scope for external inputs: whether existing service
 account permissions suffice, or an explicit scope in existing deployment
 configuration is required. Do not silently widen historical storage boundaries or
 invent a new access-control subsystem. Q026 separately tracks designated execution
 node identity. The local-only/no-staging and experimenter-suitability decisions are
 settled; these specific missing boundaries do not reopen them.
+
+The accepted browsing scope is now service-account OS permissions, initially the
+applicable node's scientific storage directory with parent/other accessible location
+navigation. No additional permitted-directory configuration or permission subsystem
+is required. Confirmation of Load existing recording explicitly submits satisfaction
+with generated node/file reference and provenance; browsing/cancellation do not.
+Change/Clear use existing decision supersession/clearing without deleting inputs or
+rewriting completed execution provenance. This resolves the current browsing
+blocker; broader scientific consumption/provenance implementation remains open.
 
 Successful Analysis execution is distinct from experimenter acceptance/selection.
 Preserve completed valid unselected results; failures/cancellations produce no

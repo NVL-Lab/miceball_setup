@@ -630,6 +630,7 @@ def _validate_browser_context(context):
 
 
 EXTERNAL_CONTROLLER_OPERATIONS = {
+    "browse_scientific_inputs": "browse_scientific_inputs",
     "estimate_experiment_storage": "estimate_experiment_storage",
     **{operation: operation for operation in SERVICE_RECOVERY_COMMAND_TYPES},
     "read_controller_state": "read_controller_state",
@@ -698,6 +699,7 @@ class ExternalControllerRequest:
         if self.operation not in EXTERNAL_CONTROLLER_OPERATIONS:
             raise ValueError("Unsupported external Controller operation")
         schemas = {
+            "browse_scientific_inputs": ({"node_id"}, {"path", "offset"}),
             "estimate_experiment_storage": ({"configuration", "scientific_outputs", "storage_location"}, set()),
             **{operation: ({"participant", "administrator_id", "authorized", "recovery_command_id",
                             "authorization_evidence_id", "obligation"}, set())

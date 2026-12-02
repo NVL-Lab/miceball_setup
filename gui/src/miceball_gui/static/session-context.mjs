@@ -1,7 +1,8 @@
 import { clone, devices, preparedProtocol, preparedFreeOperation } from './protocol-demo.mjs';
 import { configurationIdentity, configurationEqual } from './configuration-values.mjs';
 
-export function applyControllerSnapshot(state, snapshot) {
+export function applyControllerSnapshot(state, snapshot, {advance = false} = {}) {
+  const previous = state.controllerSnapshot;
   state.controllerSnapshot = clone(snapshot);
   const config = snapshot.configuration;
   if (!snapshot.status.session_id || !config) { state.activeSession = null; return; }
@@ -78,6 +79,23 @@ export function applyControllerSnapshot(state, snapshot) {
     progress.selectedId ??= step.id;
   }
   if (context.progressionReadback) applyApplicationProgression(state, context.progressionReadback);
+  if (advance && context.protocolId && previous?.instance_id === snapshot.instance_id
+      && previous.status?.session_id === snapshot.status.session_id && previous.control?.controlling
+      && snapshot.control?.controlling && previous.control.generation === snapshot.control.generation) {
+    const boundary = Math.max(0, ...(previous.status.experiment_lifecycle_evidence || []).map(event => event.sequence));
+    const completion = lifecycle.findLast(event => event.sequence > boundary && event.event_type === 'experiment_stop'
+      && event.details?.reason === 'configured_duration_expired');
+    const finalEvent = completion && lifecycle.findLast(event => event.experiment_id === completion.experiment_id);
+    const descriptor = completion && finalEvent === completion
+      && snapshot.experiments.find(item => item.experiment_id === completion.experiment_id);
+    const steps = context.protocols[0].steps;
+    const index = steps.findIndex(step => step.id === descriptor?.details?.protocol_occurrence_id);
+    if (index >= 0) {
+      const next = steps.slice(index + 1).find(step => (step.mandatory || context.included.includes(step.id))
+        && !['completed', 'skipped', 'satisfied', 'running'].includes(progress.steps[step.id]?.status));
+      if (next) progress.selectedId = next.id;
+    }
+  }
 }
 
 export function applyApplicationProgression(state, readback) {
