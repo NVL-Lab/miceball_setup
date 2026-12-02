@@ -1,5 +1,19 @@
 # Future GUI Design Notes
 
+## Integrated Storage arrangement (accepted presentation; developer implementation)
+
+Storage remains one page: a shared searchable AcquisitionNode Session list at
+left, collection bucket then truthful progress/capacity and a red-tinted deletion
+bucket at right, with initially collapsed Storage Activity History below. Preserve
+Refresh Sessions and Collect everything pending; do not add the mockup's extra
+filter. Selection is mutually exclusive and never authorization. Post-transfer
+deletion is unchecked by default. Independent manual deletion uses the existing
+Controller and node-owned safeguards, with explicit irreversible-data-loss warning
+for uncollected originals. Historical discovery does not establish source presence.
+Successful collection history defaults to 30 days, with older results searchable;
+this does not hide old Session originals from the common list or delete history.
+No live byte/rate/ETA values are invented. Independent validation/audit remain pending.
+
 **Decision 461 developer work; independent verification pending:** Default controlling-GUI readiness is
 60 seconds. View Only is passive after its initial authoritative read, with only
 explicit user reads; takeover refreshes state/readiness and loss of control stops

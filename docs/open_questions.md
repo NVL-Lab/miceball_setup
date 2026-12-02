@@ -867,6 +867,28 @@ from GUI controls or service-level Kill.
 
 ## Q034: What low-level contracts implement Storage readback and Experiment/Session original-artifact deletion?
 
+**Integrated correction under developer implementation:** Reuse the closed backend
+for one-page collection and independent whole-Session deletion, exact archived
+outcome reconciliation and communication-responsive scientific transfer. No new
+progress protocol or retention authority is introduced. Existing readback provides
+pending status and recorded per-artifact outcomes, not live bytes, speed or ETA.
+The December 1 deployment's first collection is reported successfully verified,
+not a failed transfer merely because its requester response was unavailable.
+The second collection and the physical incident's exact timing remain unconfirmed
+by this source work. No live deployment data are changed.
+
+Temporary Session journal retirement remains the explicit Ingestor operation
+documented in W050: released binding, permanent finality/preservation, intact
+matching journal and no outstanding recovery need. Collection does not authorize
+automatic journal deletion. Actual eligibility of the deployed retained journals
+is not established from their presence alone; pending preservation retains them.
+
+Separate deployment observations remain outside this correction: first-frame
+delay, frame-index continuation, missing acquisition-rate estimates, thousands
+separators, failure timestamp/Services presentation, synchronization quality,
+CaBMI benchmarks and formal Decision 460 independent validation. The Session error
+destination correction is already implemented separately under Decision 461.
+
 **Status:** OPEN - Decisions 431-434 settle the Storage direction, cooperative
 ownership/access and Experiment/Session original-file deletion contracts.
 Decision 434 supersedes the earlier recording-level deletion scope and resolves

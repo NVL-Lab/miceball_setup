@@ -1335,6 +1335,8 @@ class NatsExternalSessionLaunchReceiver:
             if request.operation == "read_operation_outcome":
                 target = self._requests.get(request.parameters["target_request_id"])
                 same = request.parameters["instance_id"] == instance
+                if same and target and target[2] and target[2].status == "uncertain":
+                    await self._reconcile_collection_outcome(target)
                 result = target[2].to_dict() if same and target and target[2] else None
                 return ControllerCommandResult(request.operation, True, {"instance_id": instance,
                     "status": "unknown" if not same or target is None else result["status"] if result else "pending",
@@ -1525,6 +1527,40 @@ class NatsExternalSessionLaunchReceiver:
         if len(matches) != 1:
             raise ValueError("External operation requires one configured StorageManager")
         return matches[0]
+
+    async def _reconcile_collection_outcome(self, record):
+        """Resolve an uncertain collection from its exact archived owner outcome, without execution."""
+        original = json.loads(record[0])
+        if original["operation"] != "collect_saved_session_artifacts_remote":
+            return
+        request = ExternalControllerRequest.from_dict(original["request"])
+        parameters = request.parameters
+        try:
+            data = await self._controller._read_storage_session_owner(request.session_id,
+                self._communication, self._storage_participant(), self._window,
+                parameters["experimenter_name"], parameters["administrator_mode"])
+            if data.get("archival_confirmed") is not True or data.get("collection_progress", {}).get("outcome_archived") is not True:
+                return
+            evidence = next((item for item in data["collection_history"]
+                if item["evidence_id"] == parameters["evidence_id"]
+                and item["session_id"] == request.session_id
+                and item["source_id"] == self._storage_participant().component_id), None)
+            if evidence is None:
+                return
+            succeeded = all(item.get("collection_status") == "success" and item.get("verification_status") == "verified"
+                            for item in evidence["payload"]["artifact_results"])
+            details = {"session_id": request.session_id, "collection_outcome": {
+                "session_id": request.session_id, "collection_evidence": evidence,
+                "collection_succeeded": succeeded, "archival_confirmed": True, "outcome_durable": True}}
+            # Collection proof never authorizes a new destructive continuation.
+            unresolved_deletion = parameters.get("deletion") is not None
+            status = "uncertain" if unresolved_deletion else "succeeded" if succeeded else "failed"
+            error = ("Collection outcome recovered; requested original deletion remains unconfirmed"
+                     if unresolved_deletion else None if succeeded else "Archived collection or verification failed")
+            outcome = ControllerCommandResult(request.operation, succeeded and not unresolved_deletion, details, error)
+            record[2] = _external_operation_result(request, status, _to_plain_data(outcome.to_dict()), error)
+        except (RuntimeError, ValueError, TypeError, KeyError):
+            return
 
     async def close(self, *, retiring_command_id=None) -> None:
         """Close admission and join owned work; client teardown never calls this."""
@@ -3225,6 +3261,19 @@ class NatsStorageManagerCommunication:
         self._collection_command_lock = asyncio.Lock()
         self._pending_collection_results = {}
 
+    async def _execute_owned(self, command):
+        """Keep blocking owner work off the loop and join it before cancellation escapes."""
+        task = asyncio.create_task(asyncio.to_thread(self.execute_command, command))
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            while not task.done():
+                try:
+                    await asyncio.shield(task)
+                except asyncio.CancelledError:
+                    pass
+            raise
+
     async def subscribe_commands(self) -> tuple[Subscription, Subscription]:
         """Receive existing command envelopes; publish owner results before acknowledging delivery."""
         async def receive(message):
@@ -3242,20 +3291,25 @@ class NatsStorageManagerCommunication:
                             "Conflicting collection attempt identity",
                             {"request_nonce": command.payload.get("request_nonce")})
                     elif retained is None:
-                        result = self.execute_command(command)
-                        summary = (deepcopy(self._storage_manager._archive_confirmation["compilation_summary"])
-                            if result.success and command.command_type == "close_session_evidence_archive" else None)
+                        result = await self._execute_owned(command)
+                        summary = None
+                        if result.success and command.command_type == "close_session_evidence_archive":
+                            confirmation = await asyncio.to_thread(
+                                self._storage_manager.get_persisted_session_preservation_confirmation, command.session_id)
+                            if confirmation is None or confirmation['compilation_summary'].get('archive_closed') is not True:
+                                raise RuntimeError('Current archive closure is unconfirmed')
+                            summary = confirmation['compilation_summary']
                         self._pending_collection_results[identity] = (command.to_dict(), deepcopy(result), summary)
                     else:
                         result = retained[1]
                         if result.success and command.command_type == "close_session_evidence_archive":
-                            result = self._reconfirm_archive_closure(command, result, retained[2])
+                            result = await asyncio.to_thread(self._reconfirm_archive_closure, command, result, retained[2])
                     await self._boundary.publish_command_result(result, command.command_type)
             else:
                 result = (await _execute_maintenance_command(self._boundary, self._storage_manager, command)
                           if command.command_type in ({"stop", "kill", "cancel", "prepare_stop", "check_stop_readiness"}
                                                      | SERVICE_RECOVERY_COMMAND_TYPES | DEPENDENT_MAINTENANCE_COMMANDS)
-                          else self.execute_command(command))
+                           else await self._execute_owned(command))
                 await self._boundary.publish_command_result(result, command.command_type)
             await message.ack()
             return result

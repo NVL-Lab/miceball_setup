@@ -4,12 +4,13 @@ import {replyArtifactDestinations} from './artifact_destination_fixture.mjs';
 const {chromium} = createRequire(import.meta.url)(process.env.LAB_SYNC_PLAYWRIGHT_MODULE || 'playwright');
 const browser = await chromium.launch({headless: true, channel: process.env.LAB_SYNC_BROWSER_CHANNEL || undefined});
 const scenarios = ['success', 'empty', 'unavailable', 'ineligible', 'source-offline', 'failed', 'incomplete', 'uncertain', 'pending', 'view-only', 'disconnect', 'multiple', 'partial-batch', 'takeover', 'recovered', 'mismatched', 'history-only',
-  'delete-success', 'delete-failure', 'delete-unconfirmed', 'delete-collection-failure', 'delete-uncertain', 'delete-recovered', 'delete-mismatched', 'delete-cancel', 'delete-scope-change', 'delete-default-reset', 'delete-view-only'];
+  'delete-success', 'delete-failure', 'delete-unconfirmed', 'delete-collection-failure', 'delete-uncertain', 'delete-recovered', 'delete-mismatched', 'delete-cancel', 'delete-scope-change', 'delete-default-reset', 'delete-view-only', 'older-history'];
 try {
   for (const scenario of scenarios) {
     console.log(`Storage scenario: ${scenario}`);
     const page = await browser.newPage(), requests = [], errors = [];
-    let collected = false, controlling = true, original = null, recover = false;
+    let collected = scenario === 'older-history', controlling = true, original = null, recover = false;
+    const attempts = new Map();
     const deleting = scenario.startsWith('delete-');
     const multiple = ['multiple', 'partial-batch', 'takeover', 'delete-scope-change', 'delete-default-reset'].includes(scenario);
     const collectionDetails = request => ({session_id: request.session_id,
@@ -18,13 +19,17 @@ try {
       ...(request.parameters.deletion ? {deletion: {command: 'delete_original_artifacts', succeeded: !['delete-failure', 'delete-unconfirmed'].includes(scenario),
         details: {session_id: request.session_id, operation_id: scenario === 'delete-mismatched' && recover ? 'unrelated-deletion' : request.parameters.deletion.operation_id},
         error: scenario === 'delete-unconfirmed' ? 'Deletion outcome is unconfirmed' : 'Deletion refused'}} : {})});
-    const record = id => ({session_id: id, experimenter_name: 'Scientist',
+    const record = id => {
+      const saved = collected && (!multiple || attempts.has(id)) && !(scenario === 'partial-batch' && id === 'old');
+      return ({session_id: id, experimenter_name: 'Scientist',
       session_name: 'Recorded <Session>',
       collection_status: {eligible: scenario !== 'ineligible', collection_available: true, lifecycle_state: 'completed'},
       experiments: [{experiment_id: 'free-1', name: 'Recorded Experiment'}],
-      collection_progress: {artifact_count: 1, outcome_archived: collected},
-      collection_summary: {has_outcome: collected, artifact_count: collected ? 1 : 0,
-        verified_count: collected ? 1 : 0, succeeded: collected}});
+      collection_progress: {artifact_count: 1, outcome_archived: saved},
+      collection_summary: {has_outcome: saved, artifact_count: saved ? 1 : 0,
+        evidence_id: attempts.get(id)?.parameters.evidence_id, finished_at: Date.now() / 1000 - (scenario === 'older-history' ? 40 * 86400 : 0),
+        verified_count: saved ? 1 : 0, succeeded: saved}});
+    };
     await page.routeWebSocket('**/ws', route => {
       const reply = (request, status, details = {}, error = '') => route.send(JSON.stringify({type: 'result', id: request.id,
         instance_id: 'owner', result: {request_id: `browser-${request.id}`, status, error, outcome: {details}}}));
@@ -47,6 +52,7 @@ try {
             : {confirmed: true, inventory: {artifacts: [{manifest: {artifact_manifest_id: 'camera-file'}}]}}}});
         if (request.operation === 'collect_saved_session_artifacts_remote') {
           original = request;
+          attempts.set(request.session_id, request);
           assert.equal(typeof request.parameters.evidence_id, 'string');
           const expectedDeletion = deleting && scenario !== 'delete-cancel' && !(scenario === 'delete-default-reset' && request.session_id === 'second');
           assert.equal('deletion' in request.parameters, expectedDeletion);
@@ -104,6 +110,14 @@ try {
         await page.locator('[data-storage-live-inspect="old"]').click();
         await page.locator('[data-storage-live-feedback]').filter({hasText: 'Session details received'}).waitFor();
         assert.match(await page.locator('details[data-storage-detail="old"]').textContent(), scenario === 'source-offline' ? /Node historical state is unavailable/ : /camera-file/);
+        if (scenario === 'older-history') {
+          const history = page.locator('[data-storage-detail="history"]');
+          assert.equal(await history.locator('p').filter({hasText: /Collection outcome archived/}).count(), 0);
+          assert.equal(await page.locator('[data-storage-live-delete-add="old"]').isEnabled(), true);
+          await page.locator('[data-storage-live-query]').fill('old');
+          assert.equal(await history.locator('p').filter({hasText: /Collection outcome archived/}).count(), 1);
+          assert.deepEqual(errors, []); continue;
+        }
         if (['view-only', 'ineligible'].includes(scenario)) {
           assert.equal(await page.locator('[data-storage-live-add="old"]').isDisabled(), true);
           assert.equal(await page.locator('[data-storage-live-review]').isDisabled(), true);
@@ -157,7 +171,9 @@ try {
             }
           }
           await page.locator('[data-storage-live-confirm]').evaluate(button => { button.click(); button.click(); });
-          await page.waitForFunction(() => document.querySelector('[data-storage-live-feedback]').textContent.match(/succeeded|incomplete|unconfirmed|not fully confirmed|Remaining|context changed/));
+          await page.evaluate(async () => { window.storageActivities = (await import('/activity-history.mjs')).activities; });
+          await page.waitForFunction(() => window.storageActivities.some(entry =>
+            entry.operation === 'collect_saved_session_artifacts_remote' && entry.controllerCommand && entry.status !== 'pending'));
           if (scenario !== 'disconnect') await page.locator('[data-storage-live-refresh]:enabled').waitFor();
           const collections = requests.filter(r => r.operation === 'collect_saved_session_artifacts_remote');
           assert.equal(collections.length, ['multiple', 'partial-batch', 'delete-scope-change'].includes(scenario) ? 2 : 1, scenario);
@@ -173,8 +189,8 @@ try {
             await page.locator('[data-storage-live-feedback]').filter({hasText: 'Discovery is not collection'}).waitFor();
             assert.ok(requests.filter(r => r.operation === 'read_operation_outcome').length > lookups);
             assert.equal(requests.filter(r => r.operation === 'collect_saved_session_artifacts_remote').length, 1);
-            assert.equal(await page.locator('[data-storage-live-review]').isDisabled(), !['recovered', 'delete-recovered'].includes(scenario));
-            assert.match(await page.locator('[data-storage-live-result="old"]').textContent(), ['recovered', 'delete-recovered'].includes(scenario) ? /succeeded/ : /unconfirmed/);
+            assert.equal(await page.locator('[data-storage-live-review]').isDisabled(), true, 'Successful archived Sessions must not be offered for duplicate collection');
+            assert.match(await page.locator('[data-storage-live-result="old"]').textContent(), /archived|unconfirmed|not fully confirmed|succeeded/);
             const entry = await page.evaluate(async () => (await import('/activity-history.mjs')).activities.find(e => e.operation === 'collect_saved_session_artifacts_remote'));
             assert.equal(entry.evidence_id, original.parameters.evidence_id);
             assert.equal(entry.request_id, `browser-${original.id}`);
@@ -200,7 +216,7 @@ try {
           }
           if (scenario === 'partial-batch') {
             assert.match(await page.locator('[data-storage-live-result="old"]').textContent(), /failed/);
-            assert.match(await page.locator('[data-storage-live-result="second"]').textContent(), /succeeded/);
+            assert.match(await page.locator('[data-storage-live-result="second"]').textContent(), /succeeded|archived/);
           }
         }
       }

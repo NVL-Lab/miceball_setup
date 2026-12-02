@@ -21,10 +21,31 @@ from .catalog_store import CatalogStore, CatalogConflict
 
 READS = {"estimate_experiment_storage", "read_controller_state", "read_operation_outcome", "read_session_configuration", "get_node_inventory", "read_service_status", "read_synchronization_status", "list_artifact_destinations", "read_storage_sessions", "read_storage_session"}
 READS.add("read_application_progression")
-OPERATIONS = READS | {"submit_application_progression", "update_device_configuration", "take_browser_control", "view_only", "launch_session", "start_launched_session",
+OPERATIONS = READS | {"delete_original_artifacts", "submit_application_progression", "update_device_configuration", "take_browser_control", "view_only", "launch_session", "start_launched_session",
     "start_launched_experiment", "stop_launched_experiment", "reconcile_launched_experiment_expiry",
     "normal_stop_session", "release_session", "kill_session", "stop_service", "kill_service", "cancel_service", "shutdown_framework",
     "register_artifact_destination", "update_artifact_destination", "collect_saved_session_artifacts_remote"} | SERVICE_RECOVERY_COMMAND_TYPES
+
+
+def _storage_browser_result(result):
+    """Keep owner-only filesystem identities out of read-only browser diagnostics."""
+    storage_operations = {"read_storage_sessions", "read_storage_session", "delete_original_artifacts",
+                          "collect_saved_session_artifacts_remote"}
+    def project(value):
+        if isinstance(value, dict):
+            deletion_file = {"artifact_manifest", "original_path", "status", "error", "file_identity"} <= value.keys()
+            return {key: project(item) for key, item in value.items()
+                    if not (deletion_file and key == "file_identity")}
+        if isinstance(value, list):
+            return [project(item) for item in value]
+        return value
+    if result.get("operation") in storage_operations:
+        return project(result)
+    if result.get("operation") == "read_operation_outcome":
+        details = result.get("outcome", {}).get("details", {})
+        if isinstance(details.get("result"), dict):
+            details["result"] = _storage_browser_result(details["result"])
+    return result
 
 
 class _ConnectedShell(HTMLParser):
@@ -230,7 +251,7 @@ def create_gui_app(*, servers, controller_id, client_id, origin, timeout_s, cata
                     if socket.closed:
                         break
                     await socket.send_json({"type": "result", "id": identifier, "instance_id": context["instance_id"],
-                                            "result": result.to_dict()})
+                                            "result": _storage_browser_result(result.to_dict())})
                 except (ValueError, TypeError, KeyError) as error:
                     await socket.send_json({"type": "result", "id": identifier, "status": "rejected", "error": str(error)})
                 except (ConnectionError, RuntimeError, OSError) as error:

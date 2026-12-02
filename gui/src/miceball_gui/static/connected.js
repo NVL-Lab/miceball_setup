@@ -79,7 +79,7 @@ installArtifactDestinations({snapshot: current, canControl,
       throw new Error('Destination information belongs to an unconfirmed connection.');
     return result;
   }});
-installConnectedStorage({snapshot: current, canControl,
+installConnectedStorage({snapshot: current, canControl: () => canControl(null, true),
   read: async (operation, parameters, sid) => {
     if (!confirmed) throw new Error('Controller connection is unconfirmed.');
     const connection = socket, instance = current()?.instance_id;
@@ -96,25 +96,34 @@ installConnectedStorage({snapshot: current, canControl,
     await command('collect_saved_session_artifacts_remote', parameters, sid, entry);
     await waitForPendingOutcome(entry, connection);
     return entry;
+  },
+  delete: async (sid, parameters) => {
+    const connection = socket, entry = recordActivity('delete_original_artifacts');
+    Object.assign(entry, {session_id: sid, deletion_operation_id: parameters.operation_id});
+    await command('delete_original_artifacts', parameters, sid, entry);
+    await waitForPendingOutcome(entry, connection);
+    return entry;
   }, refreshOutcomes: refresh});
 ($('.device-card .setup-disclosure-body') || $('.device-card')).insertAdjacentHTML('afterbegin', '<div class="inventory-controls"><label>Configured AcquisitionNode<select id="inventory-node"></select></label><button id="load-inventory" type="button">Refresh inventory</button><span id="inventory-status" role="status">Inventory unconfirmed</span></div>');
 $('.readiness-card').insertAdjacentHTML('beforeend', '<details><summary>Accepted Session configuration</summary><pre id="accepted-configuration">No accepted configuration confirmed</pre></details>');
 $('#load-inventory').className = 'dialog-button';
 $('#inventory-status').className = 'prototype-caption';
 
-function controlBlocker(except = null) {
+function controlBlocker(except = null, independentStorage = false) {
   if (!confirmed) return 'Controller connection unconfirmed';
   if (!current()?.control?.controlling) return 'View Only; acquire control to launch';
   if (busy) return 'Another request is in progress; waiting for its response';
-  const pending = outcomes.find(o => o !== except && (o.continuationPending || o.controllerCommand && ['pending', 'uncertain'].includes(o.status)
+  const pending = outcomes.find(o => o !== except && !(independentStorage
+    && ['collect_saved_session_artifacts_remote', 'delete_original_artifacts'].includes(o.operation))
+    && (o.continuationPending || o.controllerCommand && ['pending', 'uncertain'].includes(o.status)
     && !(o.operation === 'update_device_configuration' && o.status === 'uncertain' && o.configurationReconciled)));
   return pending ? pending.continuationPending ? pending.operation === 'normal_stop_session'
     ? 'Session Stop/release sequence is still pending' : pending.operation === 'release_session'
       ? 'Session release/readback is still pending' : 'Session launch/start sequence is still pending'
     : activityPresentation(pending).message : '';
 }
-function canControl(except = null) {
-  return !controlBlocker(except);
+function canControl(except = null, independentStorage = false) {
+  return !controlBlocker(except, independentStorage);
 }
 function controls() {
   queueMicrotask(() => state.actions.refreshExpectedSize?.());
@@ -383,7 +392,15 @@ async function reconcilePending() {
         if (entry.deletion_requested && recovered.status === 'succeeded' && !recovered.outcome?.details?.deletion) continue;
       }
       if (entry.operation === 'update_device_configuration' && entry.status === 'uncertain' && result.status === 'unknown') continue;
-      updateActivity(entry, {status: result.status, result: result.result, error: result.result?.error || (result.status === 'unknown' ? 'No matching outcome is available from the current Controller.' : entry.error)});
+      if (entry.operation === 'delete_original_artifacts' && result.result) {
+        const recovered = result.result;
+        if (recovered.request_id !== entry.request_id || recovered.operation !== entry.operation
+            || recovered.session_id !== entry.session_id || result.status !== recovered.status
+            || recovered.status === 'succeeded' && recovered.outcome?.details?.operation_id !== entry.deletion_operation_id) continue;
+      }
+      updateActivity(entry, {status: result.status, result: result.result,
+        error: result.result ? result.result.error || '' : result.status === 'unknown'
+          ? 'No matching outcome is available from the current Controller.' : entry.error});
       resolved ||= !['pending', 'uncertain'].includes(entry.status);
       if (entry.status === 'succeeded' && ['launch_session', 'start_launched_experiment'].includes(entry.operation)) entry.navigationPending = true;
     }
@@ -409,7 +426,8 @@ async function command(operation, parameters = {}, session_id = current()?.statu
   if (busy) return actionRefusal(entry, 'Another request is in progress. No request was sent.');
   if (!current()?.control.controlling && !['view_only', 'take_browser_control'].includes(operation))
     return actionRefusal(entry, 'View Only does not permit this operation. No request was sent.');
-  if (!['view_only', 'take_browser_control'].includes(operation) && !canControl(entry))
+  if (!['view_only', 'take_browser_control'].includes(operation) && !canControl(entry,
+        ['collect_saved_session_artifacts_remote', 'delete_original_artifacts'].includes(operation)))
     return actionRefusal(entry, 'An earlier operation is pending or unconfirmed. No request was sent.');
   busy = true; controls();
   try {
@@ -417,7 +435,7 @@ async function command(operation, parameters = {}, session_id = current()?.statu
     try { reply = await request(operation, parameters, session_id, entry); }
     catch (error) {
       updateActivity(entry, error.request_id && error.instance_id
-        ? {source: 'controller', status: 'uncertain', responseStatus: 'uncertain', request_id: error.request_id, instance_id: error.instance_id, error: error.message}
+        ? {source: 'controller', status: 'uncertain', responseStatus: 'uncertain', request_id: error.request_id, instance_id: error.instance_id, responseError: error.message, error: error.message}
         : {source: 'submission', status: 'failed', responseStatus: 'failed', error: error.message, controllerCommand: false});
       return entry;
     }
@@ -427,6 +445,7 @@ async function command(operation, parameters = {}, session_id = current()?.statu
       request_id: reply.result?.request_id || reply.submitted_request_id,
       status: reply.result?.status || reply.status, result: reply.result || reply,
       responseStatus: reply.result?.status || reply.status,
+      responseError: reply.result?.error || reply.error || '',
       error: reply.result?.error || reply.error || ''});
   } finally {
     busy = false;

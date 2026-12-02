@@ -7,6 +7,11 @@ html[data-runtime="connected"] .inventory-controls label { flex: 1; }
 html[data-runtime="connected"] #accepted-configuration { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; font-size: 12px; }
 html[data-runtime="connected"] #panel-storage pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 html[data-runtime="connected"] #panel-storage .storage-card { min-width: 0; }
+html[data-runtime="connected"] #panel-storage pre { max-height: 240px; overflow: auto; }
+html[data-runtime="connected"] #panel-storage .storage-row { flex-wrap: wrap; }
+html[data-runtime="connected"] #panel-storage .storage-operations { min-width: 0; }
+html[data-runtime="connected"] #panel-storage .storage-card { border-radius: 8px; }
+.storage-loss-warning { color: var(--red-600); font-weight: 700; border-left: 3px solid var(--red-600); padding-left: 12px; }
 html[data-runtime="connected"] #session-framework-fields { width: 100%; box-sizing: border-box; }
 html[data-runtime="connected"] textarea.configuration-string { min-height: 36px; width: 100%; resize: vertical; }
 html[data-runtime="connected"][data-control-mode="view-only"] { --workspace: #dce8f7; }

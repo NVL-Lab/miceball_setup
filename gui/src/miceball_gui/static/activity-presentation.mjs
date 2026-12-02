@@ -22,6 +22,7 @@ const operations = {
   kill_session: ['Session Kill', 'Session Kill completed.'],
   release_session: ['Session release', 'Session released.'],
   collect_saved_session_artifacts_remote: ['Session collection', 'Session collection succeeded. Originals were preserved.'],
+  delete_original_artifacts: ['Original deletion', 'Authorized original deletion and evidence preservation confirmed.'],
   reconcile_launched_experiment_expiry: ['Experiment completion check', 'Experiment completion checked.'],
   get_node_inventory: ['Inventory refresh', 'Inventory refreshed.'],
   check_readiness: ['Readiness check', 'Readiness check completed.'],
@@ -63,6 +64,7 @@ export function activityPresentation(entry) {
     if (collected && deletion) message = deleted
       ? 'Collection succeeded. Authorized original deletion succeeded.'
       : 'Collection succeeded. Original deletion was not fully confirmed. Check the per-node outcomes before another request.';
+    else if (collected && entry.deletion_requested) message = 'Collection succeeded. Requested original deletion remains unconfirmed; no automatic retry.';
     else if (entry.deletion_requested && entry.status === 'succeeded') message = 'Collection or requested original deletion could not be confirmed. No automatic retry.';
     else if (entry.deletion_requested && ['pending', 'uncertain', 'unknown'].includes(entry.status))
       message += ' Requested original deletion is not confirmed.';

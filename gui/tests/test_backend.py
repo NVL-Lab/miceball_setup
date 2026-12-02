@@ -613,6 +613,96 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(original.exists())
         self.assertTrue(collected["outcome"]["details"]["deletion"]["succeeded"])
 
+    async def test_storage_browser_collects_and_deletes_sessions_through_real_owners(self):
+        import os
+        import shutil
+        import subprocess
+        from miceball_gui.catalog_store import CatalogStore
+        node = shutil.which('node')
+        module = os.environ.get('LAB_SYNC_PLAYWRIGHT_MODULE', 'playwright')
+        if not node or subprocess.run([node, '-e', 'require(process.argv[1])', module], capture_output=True).returncode:
+            self.skipTest('Node and Playwright required')
+        ws, _ = await self.browser()
+        await self.take(ws)
+        sessions, originals, artifact_contents = [], [], {}
+        for number in range(3):
+            parameters = self.launch_parameters()
+            parameters['config_parameters']['session_parameters'] = {'experimenter': 'Scientist', 'name': f'Storage {number}'}
+            launch = await self.completed(ws, 'launch_session', parameters)
+            self.assertEqual(launch['status'], 'succeeded', launch)
+            sid = launch['outcome']['details']['session_id']
+            sessions.append(sid)
+            self.assertEqual((await self.completed(ws, 'start_launched_session', sid=sid))['status'], 'succeeded')
+            start = await self.completed(ws, 'start_launched_experiment', {'experiment_id': 'original',
+                'configuration': {'duration_s': 30, 'recording_budgets': {'node': 1000000},
+                    'preservation_budget_bytes': 1000000, 'participating_devices': {'node': ['device']}},
+                'scientific_outputs': [dict(source_device_id='device', source_node_id='node', data_product_id='frames')]}, sid)
+            self.assertEqual(start['status'], 'succeeded', start)
+            async with asyncio.timeout(10):
+                while not self.node.status()['iteration_count']:
+                    await asyncio.sleep(0)
+            self.assertEqual((await self.completed(ws, 'stop_launched_experiment', {'experiment_id': 'original'}, sid))['status'], 'succeeded')
+            originals.extend(Path(m.local_storage_path) for m in self.node.local_storage_manager.manifests if m.session_id == sid)
+            artifact_contents.update({m.artifact_manifest_id: Path(m.local_storage_path).read_bytes()
+                for m in self.node.local_storage_manager.manifests if m.session_id == sid})
+            self.assertEqual((await self.completed(ws, 'normal_stop_session', sid=sid))['status'], 'succeeded')
+            self.assertEqual((await self.completed(ws, 'release_session', sid=sid))['status'], 'succeeded')
+        await ws.close()
+        records = {p: p.read_bytes() for p in self.storage.storage_root.rglob('session_record_*.json')}
+        store = CatalogStore(self.root / 'gui-catalog.sqlite3')
+        store.put('experimenters', {'id': 'scientist', 'name': 'Scientist'}, actor='scientist', expected_revision=store.read()['revision'])
+        from tests.test_artifact_retrieval import ArtifactRetrievalTests, SftpDouble
+        contents = {str(path): path.read_bytes() for path in originals}
+        transfer, _ = ArtifactRetrievalTests().ssh(SftpDouble(contents))
+        with transfer:
+            result = await asyncio.to_thread(subprocess.run, [node, str(Path(__file__).with_name('storage_real_workflow.mjs'))],
+                env={**os.environ, 'MICEBALL_STORAGE_ORIGIN': self.origin, 'MICEBALL_STORAGE_SESSIONS': ','.join(sessions)},
+                capture_output=True, text=True, encoding='utf-8', timeout=90)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(originals)
+        self.assertEqual([str(p) for p in originals if p.exists()], [], {
+            'remaining': [str(p) for p in originals if p.exists()],
+            'browser': result.stdout,
+            'inventory': [self.node.read_storage_history(session_id=sid) for sid in sessions]})
+        self.assertEqual(records, {p: p.read_bytes() for p in records})
+        for sid in sessions:
+            history = self.storage.read_storage_session(sid)
+            self.assertTrue(history['deletion_history_confirmed'])
+            self.assertTrue(history['deletion_history'])
+            if sid in sessions[:2]:
+                self.assertTrue(history['collection_progress']['outcome_archived'])
+                evidence = history['collection_history'][-1]
+                for artifact in evidence['payload']['artifact_results']:
+                    self.assertEqual(Path(artifact['global_artifact_locator']).read_bytes(),
+                                     artifact_contents[artifact['artifact_manifest_id']])
+
+    async def test_selected_experiment_deletion_preserves_other_scientific_originals(self):
+        ws, _ = await self.browser()
+        await self.take(ws)
+        parameters = self.launch_parameters()
+        parameters['config_parameters']['session_parameters'] = {'experimenter': 'Scientist'}
+        launch = await self.completed(ws, 'launch_session', parameters)
+        sid = launch['outcome']['details']['session_id']
+        self.assertEqual((await self.completed(ws, 'start_launched_session', sid=sid))['status'], 'succeeded')
+        for identity in ('selected', 'retained'):
+            start = await self.completed(ws, 'start_launched_experiment', {'experiment_id': identity,
+                'configuration': {'duration_s': 30, 'recording_budgets': {'node': 1000000},
+                    'preservation_budget_bytes': 1000000, 'participating_devices': {'node': ['device']}},
+                'scientific_outputs': [dict(source_device_id='device', source_node_id='node', data_product_id='frames')]}, sid)
+            self.assertEqual(start['status'], 'succeeded', start)
+            self.assertEqual((await self.completed(ws, 'stop_launched_experiment', {'experiment_id': identity}, sid))['status'], 'succeeded')
+        originals = {m.experiment_id: Path(m.local_storage_path) for m in self.node.local_storage_manager.manifests}
+        self.assertEqual((await self.completed(ws, 'normal_stop_session', sid=sid))['status'], 'succeeded')
+        self.assertEqual((await self.completed(ws, 'release_session', sid=sid))['status'], 'succeeded')
+        records = {p: p.read_bytes() for p in self.storage.storage_root.rglob('session_record_*.json')}
+        result = await self.completed(ws, 'delete_original_artifacts', {'experimenter_name': 'Scientist',
+            'administrator_mode': False, 'operation_id': 'selected-deletion', 'experiment_ids': ['selected'],
+            'confirmed': True, 'warning_acknowledged': True}, sid)
+        self.assertEqual(result['status'], 'succeeded', result)
+        self.assertFalse(originals['selected'].exists())
+        self.assertTrue(originals['retained'].exists())
+        self.assertEqual(records, {p: p.read_bytes() for p in records})
+
     async def test_framework_shutdown_delegates_exact_configured_scope_without_force(self):
         from lab_sync_acquisition.controller import ControllerCommandResult
         ws, _ = await self.browser()
@@ -968,19 +1058,23 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
             response = await request_owner(*args, **kwargs)
             return None if args[1] == "collect_saved_artifacts" else response
         with patch.object(self.communication, "request_persistence_command", side_effect=lose_collection_response):
+            # completed() performs explicit owner-outcome readback after the original response is unavailable.
             uncertain = await self.completed(ws, "collect_saved_session_artifacts_remote",
                 {**context, "evidence_id": "preserved-without-response"}, sid, identifier="collect-unconfirmed")
-        self.assertEqual(uncertain["status"], "uncertain", uncertain)
+        self.assertEqual(uncertain["status"], "succeeded", uncertain)
         self.assertEqual(uncertain["session_id"], sid)
-        self.assertIsNone(uncertain["outcome"])
+        self.assertTrue(uncertain['outcome']['details']['collection_outcome']['archival_confirmed'])
         lookup = await self.completed(ws, "read_operation_outcome", {
             "target_request_id": uncertain["request_id"], "instance_id": self.maintenance.operational_instance_id})
-        self.assertEqual(lookup["outcome"]["details"]["result"], uncertain)
+        recovered = lookup['outcome']['details']['result']
+        self.assertEqual(recovered['status'], 'succeeded', recovered)
+        self.assertEqual(recovered['request_id'], uncertain['request_id'])
+        self.assertEqual(recovered['outcome']['details']['collection_outcome']['collection_evidence']['evidence_id'], 'preserved-without-response')
         history = await self.completed(ws, "read_storage_sessions", context)
         selected = await self.completed(ws, "read_storage_session", context, sid)
         latest = selected["outcome"]["details"]["collection_history"][-1]
         self.assertEqual(latest["evidence_id"], "preserved-without-response")
-        self.assertEqual(uncertain["status"], "uncertain", "Owner history is not the missing command response")
+        self.assertEqual(uncertain["status"], "succeeded", "Exact authoritative owner history resolves the unavailable command response")
         self.assertEqual(before, {path: path.read_bytes() for path in before})
 
     async def test_controller_reconstruction_reports_new_lifetime_without_session_recovery(self):

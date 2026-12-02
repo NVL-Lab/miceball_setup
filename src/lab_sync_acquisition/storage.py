@@ -152,6 +152,7 @@ class PersistentStorageManager:
         self._service_operation_lock = RLock()
         self._active_service_operations = 0
         self._preservation_lock = RLock()
+        self._collection_lock = RLock()
         self._archive_confirmation: dict[str, Any] | None = None
         self._framework_archive_confirmation: str | None = None
         self._framework_continuation_rejected = False
@@ -1125,6 +1126,8 @@ class PersistentStorageManager:
                     "collection_status": detail["collection_status"],
                     "collection_progress": detail["collection_progress"],
                     "collection_summary": {"has_outcome": latest is not None,
+                        "evidence_id": latest["evidence_id"] if latest else None,
+                        "finished_at": latest["payload"]["finished_at"] if latest else None,
                         "artifact_count": len(outcomes),
                         "verified_count": sum(r.get("verification_status") == "verified" for r in outcomes),
                         "succeeded": bool(latest) and all(r.get("collection_status") == "success"
@@ -1397,52 +1400,53 @@ class PersistentStorageManager:
         """Collect an eligible saved Session; False is for existing internal Stage B/recovery work."""
         if not isinstance(evidence_id, str) or not evidence_id:
             raise ValueError("A stable unique collection evidence ID is required")
-        with self._preservation_lock, self._handoff_collection_guard(session_id):
-            if require_eligible:
-                status = self._read_saved_session_eligibility(session_id)
-                if not status["eligible"]:
-                    raise RuntimeError(status["eligibility_reason"])
-                if self._collection_outcome_path(session_id).exists():
-                    raise RuntimeError("Pending collection evidence requires authorized recovery")
-            pending_path = self._collection_outcome_path(session_id)
-            if pending_path.exists():
-                self._unfinished_archive_scopes.add(session_id)
-            pending = (self._validate_collection_outcome(session_id, self._read_preservation_json(pending_path.read_bytes()))
-                       if pending_path.exists() else None)
-            if pending is not None and not any(m.evidence_id == pending["evidence_id"]
-                                               and m.session_id == session_id for m in self._collection_evidence):
-                self._collection_evidence.append(RuntimeEvidenceMessage.from_dict(pending))
-            retained = next((m.to_dict() for m in self._collection_evidence
-                             if m.session_id == session_id and m.evidence_id == evidence_id), None)
-            baseline = self._read_stage_b_baseline(session_id, pending or retained)
-            if baseline["compilation_summary"]["archive_closed"]:
-                raise RuntimeError("Closed Evidence Archive is immutable")
-            archived = next((m for m in baseline["runtime_evidence"] if m["evidence_id"] == evidence_id), None)
-            if archived is not None:
-                self._validate_collection_outcome(session_id, archived)
-                if evidence_id not in baseline["compilation_summary"]["runtime_evidence_origins"].get("storage_manager", []):
-                    raise ValueError("Collection evidence ID already belongs to acquisition evidence")
+        with self._collection_lock, self._handoff_collection_guard(session_id):
+            with self._preservation_lock:
+                if require_eligible:
+                    status = self._read_saved_session_eligibility(session_id)
+                    if not status["eligible"]:
+                        raise RuntimeError(status["eligibility_reason"])
+                    if self._collection_outcome_path(session_id).exists():
+                        raise RuntimeError("Pending collection evidence requires authorized recovery")
+                pending_path = self._collection_outcome_path(session_id)
+                if pending_path.exists():
+                    self._unfinished_archive_scopes.add(session_id)
+                pending = (self._validate_collection_outcome(session_id, self._read_preservation_json(pending_path.read_bytes()))
+                           if pending_path.exists() else None)
+                if pending is not None and not any(m.evidence_id == pending["evidence_id"]
+                                                   and m.session_id == session_id for m in self._collection_evidence):
+                    self._collection_evidence.append(RuntimeEvidenceMessage.from_dict(pending))
+                retained = next((m.to_dict() for m in self._collection_evidence
+                                 if m.session_id == session_id and m.evidence_id == evidence_id), None)
+                baseline = self._read_stage_b_baseline(session_id, pending or retained)
+                if baseline["compilation_summary"]["archive_closed"]:
+                    raise RuntimeError("Closed Evidence Archive is immutable")
+                archived = next((m for m in baseline["runtime_evidence"] if m["evidence_id"] == evidence_id), None)
+                if archived is not None:
+                    self._validate_collection_outcome(session_id, archived)
+                    if evidence_id not in baseline["compilation_summary"]["runtime_evidence_origins"].get("storage_manager", []):
+                        raise ValueError("Collection evidence ID already belongs to acquisition evidence")
+                    if pending is not None and pending["evidence_id"] != evidence_id:
+                        raise RuntimeError("Pending collection evidence requires authorized recovery")
+                    if pending is None and not baseline["suffix"]:
+                        return {"session_id": session_id, "artifact_collection_result": self._saved_collection_result(archived).to_dict(),
+                                "collection_evidence": archived, "outcome_durable": True,
+                                "archival_confirmed": True, "archive_closed": False, "preservation_warning": None}
                 if pending is not None and pending["evidence_id"] != evidence_id:
                     raise RuntimeError("Pending collection evidence requires authorized recovery")
-                if pending is None and not baseline["suffix"]:
-                    return {"session_id": session_id, "artifact_collection_result": self._saved_collection_result(archived).to_dict(),
-                            "collection_evidence": archived, "outcome_durable": True,
-                            "archival_confirmed": True, "archive_closed": False, "preservation_warning": None}
-            if pending is not None and pending["evidence_id"] != evidence_id:
-                raise RuntimeError("Pending collection evidence requires authorized recovery")
-            message = pending or retained
-            if message is not None:
-                return {"session_id": session_id, "artifact_collection_result": self._saved_collection_result(message).to_dict(),
-                        "collection_evidence": message, "outcome_durable": pending is not None,
-                        "archival_confirmed": False, "archive_closed": False,
-                        "preservation_warning": "Collection outcome requires separately authorized evidence recovery; no artifacts refetched"}
-            results = []
-            if (baseline["compilation_summary"].get("kill_preservation")
-                    and not baseline["compilation_summary"].get("collection_started")):
-                summary = deepcopy(baseline["compilation_summary"])
-                summary["collection_started"] = True
-                self._publish_preservation_summary(baseline["paths"]["compilation_summary"], summary)
-                baseline = self._read_stage_b_baseline(session_id)
+                message = pending or retained
+                if message is not None:
+                    return {"session_id": session_id, "artifact_collection_result": self._saved_collection_result(message).to_dict(),
+                            "collection_evidence": message, "outcome_durable": pending is not None,
+                            "archival_confirmed": False, "archive_closed": False,
+                            "preservation_warning": "Collection outcome requires separately authorized evidence recovery; no artifacts refetched"}
+                results = []
+                if (baseline["compilation_summary"].get("kill_preservation")
+                        and not baseline["compilation_summary"].get("collection_started")):
+                    summary = deepcopy(baseline["compilation_summary"])
+                    summary["collection_started"] = True
+                    self._publish_preservation_summary(baseline["paths"]["compilation_summary"], summary)
+                    baseline = self._read_stage_b_baseline(session_id)
             started = time()
             interrupted = None
             try:
@@ -1454,22 +1458,23 @@ class PersistentStorageManager:
                     results.append(self._collection_evidence_result(manifest, entry["artifact_manifest"],
                         ArtifactRetrievalResult(manifest.artifact_manifest_id, "unknown",
                             failure_information="Collection interrupted before a confirmed outcome; transfer is not automatically repeated")))
-            message = self._record_collection_evidence(session_id, started, results, evidence_id=evidence_id).to_dict()
-            durable = confirmed = False
-            warning = None
-            self._unfinished_archive_scopes.add(session_id)
-            try:
-                self._write_collection_outcome(message)
-                durable = True
-                self._append_collection_evidence(message, expected_baseline=baseline)
-                confirmed = True
-            except Exception as error:
-                warning = f"{type(error).__name__}: {error}; scientific collection outcomes remain separate from evidence preservation"
-            if interrupted is not None:
-                raise interrupted
-            return {"session_id": session_id, "artifact_collection_result": self._saved_collection_result(message).to_dict(),
-                    "collection_evidence": message, "outcome_durable": durable,
-                    "archival_confirmed": confirmed, "archive_closed": False, "preservation_warning": warning}
+            with self._preservation_lock:
+                message = self._record_collection_evidence(session_id, started, results, evidence_id=evidence_id).to_dict()
+                durable = confirmed = False
+                warning = None
+                self._unfinished_archive_scopes.add(session_id)
+                try:
+                    self._write_collection_outcome(message)
+                    durable = True
+                    self._append_collection_evidence(message, expected_baseline=baseline)
+                    confirmed = True
+                except Exception as error:
+                    warning = f"{type(error).__name__}: {error}; scientific collection outcomes remain separate from evidence preservation"
+                if interrupted is not None:
+                    raise interrupted
+                return {"session_id": session_id, "artifact_collection_result": self._saved_collection_result(message).to_dict(),
+                        "collection_evidence": message, "outcome_durable": durable,
+                        "archival_confirmed": confirmed, "archive_closed": False, "preservation_warning": warning}
 
     def _collect_artifacts(
         self, handoff: dict[str, Any], evidence_results: list[dict[str, Any]] | None = None,

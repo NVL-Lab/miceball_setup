@@ -1,5 +1,44 @@
 # Miceball GUI
 
+## Integrated connected Storage (developer implementation)
+
+Storage uses one common Session list, collection and deletion buckets, explicit
+reviews, progress/capacity and collapsed Storage Activity History. A Session can
+belong to only one bucket. Each selected Session is independently authorized;
+failed or unconfirmed outcomes are not automatically retried. Archived exact
+collection outcomes replace obsolete current uncertainty without treating a lost
+response as transfer failure. Successfully collected Sessions cannot be added for
+unnecessary duplicate collection, but remain accessible for original deletion.
+
+Independent manual deletion uses the existing Controller/AcquisitionNode workflow,
+requires irreversible-data-loss acknowledgment and can include uncollected
+originals. It does not delete permanent copies, historical metadata or evidence.
+Post-collection deletion remains unchecked by default and requires its separate
+confirmation. Existing backend selected-Experiment deletion remains unchanged;
+this initial connected selection uses whole Sessions.
+Owner-only deletion file-stat identities stay in authoritative records rather
+than browser diagnostics; exact configuration-number validation remains intact.
+
+Live byte progress, transfer speed and ETA are unavailable: pending requests and
+recorded file outcomes are presented separately. Successful history defaults to
+30 days and older history remains searchable; there is no history database or
+additional polling timer. View Only cannot submit Storage mutations. Independent
+validation, audit and deployment verification remain pending; Q034 is not closed.
+
+Focused checks from the repository root, with the existing isolated NATS and
+Playwright/browser prerequisites configured:
+
+```sh
+python -B -m unittest gui.tests.test_connected_storage.ConnectedStorageTests.test_historical_collection_in_browser gui.tests.test_backend.GUIIntegrationTests.test_storage_browser_collects_and_deletes_sessions_through_real_owners
+python -B -m unittest gui.tests.test_backend.GUIIntegrationTests.test_collection_and_deletion_keep_exact_owner_preservation gui.tests.test_backend.GUIIntegrationTests.test_selected_experiment_deletion_preserves_other_scientific_originals
+python -B -m unittest tests.test_remote_saved_collection.RemoteSavedCollectionTests.test_slow_transfer_keeps_service_communication_responsive tests.test_remote_saved_collection.RemoteSavedCollectionTests.test_external_uncertainty_reads_exact_archived_outcome_without_transfer_retry tests.test_remote_saved_collection.RemoteSavedCollectionTests.test_requester_cancellation_does_not_cancel_admitted_transfer_or_lose_retirement tests.test_remote_saved_collection.RemoteSavedCollectionTests.test_large_hdf5_collection_preserves_exact_scientific_bytes
+```
+
+The native browser workflow uses genuine authority, registration, lifecycle,
+durable owner readback and disposable scientific files; only the remote SFTP
+source is simulated. Controlled browser scenarios separately exercise uncertain,
+failed, disconnected and View Only presentation paths.
+
 **Decision 461 developer work; independent verification pending:** Readiness defaults to 60 seconds for
 the controlling GUI. View Only performs one connection read plus explicit user
 reads, not automatic polling/readiness checks; takeover requires fresh state and

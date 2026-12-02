@@ -1,5 +1,31 @@
 # Code Map
 
+## Integrated Storage workflow correction (developer work; independent verification pending)
+
+- `NatsStorageManagerCommunication._execute_owned`: Runs blocking storage owner work outside the event loop, shielding and joining admitted work before cancellation releases its delivery ownership.
+- `PersistentStorageManager.collect_saved_artifacts`: Retains per-owner collection and cross-process Session serialization while limiting the global preservation lock to metadata validation and durable outcome publication.
+- `NatsExternalSessionLaunchReceiver._reconcile_collection_outcome`: Resolves an uncertain retained request from its exact archived StorageManager evidence without dispatching another transfer or destructive continuation.
+- `PersistentStorageManager.list_storage_sessions`: Includes the latest actual collection evidence identity and completion time for exact bucket reconciliation and the accepted history visibility window.
+- `connected.controlBlocker` / `canControl`: Preserve scientific/lifecycle barriers while permitting separately authorized independent Storage requests despite another Storage request's uncertainty.
+- `connected-storage.originalLabel` / `storageResult`: Present source-owner availability independently from collection, with archived outcomes superseding obsolete request uncertainty.
+- `connected-storage.collected` / `unresolved` / `eligible`: Classify current readback and existing Activity History without new authoritative state or persistence.
+- `connected-storage.bucketMarkup`: Renders the mutually exclusive collection/deletion selections and current disabled-action explanations.
+- `connected-storage.reviewDeletion`: Captures explicit whole-Session authorization and loss acknowledgment before existing per-Session Controller deletion requests.
+- `connected-storage.refreshConnectedStorage(reconcile=true)`: Reuses authoritative discovery and optional shared outcome reconciliation without another timer or transfer retry.
+- `backend._storage_browser_result`: Omits owner-only deletion file-stat identities from Storage presentation responses, retaining exact owner records and unrelated configuration values.
+
+The existing backend operation allowlist now exposes the already-authorized
+`delete_original_artifacts` command; all admission and destructive confirmations
+remain Controller/AcquisitionNode-owned. Browser projections omit deletion
+file-stat identities (which can exceed JavaScript's exact integer range), not
+scientific manifests, accepted configuration or authoritative owner records.
+
+Public Python constructor and method signatures are unchanged. The existing
+Session-summary representation gains `collection_summary.evidence_id` and
+`finished_at`; no new NATS operation, lifecycle state, progress protocol or permanent
+GUI store is added. Live byte progress, speed and ETA are not supplied by current
+interfaces. Q034 remains open pending independent verification and deployment.
+
 ## GUI communication/destination correction (Decision 461; developer work, independent verification pending)
 
 Accepted behavior: controlling-GUI readiness defaults to 60 seconds; View Only has

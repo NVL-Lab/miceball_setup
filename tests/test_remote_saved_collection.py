@@ -211,6 +211,101 @@ class RemoteSavedCollectionTests(unittest.IsolatedAsyncioTestCase):
                 result = await collecting
         self.assertTrue(result.succeeded, result.error)
 
+    async def test_requester_cancellation_does_not_cancel_admitted_transfer_or_lose_retirement(self):
+        import threading
+        from uuid import uuid4
+        entered = asyncio.Event()
+        release = threading.Event()
+        loop = asyncio.get_running_loop()
+        pull = self.storage._pull_sftp_file
+        def slow(*args):
+            loop.call_soon_threadsafe(entered.set)
+            release.wait(3)
+            return pull(*args)
+        transport, _ = self.fixture.retrieval.ssh(self.fixture.sftp)
+        with transport, patch.object(self.storage, '_pull_sftp_file', side_effect=slow):
+            request = asyncio.create_task(self.collect('cancelled-requester'))
+            try:
+                await asyncio.wait_for(entered.wait(), 2)
+                request.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await request
+            finally:
+                release.set()
+            async with asyncio.timeout(5):
+                while True:
+                    read = await self.communication.request_persistence_command(self.peer, 'read_storage_session',
+                        'session', {}, 1, command_id=uuid4().hex)
+                    if read and read.success and read.payload.get('collection_progress', {}).get('outcome_archived'):
+                        break
+                    await asyncio.sleep(.01)
+            self.assertEqual(read.payload['collection_history'][-1]['evidence_id'], 'cancelled-requester')
+        self.assertEqual(len(self.fixture.sftp.opened), 1)
+        async with asyncio.timeout(5):
+            while (await self.js.stream_info('LAB_COMMANDS')).state.messages:
+                await asyncio.sleep(.01)
+
+    async def test_external_uncertainty_reads_exact_archived_outcome_without_transfer_retry(self):
+        from lab_sync_acquisition import NatsExternalSessionLaunchClient, NatsExternalSessionLaunchReceiver, ExternalControllerRequest
+        receiver = NatsExternalSessionLaunchReceiver(self.boundary, self.controller,
+            communication=self.communication, maintenance=self.controller._maintenance, client_id='gui',
+            participants=(self.peer,), result_window_s=.5)
+        await receiver.start()
+        self.stack.push_async_callback(receiver.close)
+        client = NatsExternalSessionLaunchClient(await self.new_boundary('client', 'gui'))
+        request = ExternalControllerRequest('controller', 'gui', 'external', 'collect_saved_session_artifacts_remote',
+            'session', {'evidence_id': 'lost-external', 'experimenter_name': None, 'administrator_mode': True})
+        native = self.storage_boundary.publish_command_result
+        async def lost(result, operation):
+            if operation == 'collect_saved_artifacts':
+                raise ConnectionError('Controlled unavailable response')
+            return await native(result, operation)
+        transport, _ = self.fixture.retrieval.ssh(self.fixture.sftp)
+        with transport, patch.object(self.storage_boundary, 'publish_command_result', side_effect=lost):
+            result = await client.request_operation(request, timeout_s=2)
+            async with asyncio.timeout(3):
+                while result.status == 'pending':
+                    await asyncio.sleep(.01)
+                    result = await client.request_operation(request, timeout_s=2)
+            self.assertEqual(result.status, 'uncertain', result)
+        reads = ExternalControllerRequest('controller', 'gui', 'lookup', 'read_operation_outcome', None,
+            {'target_request_id': 'external', 'instance_id': self.controller._maintenance.operational_instance_id})
+        recovered = await client.request_operation(reads, timeout_s=2)
+        details = recovered.outcome['details']
+        self.assertEqual(details['status'], 'succeeded', details)
+        self.assertEqual(details['result']['outcome']['details']['collection_outcome']['collection_evidence']['evidence_id'], 'lost-external')
+        self.assertEqual(len(self.fixture.sftp.opened), 1)
+
+    async def test_large_hdf5_collection_preserves_exact_scientific_bytes(self):
+        from hashlib import sha256
+        from pathlib import Path
+        from time import perf_counter, process_time
+        from tests import test_stage_b_collection as stages
+        writer_type = type(self.fixture.writer)
+        stream, row = writer_type.stream, writer_type.row
+        shape = (2048, 2048, 3)
+        with patch.object(writer_type, 'stream', lambda writer, manager: stream(writer, manager, shape=shape)), \
+             patch.object(writer_type, 'row', lambda writer, index: row(writer, index, shape=shape)):
+            fixture = stages.StageBCollectionTests()
+            fixture.addCleanup = self.addCleanup
+            fixture.setUp()
+        self.fixture = fixture
+        self.storage = self.selection.storage = fixture.storage
+        self.selection.terminal('session')
+        await self.subscribe(self.storage)
+        source = fixture.files[fixture.manifest.local_storage_path]
+        self.assertGreater(len(source), 48 * 1024 * 1024)
+        wall, cpu = perf_counter(), process_time()
+        transport, _ = fixture.retrieval.ssh(fixture.sftp)
+        with transport:
+            result = await self.collect('large-scientific-file')
+        self.assertTrue(result.succeeded, result.error)
+        artifact, = result.details['collection_outcome']['collection_evidence']['payload']['artifact_results']
+        destination = Path(artifact['global_artifact_locator'])
+        self.assertEqual(sha256(destination.read_bytes()).digest(), sha256(source).digest())
+        self.assertEqual(len(fixture.sftp.opened), 1)
+        print(f'Large scientific collection: {len(source)} bytes, wall={perf_counter()-wall:.3f}s, CPU={process_time()-cpu:.3f}s; isolated NATS, simulated SFTP source')
+
     async def test_failed_transfer_retains_durable_outcome(self):
         self.fixture.sftp.files.clear()
         transport, _ = self.fixture.retrieval.ssh(self.fixture.sftp)
