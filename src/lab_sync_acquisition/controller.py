@@ -1618,6 +1618,9 @@ class Controller:
             session.session_id, payload, self._launch_result_window_s)
         if self._session is not session:
             raise RuntimeError("Session binding changed during runtime request")
+        if operation == "read_application_progression":
+            # This read distinguishes owner rejection from unavailable knowledge.
+            return result
         if result is None or result.success is not True:
             raise RuntimeError(f"{operation} unconfirmed: {result.reason if result else 'missing response'}")
         if participant.component_type == "synchronization_manager" and operation in {
@@ -3500,11 +3503,22 @@ class Controller:
         """Return a selective live Ingestor projection without caching application state."""
         session = self._require_session(expected_session_id=expected_session_id)
         self._require_launched_workflow()
-        result = await self._request_launched_runtime(self._ingestor_participant(), "read_application_progression",
-            {} if decision is None else {"decision": deepcopy(decision)})
+        participant = self._ingestor_participant()
+        try:
+            result = await self._request_launched_runtime(participant, "read_application_progression",
+                {} if decision is None else {"decision": deepcopy(decision)})
+        except Exception as error:
+            return ControllerCommandResult("read_application_progression", False, {"outcome": "unconfirmed"},
+                f"Application progression readback is unconfirmed: {error}")
         self._require_session(expected_session_id=session.session_id)
-        if not result or not result.success or result.payload.get("session_id") != session.session_id:
-            raise RuntimeError("Application progression readback is unconfirmed")
+        if result is None or result.payload.get("outcome") == "unconfirmed":
+            return ControllerCommandResult("read_application_progression", False, {"outcome": "unconfirmed"},
+                result.reason if result else "Application progression readback is unconfirmed: missing response")
+        if not result.success:
+            raise ValueError(result.reason or "Application progression lookup rejected")
+        if result.payload.get("session_id") != session.session_id:
+            return ControllerCommandResult("read_application_progression", False, {"outcome": "unconfirmed"},
+                "Application progression readback is unconfirmed: Session identity mismatch")
         return ControllerCommandResult("read_application_progression", True,
             {"session_id": session.session_id, "decisions": deepcopy(result.payload["decisions"]),
              **({"previously_accepted": result.payload["previously_accepted"]} if decision is not None else {})})

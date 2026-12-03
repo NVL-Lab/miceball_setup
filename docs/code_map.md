@@ -29,6 +29,16 @@ Initial controlling attachment/takeover reuses inventory retrieval for configure
 nodes; View Only retains existing passive/bounded reconstruction behavior.
 Independent validation, audit and closure remain pending.
 
+The bounded Decision 463 D18 correction preserves explicit progression lookup
+rejection and its owner reason at the GUI preparation boundary. Controller
+readback distinguishes correlated refusals from missing/invalid responses and
+unavailable owner journal reads, reusing the existing `outcome: unconfirmed`
+result contract. Other runtime operations retain their prior error handling.
+The focused connected-backend regression uses real isolated NATS for conflict,
+exact/superseded retry, authority, unavailable-owner and missing-responder checks;
+injected reply loss covers transport exceptions without fabricating success.
+Independent ICC resumption, audit and closure remain pending.
+
 ## Local scientific inputs (Decision 462; developer implementation, independent verification pending)
 
 The initial assessment at `17248bad29882f2275e7d45464b81cdbc243f49a` found missing

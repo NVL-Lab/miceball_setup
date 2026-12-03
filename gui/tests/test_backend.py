@@ -235,6 +235,86 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([item["outcome"] for item in result["outcome"]["details"]["decisions"]], [None])
         self.assertFalse(result["outcome"]["details"]["steps"][0]["fulfilled"])
 
+    async def test_progression_conflicts_are_rejected_and_unavailable_reads_remain_uncertain(self):
+        from copy import deepcopy
+        ws, _ = await self.browser()
+        await self.take(ws)
+        parameters = self.launch_parameters()
+        parameters['config_parameters'].update(protocol_reference='Procedure', protocol_plan={
+            'protocol_id': 'procedure', 'included': ['one'], 'steps': [
+                {'id': 'one', 'name': 'Acquire', 'operation': 'acquisition', 'mandatory': False,
+                 'required': ['camera_frames'], 'optional': []}]})
+        launch = await self.completed(ws, 'launch_session', parameters)
+        self.assertEqual(launch['status'], 'succeeded', launch)
+        sid = launch['outcome']['details']['session_id']
+        self.assertEqual((await self.completed(ws, 'start_launched_session', sid=sid))['status'], 'succeeded')
+        executed = await self.completed(ws, 'start_launched_experiment', {
+            'experiment_id': 'actual', 'details': {'protocol_occurrence_id': 'one'},
+            'configuration': {'duration_s': .1, 'recording_budgets': {'node': 1000000},
+                'preservation_budget_bytes': 1000000, 'participating_devices': {'node': ['device']}},
+            'scientific_outputs': [{'source_node_id': 'node', 'source_device_id': 'device', 'data_product_id': 'frames'}]}, sid)
+        self.assertEqual(executed['status'], 'succeeded', executed)
+        async with asyncio.timeout(10):
+            while not any(event.event_type == 'experiment_stop' and event.experiment_id == 'actual'
+                          for event in self.controller.get_status()['experiment_lifecycle_evidence']):
+                await asyncio.sleep(.01)
+        original = {'occurrence_id': 'one', 'decision_id': 'recording', 'outcome': 'satisfied',
+                    'input': {'reference': 'recording-a', 'provenance': 'operator-selected'}}
+        async def submit(decision, browser=ws):
+            return await self.completed(browser, 'submit_application_progression', {'decision': decision}, sid)
+        self.assertEqual((await submit(original))['status'], 'succeeded')
+        baseline = await self.completed(ws, 'read_application_progression', sid=sid)
+        history = deepcopy(self.controller.read_controller_state(instance_id='test', control=None).details['experiments'])
+        self.assertEqual(len(history), 1)
+        conflicting = {**original, 'input': {**original['input'], 'reference': 'recording-b'}}
+        rejected = await submit(conflicting)
+        self.assertEqual(rejected['status'], 'rejected', rejected)
+        self.assertIn('conflicts with accepted content', rejected['error'])
+        self.assertNotIn('unconfirmed', rejected['error'])
+        direct = await self.completed(ws, 'read_application_progression', {'decision': conflicting}, sid)
+        self.assertEqual(direct['status'], 'rejected', direct)
+        self.assertIn('conflicts with accepted content', direct['error'])
+        self.assertNotIn('unconfirmed', direct['error'])
+        self.assertEqual((await self.completed(ws, 'read_application_progression', sid=sid))['outcome'], baseline['outcome'])
+        self.assertEqual((await submit(original))['status'], 'succeeded')
+        self.assertEqual((await submit({**original, 'decision_id': 'clear', 'outcome': None, 'input': None}))['status'], 'succeeded')
+        superseded = await self.completed(ws, 'read_application_progression', sid=sid)
+        self.assertFalse(superseded['outcome']['details']['steps'][0]['fulfilled'])
+        self.assertEqual((await submit(original))['status'], 'succeeded')
+        self.assertEqual((await self.completed(ws, 'read_application_progression', sid=sid))['outcome'], superseded['outcome'])
+        observer, _ = await self.browser()
+        self.assertEqual((await submit({**original, 'decision_id': 'observer'}, observer))['status'], 'rejected')
+        owner_state = self.ingestor.read_application_progression(sid)
+        for failure in (RuntimeError('Application progression is unavailable'),
+                        OSError('Progression journal cannot be read')):
+            with self.subTest(failure=type(failure).__name__), patch.object(
+                    self.ingestor, 'read_application_progression', side_effect=failure) as attempted:
+                unavailable = await submit({**original, 'decision_id': uuid4().hex})
+                self.assertEqual(unavailable['status'], 'uncertain', unavailable)
+                self.assertTrue(attempted.called)
+                direct = await self.completed(ws, 'read_application_progression', sid=sid)
+                self.assertEqual(direct['status'], 'uncertain', direct)
+            self.assertEqual(self.ingestor.read_application_progression(sid), owner_state)
+        from nats.errors import ConnectionClosedError
+        read = self.communication._boundary._request_read
+        async def lose_progression_reply(command, participant, timeout):
+            response = await read(command, participant, timeout)
+            if command.command_type == 'read_application_progression':
+                raise ConnectionClosedError()
+            return response
+        with patch.object(self.communication._boundary, '_request_read', side_effect=lose_progression_reply):
+            unavailable = await submit({**original, 'decision_id': 'lost-reply'})
+            self.assertEqual(unavailable['status'], 'uncertain', unavailable)
+        self.assertEqual(self.ingestor.read_application_progression(sid), owner_state)
+        # Disconnect only this disposable owner's transport: the real broker now
+        # has no progression-read responder, rather than a fabricated response.
+        await self.intake._boundary.close()
+        await self.communication._boundary.flush()
+        unavailable = await submit({**original, 'decision_id': 'no-responder'})
+        self.assertEqual(unavailable['status'], 'uncertain', unavailable)
+        self.assertEqual(self.ingestor.read_application_progression(sid), owner_state)
+        self.assertEqual(self.controller.read_controller_state(instance_id='test', control=None).details['experiments'], history)
+
     async def test_ordered_protocol_reassessment_is_enforced_and_preserved(self):
         import json
         ws, _ = await self.browser()

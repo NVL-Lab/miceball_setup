@@ -226,8 +226,10 @@ def create_gui_app(*, servers, controller_id, client_id, origin, timeout_s, cata
                             raise ValueError("Protocol progression requires confirmed completion of the current operation")
                         retained = await submit("read_application_progression",
                             {} if operation == "start_launched_experiment" else {"decision": parameters["decision"]}, session_id, uuid4().hex)
+                        if retained.status == "rejected":
+                            raise ValueError(retained.error or "Application progression lookup rejected")
                         if retained.status != "succeeded":
-                            raise RuntimeError("Current Protocol progression is unconfirmed")
+                            raise RuntimeError(retained.error or "Current Protocol progression is unconfirmed")
                         if not retained.outcome["details"].get("previously_accepted", False):
                             parameters = prepare_protocol_action(snapshot, retained.outcome["details"]["decisions"],
                                                                  operation, parameters)
