@@ -2,6 +2,39 @@
 
 ## Decision 463 approved Protocol presentation (developer implementation; independent verification pending)
 
+The graphical follow-up groups Experiment name (ID) and duration in the initially
+expanded Experiment information section, followed by device settings and Storage
+budgets. Existing recording uses Completed's green treatment; Step-list status
+labels have no filled rectangles, and prerequisite explanations avoid duplicate
+locks. Compact shared supporting typography covers recording paths, picker labels,
+skip and reassessment explanations. A previous skip requiring reassessment is
+explicitly distinguished from a currently valid skip.
+
+A compact Protocol completion message below the list derives only from confirmed
+fulfillment of all included Steps. It disappears for unfinished, reassessment or
+unconfirmed progression, ignores excluded optional Steps and is absent in Free
+Mode. It neither stops the Session nor stores a completion flag. Shared parameter
+bindings, immutable executed configuration, authority and fulfillment actions are
+unchanged. Focused browser developer checks use controlled readbacks in both
+themes; independent graphical correction validation and separate audit remain pending.
+
+Retained ICC evidence before this follow-up comprises 85 original A-C, 17 original
+D01-D17, 52 corrected connected, 16 recovery/finalization-fence and 23 projection
+edge assertions: 193 successful assertions with overlapping regression coverage,
+not 193 distinct requirements. Connected functional validation passed, including
+refresh, takeover, reassessment, Normal Stop/release and subsequent Free Mode.
+Independently inspected Session Records retained five included Steps with four
+actual Experiments plus recording/skip/confirmation provenance for Protocol Session
+`f067e600bd7f4ef5a2858d310d82e3fe`, and one actual Experiment with empty plan and
+progression for Free Session `44cb47bc644f497d92d837e1e025a458`.
+
+During that validation an observed IPython event-loop lapse coincided with
+unconfirmed communication, Unknown services and disabled mutations. Resuming the
+loop recovered communication, retained Session/progression and mutation controls
+without refresh or service restart; subsequent Normal Stop/release succeeded.
+This is observed recovery, not proof of the precise interruption cause or complete
+synchronization evidence recovery. No communication correction is included.
+
 Select the first included Step for a new Session; hide Start Session after start.
 Keep unrestricted Step navigation independent of fulfillment styling: completed
 and existing recording green, explicit skip neutral grey with a distinct icon,

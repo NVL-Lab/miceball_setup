@@ -3,10 +3,10 @@ import {escapeText as escape} from './gui-presentation.js';
 export function openScientificInputPicker({nodes, read, confirm, isCurrent}) {
   const dialog = document.createElement('dialog');
   dialog.className = 'catalog-dialog scientific-input-dialog';
-  dialog.innerHTML = `<h2>Load existing recording</h2><p>Confirming Select file satisfies this Step; it does not execute an Experiment or Analysis.</p>
+  dialog.innerHTML = `<h2>Load existing recording</h2><p class="prototype-caption">Confirming Select file satisfies this Step; it does not execute an Experiment or Analysis.</p>
     <form data-input-location><button type="button" data-input-parent title="Parent directory" aria-label="Parent directory">↑</button><label>Current directory<input data-input-path></label><button type="submit" title="Open directory">Open</button></form>
-    <p data-input-node></p><div class="scientific-input-toolbar"><button type="button" data-input-roots ${nodes.length === 1 ? 'hidden' : ''}>Acquisition locations</button></div>
-    <div class="scientific-input-entries" role="group" aria-label="Files and directories"></div><button type="button" data-input-more hidden>Load more entries</button><p data-input-selection>No file selected.</p><p role="status" data-input-error></p>
+    <p class="prototype-caption" data-input-node></p><div class="scientific-input-toolbar"><button type="button" data-input-roots ${nodes.length === 1 ? 'hidden' : ''}>Acquisition locations</button></div>
+    <div class="scientific-input-entries" role="group" aria-label="Files and directories"></div><button type="button" data-input-more hidden>Load more entries</button><p class="prototype-caption" data-input-selection>No file selected.</p><p class="prototype-caption" role="status" data-input-error></p>
     <div class="catalog-dialog__actions"><button type="button" data-input-cancel>Cancel</button><button type="button" data-input-confirm class="dialog-button dialog-button--primary" disabled>Select file</button></div>`;
   document.body.append(dialog);
   const $ = selector => dialog.querySelector(selector);

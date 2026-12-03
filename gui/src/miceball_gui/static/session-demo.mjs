@@ -79,7 +79,7 @@ export function sessionStepView(state, step) {
     else if (record.fulfillment?.eligible && !record.fulfillment.fulfilled && ready && !['running', 'error'].includes(status)) status = 'ready';
   }
   const preparationLabel = state.connected && record.fulfillment?.blocked_by
-    ? `${record.fulfillment.reassessment ? 'Reassessment required · ' : ''}🔒 Waiting for Step ${executionSteps(state).findIndex(item => item.id === record.fulfillment.blocked_by) + 1}`
+    ? `${record.fulfillment.reassessment ? 'Reassessment required · ' : ''}Waiting for Step ${executionSteps(state).findIndex(item => item.id === record.fulfillment.blocked_by) + 1}`
     : state.connected && status === 'unavailable' && experiment
     ? experiment.configuration.participants.some(id => !devices.find(device => device.id === id)?.available)
       ? 'Inventory unconfirmed' : issues.length ? 'Configuration incomplete' : 'Required participants unavailable'

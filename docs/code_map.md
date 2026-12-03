@@ -37,7 +37,17 @@ result contract. Other runtime operations retain their prior error handling.
 The focused connected-backend regression uses real isolated NATS for conflict,
 exact/superseded retry, authority, unavailable-owner and missing-responder checks;
 injected reply loss covers transport exceptions without fabricating success.
-Independent ICC resumption, audit and closure remain pending.
+ICC subsequently reported successful connected validation, including the D18
+correction; the retained evidence and its limits are summarized in
+`gui_design_notes.md`. Separate audit and closure remain pending.
+
+The graphical follow-up reuses the shared parameter editor for initially expanded
+Experiment information and subsequent Storage budgets, shared supporting typography
+and unfilled Step status labels. `renderSession()` derives its compact completion
+message directly from confirmed included-Step fulfillment; no completion state or
+lifecycle action is added. `gui/tests/test_protocol_presentation.py` and its browser
+companion cover both-theme layout, working edits, read-only executed parameters,
+status/skip presentation and completion reconstruction using controlled readbacks.
 
 ## Local scientific inputs (Decision 462; developer implementation, independent verification pending)
 
@@ -3780,9 +3790,9 @@ C:\Users\Nuria\anaconda3\envs\miceball_setup\python.exe -B -m unittest -v tests.
 
 ## gui/src/miceball_gui/static/session-view.js
 
-- statusBadge: Renders a text-labeled and color-coded Session mock status indicator.
+- statusBadge: Renders a text-labeled Session status with distinct fulfillment, reassessment and prerequisite-blocking icons.
 - readinessRows: Renders selected-provider declaration coverage without asserting framework readiness.
-- renderSession: Renders Setup identity, the current protocol list and the selected-step preview using existing shared demo state.
+- renderSession: Renders Session identity, Protocol steps, selected-step preview and included-Step completion feedback from existing shared context and progression.
 - selectedStepMarkup: Renders state-dependent step information, simulated actions, mock outputs and history.
 - experimentConfigurationMarkup: Renders optional Experiment template loading, the current configuration summary and Session-only simulated launch controls.
 - experimentDeviceOption: Renders a checkbox backed by the shared physical-device participation list.
@@ -3871,7 +3881,7 @@ Adapter `null_description` is optional presentation metadata; nullable constrain
 and ordinary/administrative permissions remain authoritative and unchanged.
 Independent validation/audit remain pending; live inventory/classification
 discrepancies C/D remain evidence-gated, not speculatively corrected.
-- renderParameters: Renders the single Session-selected Experiment's working or read-only configuration and optional personal-template saving.
+- renderParameters: Renders the selected Experiment's working or read-only configuration as Experiment information, device settings and Storage budgets with existing template saving.
 - updateParameterWorking: Applies typed parameter input to shared working values while leaving participation selection in Session.
 
 ## gui/src/miceball_gui/static/output-panels.js

@@ -16,7 +16,7 @@ import { confirmStop } from './stop-confirmation.mjs';
 
 const panel = document.querySelector('#panel-session');
 const statusLabels = {
-  completed: ['✓', 'Executed · demo'], satisfied: ['✓', 'Satisfied using previous recording · demo'], ready: ['▶', 'Ready'], running: ['▶', 'Running'],
+  completed: ['✓', 'Executed · demo'], satisfied: ['✓', 'Existing recording · demo'], ready: ['▶', 'Ready'], running: ['▶', 'Running'],
   'needs-review': ['!', 'Reassessment required'], blocked: ['🔒', 'Blocked'], 'not-started': ['○', 'Not started'],
   unavailable: ['○', 'Unavailable'], error: ['!', 'Error'], skipped: ['↷', 'Skipped'],
   'stop-requested': ['○', 'Stop requested (demo)'],
@@ -67,9 +67,9 @@ templateConfirmation.querySelector('[data-confirm-template-load]').addEventListe
   renderSession();
 });
 
-function statusBadge(status, explanation = null) {
+function statusBadge(status, explanation = null, blocked = false) {
   const [icon, label] = statusLabels[status] || ['?', 'Unconfirmed'];
-  return `<span class="session-status status-${status}"><span aria-hidden="true">${icon}</span>${state.connected ? escape(explanation || label.replace(' · demo', '').replace('Executed', 'Completed')) : label}</span>`;
+  return `<span class="session-status status-${status}"><span aria-hidden="true">${blocked ? '🔒︎' : icon}</span>${state.connected ? escape(explanation || label.replace(' · demo', '').replace('Executed', 'Completed')) : label}</span>`;
 }
 
 function readinessRows(rows) {
@@ -84,6 +84,9 @@ export function renderSession() {
   const steps = executionSteps(state);
   const free = context.protocolId === null;
   const progress = sessionProgress(state);
+  const included = steps.filter(item => item.mandatory || context.included.includes(item.id));
+  const protocolCompleted = state.connected && state.activeSession && protocol && steps.length > 0
+    && !context.progressionUnconfirmed && included.every(item => progress.steps[item.id]?.fulfillment?.fulfilled === true);
   const step = steps.find(item => item.id === progress.selectedId);
   const identity = executionIdentity(state);
   const header = [
@@ -101,8 +104,9 @@ export function renderSession() {
         ${free ? `<p>Choose an application-supplied operation. There is no predefined checklist or required next step.</p><label>Scientific operation<select id="free-operation-choice">${freeOperationChoices(state).map(({operation, compatible, missing}) => `<option value="${escape(operation.id)}" ${compatible ? '' : 'disabled'}>${escape(operation.name)} · ${escape(operation.type)}${compatible ? ' · Capability-compatible' : ` · Missing ${escape(missing.join(', '))}`}</option>`).join('')}</select></label><p>Capability compatibility is not runtime readiness. ${state.connected ? 'Controller checks apply before acquisition.' : 'The existing illustrative checks apply before execution.'}</p><button type="button" data-prepare-free-operation ${state.activeSession ? '' : 'disabled'}>Prepare operation</button>${state.activeSession ? '' : '<p>Launch the Free Mode Session from Setup first.</p>'}` : ''}
         <ol class="session-protocol-list">${steps.map((item, index) => {
           const view = sessionStepView(state, item);
-          return `<li><button type="button" data-session-step="${escape(item.id)}" aria-pressed="${item.id === progress.selectedId}" class="${item.id === progress.selectedId ? 'is-selected' : ''}"><span class="session-step-number">${free ? '·' : `${index + 1}.`}</span><span class="session-step-copy"><strong>${escape(item.name)}</strong><small>${free ? `${escape(view.operation?.type || 'Operation')} · ${view.record.attempts?.length || 0} attempts · ${view.record.results.length} results` : escape(item.description || 'No description supplied.')}</small></span><span class="session-step-state">${statusBadge(view.stopPending ? 'stop-requested' : view.status, view.status === 'unavailable' ? view.preparationLabel : null)}${view.record.fulfillment?.blocked_by ? `<small>🔒 Waiting for Step ${escape(steps.findIndex(step => step.id === view.record.fulfillment.blocked_by) + 1)}</small>` : view.status === 'needs-review' ? `<small>Earlier Step updated${state.connected ? '' : ' (demo)'}</small>` : view.status === 'skipped' ? '<small>Optional step</small>' : ''}</span></button></li>`;
+          return `<li><button type="button" data-session-step="${escape(item.id)}" aria-pressed="${item.id === progress.selectedId}" class="${item.id === progress.selectedId ? 'is-selected' : ''}"><span class="session-step-number">${free ? '·' : `${index + 1}.`}</span><span class="session-step-copy"><strong>${escape(item.name)}</strong><small>${free ? `${escape(view.operation?.type || 'Operation')} · ${view.record.attempts?.length || 0} attempts · ${view.record.results.length} results` : escape(item.description || 'No description supplied.')}</small></span><span class="session-step-state">${statusBadge(view.stopPending ? 'stop-requested' : view.status, view.status === 'unavailable' ? view.preparationLabel : null, !!view.record.fulfillment?.blocked_by)}${view.record.fulfillment?.blocked_by ? `<small>Waiting for Step ${escape(steps.findIndex(step => step.id === view.record.fulfillment.blocked_by) + 1)}</small>` : view.status === 'needs-review' ? `<small>Earlier Step updated${state.connected ? '' : ' (demo)'}</small>` : view.status === 'skipped' ? '<small>Optional step</small>' : ''}</span></button></li>`;
         }).join('')}</ol>
+        ${protocolCompleted ? '<div class="protocol-completion" role="status"><strong class="status-completed">Protocol completed &mdash; well done!</strong><p class="prototype-caption">All included Steps are fulfilled.</p></div>' : ''}
         ${state.connected ? '<div class="session-context-links"><button type="button" data-start-session>Start Session</button><button type="button" data-release-session hidden>Retry Release</button></div><p role="status" data-session-closeout-feedback></p>' : ''}
         <button type="button" class="stop-session-demo" data-stop-session>Stop Session<small>${state.connected ? 'Controller Normal Stop' : 'Browser-local orderly Stop demonstration'}</small></button>
         ${state.connected ? '<button type="button" data-live-session-kill disabled>Kill Session…</button>' : ''}
@@ -130,7 +134,7 @@ function selectedStepMarkup(state, protocol, step) {
   const operationType = operation?.type || 'Unsupported operation';
   const location = protocol ? `Step ${protocol.steps.indexOf(step) + 1} of ${protocol.steps.length}` : `Free Mode · ${operationType} · ${step.id}`;
   const capabilities = values => values.length ? values.map(escape).join(', ') : 'None';
-  if (view.experiment) return `<div class="session-selected-heading"><div><p>${escape(location)}</p><h3>${escape(step.name)}</h3></div>${statusBadge(view.stopPending ? 'stop-requested' : view.status, view.preparationLabel)}</div>
+  if (view.experiment) return `<div class="session-selected-heading"><div><p>${escape(location)}</p><h3>${escape(step.name)}</h3></div>${statusBadge(view.stopPending ? 'stop-requested' : view.status, view.preparationLabel, !!record.fulfillment?.blocked_by)}</div>
     <p class="session-step-description">${escape(step.description || 'No description supplied.')}</p>
     ${experimentConfigurationMarkup(step, view)}
     ${recordingSelectionMarkup(record, view)}
@@ -234,11 +238,11 @@ function progressionMarkup(step, record, launch = '') {
   const input = fulfillment?.input || record.progressionDecision?.input;
   const location = input?.reference?.path || (typeof input?.reference === 'string' ? input.reference : input ? stringifyConfiguration(input.reference) : '');
   return `<fieldset class="session-progression-actions" data-progression-occurrence="${escape(step.id)}" ${blocked ? 'disabled' : ''}>
-    ${fulfillment?.reassessment ? '<p class="reassessment-notice">Reassessment required. Confirm the previous fulfillment or choose another permitted action.</p>' : ''}
-    ${fulfillment?.blocked_by ? `<p class="step-blocker">&#128274; Waiting for Step ${escape(executionProtocol(state).steps.findIndex(item => item.id === fulfillment.blocked_by) + 1)}</p>` : ''}
+    ${fulfillment?.reassessment ? '<p class="reassessment-notice prototype-caption"><span class="status-needs-review">Reassessment required. Confirm the previous fulfillment or choose another permitted action.</span></p>' : ''}
+    ${fulfillment?.blocked_by ? `<p class="step-blocker prototype-caption">Waiting for Step ${escape(executionProtocol(state).steps.findIndex(item => item.id === fulfillment.blocked_by) + 1)}</p>` : ''}
     <div class="session-action-buttons">${fulfillment?.reassessment ? `<button type="button" class="confirm-step" data-progression="confirmed" ${fulfillment.eligible ? '' : 'disabled'}>Confirm Step</button>` : ''}${launch}<button type="button" data-load-existing-recording ${fulfillment?.eligible ? '' : 'disabled'}>${input ? 'Change recording' : 'Load existing recording'}</button>
     ${!step.mandatory ? `<button type="button" data-progression="${undoSkip ? 'clear' : 'skipped'}" ${fulfillment?.eligible || undoSkip ? '' : 'disabled'}>${undoSkip ? 'Undo skip' : 'Skip Step'}</button>` : ''}</div>
-    ${input ? `<div class="existing-recording-decision ${fulfillment?.reassessment ? 'requires-reassessment' : ''}"><strong>${fulfillment?.reassessment ? 'Previous recording · reassessment required' : 'Using existing recording'}</strong><p>${escape(input.provenance?.name || location.split(/[\\/]/).at(-1))}</p><p class="recording-location" title="${escape(location)}">${escape(location)}</p><button type="button" data-progression="clear">Clear selection</button><small>Clearing does not delete the scientific file. Satisfaction is not scientific execution.</small></div>` : fulfillment?.outcome === 'skipped' ? `<p class="skipped-confirmation">↷ Step explicitly skipped.${fulfillment.reassessment ? ' <button type="button" data-progression="clear">Undo skip</button>' : ''}</p>` : ''}</fieldset>`;
+    ${input ? `<div class="existing-recording-decision ${fulfillment?.reassessment ? 'requires-reassessment' : ''}"><strong class="${fulfillment?.reassessment ? 'status-needs-review' : 'status-completed'}">${fulfillment?.reassessment ? 'Previous recording · reassessment required' : 'Using existing recording'}</strong><p>${escape(input.provenance?.name || location.split(/[\\/]/).at(-1))}</p><p class="recording-location prototype-caption" title="${escape(location)}">${escape(location)}</p><button type="button" data-progression="clear">Clear selection</button><p class="prototype-caption">Clearing does not delete the scientific file. Satisfaction is not scientific execution.</p></div>` : fulfillment?.outcome === 'skipped' ? `<p class="skipped-confirmation prototype-caption"><span class="${fulfillment.reassessment ? 'status-needs-review' : ''}">${fulfillment.reassessment ? 'Previously skipped · reassessment required' : 'Step skipped.'}</span>${fulfillment.reassessment ? ' <button type="button" data-progression="clear">Undo skip</button>' : ''}</p>` : ''}</fieldset>`;
 }
 
 function attemptHistoryMarkup(record) {

@@ -19,10 +19,10 @@
 .session-step-copy small, .session-step-state > small { display: block; margin-top: 5px; color: var(--ink-600); font-size: 10px; line-height: 1.5; }
 .session-status { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 600; line-height: 1.5; }
 .session-status > span, .readiness-mark { display: inline-grid; place-items: center; flex: 0 0 20px; width: 20px; height: 20px; border: 1px solid currentColor; border-radius: 50%; font-size: 12px; }
-.status-completed { color: #21814c; }
+.status-completed, .status-satisfied { color: #21814c; }
 .status-ready, .status-running { color: #236dd0; }
-.status-needs-review { color: #96670a; }
-.status-not-started, .status-unavailable, .status-skipped { color: var(--ink-600); }
+.status-needs-review { color: #a45c0b; }
+.status-not-started, .status-unavailable, .status-skipped, .status-blocked { color: var(--ink-600); }
 .status-error { color: #ba3d43; }
 .session-selected-heading { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
 .session-selected-heading p { margin: 0 0 6px; font-size: 12px; color: var(--ink-500); }
@@ -60,7 +60,9 @@
 .session-output li { margin-bottom: 9px; }
 .session-output li span { display: block; }
 #free-operation-choice { display: block; width: 100%; min-width: 0; max-width: 100%; min-height: 36px; padding: 8px; margin: 8px 0; border: 1px solid #aebdce; border-radius: 6px; background: var(--surface); color: var(--ink-900); font: inherit; font-size: 12px; }
-.status-satisfied { color: var(--ink-600); white-space: normal; max-width: 180px; }
+.status-satisfied { white-space: normal; max-width: 180px; }
+.protocol-completion { margin: 14px 0; }
+.protocol-completion strong { display: block; font-size: 12px; margin-bottom: 4px; }
 .recording-context { margin: 12px 0; overflow-wrap: anywhere; }
 .experiment-device-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .experiment-device-row .experiment-device-option { flex: 1; }
@@ -76,7 +78,7 @@
 .session-context-links { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; max-width: 65%; }
 html[data-theme="dark"] #panel-session { background: transparent; background-image: none; }
 html[data-theme="dark"] .session-protocol-list button.is-selected { background: #263c54; border-left-color: #739bc7; }
-html[data-theme="dark"] .status-completed { color: #84c89b; }
+html[data-theme="dark"] .status-completed, html[data-theme="dark"] .status-satisfied { color: #84c89b; }
 html[data-theme="dark"] .status-ready, html[data-theme="dark"] .status-running { color: #9abde8; }
 html[data-theme="dark"] .status-needs-review { color: #e1c071; }
 html[data-theme="dark"] .status-error { color: #f0a0a5; }

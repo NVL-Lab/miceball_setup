@@ -33,7 +33,7 @@ html[data-runtime="connected"] .section-panel summary {
 }
 html[data-runtime="connected"] .section-panel summary::marker { color: var(--ink-600); }
 html[data-runtime="connected"] .section-panel summary h3 { margin: 0; }
-html[data-runtime="connected"] .section-panel label { font-size: 12px; line-height: 1.4; }
+html[data-runtime="connected"] :is(.section-panel, .scientific-input-dialog) label { font-size: 12px; line-height: 1.4; }
 html[data-runtime="connected"] .section-panel :is(.prototype-caption, .view-notice, .services-muted, .output-caption) {
   font-size: 11px; line-height: 1.5; color: var(--ink-600);
 }
@@ -45,24 +45,18 @@ html[data-runtime="connected"] .section-panel :is(.prototype-caption, .view-noti
 .session-progression-actions .session-action-buttons { display: flex; gap: 8px; flex-wrap: wrap; width: 100%; }
 .session-progression-actions .session-action-buttons > button { flex: 1 1 130px; min-width: 0; }
 .session-card .session-progression-actions button.confirm-step { background: #fff0d7; color: #874500; border-color: #bf7b24; }
-.reassessment-notice, .session-status.status-needs-review { color: #a45c0b; background: #fff0d7; }
-html[data-theme="dark"] .session-status.status-needs-review { color: #ffd08b; background: #473319; }
-.session-status.status-skipped, .session-status.status-blocked { color: var(--ink-600); background: var(--line); }
-.step-blocker, .reassessment-notice { padding: 8px; font-size: 12px; }
-.existing-recording-decision { margin-top: 14px; border: 1px solid var(--line); border-radius: 6px; padding: 12px; font-size: 13px; }
-.existing-recording-decision strong { color: #228346; }
-.existing-recording-decision.requires-reassessment strong { color: #a45c0b; }
+.session-progression-actions > .prototype-caption { margin: 10px 0; }
+.existing-recording-decision { margin-top: 14px; border: 1px solid var(--line); border-radius: 6px; padding: 12px; font-size: 12px; line-height: 1.5; }
 .existing-recording-decision .recording-location { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .existing-recording-decision p { overflow-wrap: anywhere; margin: 6px 0; }
-.existing-recording-decision small { display: block; margin-top: 6px; }
 .scientific-input-dialog { width: min(680px, calc(100vw - 40px)); box-sizing: border-box; border: 1px solid var(--line); padding: 20px; border-radius: 8px; background: var(--surface); color: var(--ink-900); max-height: calc(100vh - 40px); overflow: auto; }
 .scientific-input-dialog h2 { margin: 0; font-size: 16px; }
-.scientific-input-dialog p { margin: 12px 0; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.scientific-input-dialog p { margin: 10px 0; overflow-wrap: anywhere; }
 .scientific-input-dialog button { min-height: 34px; border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; font: inherit; font-size: 12px; cursor: pointer; }
 .scientific-input-dialog button:not(.dialog-button--primary) { color: var(--ink-900); background: var(--surface); }
 .scientific-input-dialog button:disabled { cursor: default; opacity: .6; }
 .scientific-input-dialog form { display: flex; align-items: end; gap: 8px; }
-.scientific-input-dialog label { flex: 1; min-width: 0; }
+.scientific-input-dialog label { flex: 1; min-width: 0; display: grid; gap: 7px; color: var(--ink-600); }
 .scientific-input-dialog input { width: 100%; box-sizing: border-box; min-width: 0; border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: inherit; font-size: 12px; background: var(--surface); color: var(--ink-900); }
 .scientific-input-toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .scientific-input-entries { height: 280px; overflow: auto; border: 1px solid var(--line, #cbd5e1); }

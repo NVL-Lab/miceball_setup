@@ -37,6 +37,8 @@ try {
     await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
     const bounds = await modal.boundingBox();
     assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+    assert.equal(await modal.locator('label').evaluate(element => getComputedStyle(element).fontSize), '12px');
+    assert.equal(await modal.locator('[data-input-selection]').evaluate(element => getComputedStyle(element).fontSize), '11px');
     if (process.env.LAB_SYNC_GUI_EVIDENCE_DIR) await page.screenshot({path: `${process.env.LAB_SYNC_GUI_EVIDENCE_DIR}/scientific-input-${theme}-${width}.png`, fullPage: true});
   }
   await modal.locator('[data-input-confirm]').click();
