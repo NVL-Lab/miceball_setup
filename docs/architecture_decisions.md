@@ -5014,6 +5014,10 @@ or an equivalent representation.
 
 **Status:** Accepted
 
+**Subsequently qualified by Decision 464:** Configured periodic cadence applies
+when timing-dependent activity or an established timing obligation requires
+AcquisitionNode synchronization, not from Session membership alone.
+
 Synchronization cadence is configurable.
 
 Missed-synchronization tolerance and drift/correction thresholds are configurable.
@@ -5359,6 +5363,10 @@ We explicitly decided not to store a mapping identifier on every acquired row.
 ## Decision 171: SynchronizationManager creates SynchronizationObservation evidence
 
 **Status:** Accepted
+
+**Subsequently qualified by Decision 464:** Periodic local-time reporting and
+assessment are activity-scoped; on-demand synchronization and continuous
+SynchronizationManager-owned Session Time remain available.
 
 AcquisitionNode does not produce SynchronizationObservation evidence.
 
@@ -11083,6 +11091,10 @@ Q022, Q024, Phase 16 and M015 remain OPEN.
 
 **Status:** Accepted
 
+**Subsequently qualified by Decision 464:** Periodic assessment/renewal follows
+actual timing-dependent activity and obligations, rather than every reserved node
+throughout the Session. Mapping validity and measurement authority are unchanged.
+
 SynchronizationManager establishes node-specific mappings using sufficient
 measured cross-clock exchanges, accounting for network delay, variability and
 uncertainty. Initial mappings may use an explicit, conservatively bounded
@@ -11231,6 +11243,12 @@ Q019 remains CLOSED; Q022, Q024, Phase 16 and M015 remain OPEN.
 ## Decision 381: Synchronization readiness and degraded timing use existing policy authority
 
 **Status:** Accepted
+
+**Subsequently qualified by Decision 464:** Preserve initial Session acquisition
+readiness and fresh synchronization admission for each timing-dependent activity.
+Periodic assessment is activity-scoped; idle mapping expiry alone is not an
+operational/scientific failure, and operational readiness is distinct from mapping
+validity. Historical W056 validation below retains its original scope.
 
 Require acceptable synchronization at Session acquisition readiness and before
 each Experiment. Perform configurable periodic synchronization-quality
@@ -12074,6 +12092,11 @@ Presentation proposals remain in [GUI design notes](gui_design_notes.md).
 
 **Status:** Accepted
 
+**Subsequently qualified by Decision 465:** Protocols and reusable Steps own
+scientific structure, not execution parameter values. Session Templates save
+per-occurrence execution configurations; one current Parameters workspace owns
+editable values. Earlier contextual/intermediate loading interpretations are superseded.
+
 **Reusable-step clarification:** Decision 429 distinguishes immutable saved
 scientific step definitions from editable working steps and protocol occurrences.
 Application ownership remains unchanged; the template rules are not step-editing
@@ -12487,6 +12510,11 @@ without changing existing scientific-record ownership.
 
 **Status:** Accepted
 
+**Subsequently clarified by Decision 465:** Session Templates capture the complete
+configured procedure; standalone Experiment Templates remain explicit sources for
+applicable values in the same workspace. Laboratory immutability, personal ownership
+and explicit saving remain unchanged; the parameter-ownership division is resolved.
+
 **Scope clarification:** Decision 429's saved reusable steps are distinct from
 these templates. Every saved step, including a personal definition, is immutable;
 this does not change the personal-template editing rules below.
@@ -12511,6 +12539,11 @@ component is selected here.
 ## Decision 411: Historical execution configuration is independent of templates and working edits
 
 **Status:** Accepted
+
+**Subsequently clarified by Decision 465:** One current editable workspace is
+distinct from immutable initial Session preparation and accepted Experiment captures.
+Working edits during acquisition cannot change execution or history; repetition
+uses current values rather than copying historical configuration.
 
 **Subsequent clarification:** Decision 427 explicitly removes any full immutable
 protocol-snapshot/versioning requirement. The selected name remains in fixed
@@ -12987,6 +13020,11 @@ does not close G5 or any broader deployment milestone.
 
 **Status:** Accepted
 
+**Subsequently clarified by Decision 465:** Accepted Session configuration, device
+pool and fixed procedure remain immutable. Retained initial Step configurations
+are not another editable owner; the same current Parameters workspace is used
+before and during the Session.
+
 **Protocol-association clarification:** Decision 427 explicitly supersedes an
 earlier fixed-protocol-snapshot requirement/interpretation. Complete accepted
 Session configuration includes the selected protocol name, not a required copy
@@ -13088,6 +13126,11 @@ configuration readback and initial-record preservation; do not restart this work
 ## Decision 425: Consolidated GUI operation, control, visualization and notification contracts
 
 **Status:** Accepted
+
+**Subsequently qualified by Decision 465:** Current Step working parameters may
+be edited during acquisition, including executing, future and previous Steps.
+Executed snapshots remain read-only; navigation no longer selects an editable
+configuration owner. Controller authority, admission and View Only remain unchanged.
 
 **Subsequent layout/storage clarification:** Decision 431 adds Storage as the
 seventh permanent tab, before Services, and accepts whole-Session collection and
@@ -13402,6 +13445,11 @@ details.
 
 **Status:** Accepted
 
+**Subsequently qualified by Decision 465:** Protocols own procedure and requirements,
+not execution parameter values. Per-occurrence working values belong to one
+Parameters workspace and saved configurations to Session Templates. Fixed active
+procedure, participation, capability and scientific-input contracts are preserved.
+
 **Subsequently qualified by Decision 462:** Current scientific input access is
 local to the designated execution computer, with explicitly requested
 Controller-mediated node filesystem navigation and support for external inputs.
@@ -13575,6 +13623,10 @@ or milestone is closed by this documentation synchronization.
 
 **Status:** Accepted
 
+**Subsequently clarified by Decision 465:** Saved reusable Steps contain scientific
+structure and requirements, not execution parameter values. Their immutability,
+copy-based structural customization and independent occurrence identities remain.
+
 This records the explicitly user-accepted LLC clarification concerning reusable
 scientific protocol steps. It supplements Decisions 399-400, 410-411 and 427-428,
 preserving historical decisions and their implementation/validation evidence.
@@ -13623,6 +13675,11 @@ performed here.
 ## Decision 430: Protocol Mode fixes the active procedure while Free Mode selects operations within a fixed Session device pool
 
 **Status:** Accepted
+
+**Subsequently qualified by Decision 465:** Protocol Mode has independent current
+values for each occurrence; Free Mode has one editable Experiment configuration.
+Preparing/repeating identifies those values without loading or copying another
+editable configuration. Fixed procedure/device-pool and lifecycle rules are unchanged.
 
 **Subsequently qualified by Decision 460:** The application-owned fixed procedure
 and minimal progression information must survive GUI reconnection through existing
@@ -14988,6 +15045,12 @@ the observed distributed Jetson launch failure or claim implementation validatio
 
 **Status:** Accepted
 
+**Subsequently superseded in parameter ownership by Decision 465:** The contextual
+editable resolver model below is replaced by one current configured procedure,
+with all Step configurations directly editable in Parameters. Durable backend
+catalogs, cooperative template ownership, existing persistence and service boundaries
+remain authoritative. This is a functional ownership correction, not relabeling.
+
 This records the explicitly user-accepted LLC handoff for GUI Parameters,
 Persistent Catalogs and GUI Service Integration. It supplements Decisions 409-412,
 424-431 and 433. Historical decisions remain preserved; only the conflicting
@@ -15968,6 +16031,12 @@ and correctly owned. This observation is not verification of automatic mounting.
 **Status:** Accepted; bounded implementation developer-tested;
 independent validation and audit pending.
 
+**Subsequently clarified by Decision 465:** Initial execution-relevant Step values
+retained in accepted preparation remain immutable. Reconstruction initializes
+applicable missing working configuration through existing mechanisms, but readback
+cannot replace current editable values with those initial or executed snapshots.
+Procedure/occurrence identity and progression retention remain unchanged.
+
 This records the explicitly user-accepted LLC clarification, Active Protocol
 reconstruction and minimal Session progression metadata. It narrowly qualifies
 Decisions 427 and 430 and preserves Decisions 411, 412, 424, 426, 429, 449 and 452.
@@ -16196,6 +16265,12 @@ closure is claimed.
 **Status:** Accepted; final local-browsing clarification synchronized;
 bounded developer implementation present, independent validation/audit pending.
 
+**Naming/repetition qualified by Decision 465:** Protocol Experiment names derive
+from the original Step name; Free Mode names and proposed repeat names remain
+editable. Use collision-free underscore repeat suffixes, not hyphen suffixes or
+historical parameter copying. Independent identities, storage safety, historical
+records and the local scientific-input contracts below remain unchanged.
+
 This records the explicitly experimenter-accepted LLC architecture conveyed in the
 ICC local scientific input selection and execution handoff. It supplements
 Decisions 400, 403, 411, 427-428, 430 and 460-461 without reopening their ownership,
@@ -16338,6 +16413,11 @@ progression persistence or lifecycle mechanism is authorized by these refinement
 **Status:** Accepted; developer implementation present; independent validation,
 audit and closure pending.
 
+**Compatibility clarification (Decision 465):** Editing any current Step values,
+including during acquisition, neither executes nor fulfills a Step and does not
+trigger reassessment. Preparation/repetition no longer copy parameter values;
+the ordered eligibility and downstream reassessment rules below remain unchanged.
+
 This records the explicitly accepted LLC ordered-progression handoff, qualifying
 Decisions 400, 411, 427-428, 430 and 460 without changing Controller authority,
 Decision 461 communication or Decision 462 local-input ownership.
@@ -16378,7 +16458,201 @@ Analysis remains deferred. Independent validation, audit and closure are pending
 
 ---
 
+## Decision 464: Periodic AcquisitionNode synchronization follows timing-dependent activity
+
+**Status:** Accepted; architecture synchronized before implementation. Focused
+implementation assessment is authorized; implementation, independent validation,
+audit and closure remain pending.
+
+This records the explicitly user-accepted LLC activity-scoping clarification.
+It narrowly qualifies Decisions 156, 171, 379 and 381 wherever periodic reporting,
+assessment or readiness could imply continuous synchronization of every Session
+member. Decisions 150, 158, 169-175, 366, 380 and 395 otherwise retain their timing
+ownership, evidence, publication, mapping and autonomous-deadline guarantees.
+Earlier implementation and validation records remain historical evidence within
+their recorded scopes, not validation of this clarification.
+
+SynchronizationManager maintains continuous authoritative Session Time throughout
+the Session. Preserve existing initial Session synchronization readiness. Before
+Experiment acquisition, establish acceptable current synchronization for its
+participating AcquisitionNodes. During acquisition, perform configured periodic
+synchronization assessments and mapping renewal for those participating nodes.
+Reserved but nonparticipating nodes do not require periodic synchronization merely
+because they belong to the Session.
+
+Outside Experiments, synchronize only when another established timing-dependent
+activity or timing obligation requires it; suspend periodic assessments when no
+such requirement exists. Expiry of a mapping during inactivity is not itself a
+scientific or operational failure. Operational readiness and current mapping
+validity remain distinguishable. Before subsequent timing-dependent activity,
+satisfy the existing synchronization admission requirements; idle suspension is
+not permission to acquire with an expired or unacceptable mapping.
+
+Preserve historical timing evidence, mapping provenance, degraded timing behavior,
+autonomous local Experiment deadlines and confirmed closeout obligations.
+Suspending periodic measurement must not interrupt outstanding required evidence
+publication or substitute broker PubAck for Ingestor acceptance or preservation.
+No timing evidence is discarded because an interval was idle.
+
+Reuse existing services, NATS communication boundaries, configuration parameters
+and SynchronizationManager authority. Do not add lifecycle states, clock
+authorities, scheduling services or synchronization enable/disable parameters.
+Do not implement this clarification by increasing assessment intervals or maximum
+mapping age, weakening quality thresholds or suppressing required readiness
+communication. The objective is removal of unnecessary synchronization activity,
+not zero idle NATS traffic. Existing adaptive estimation and offline reconstruction
+remain accepted and are not reopened absent a demonstrated incompatibility.
+
+---
+
+## Decision 465: One editable Parameters workspace configures the procedure; Session Templates own saved execution values
+
+**Status:** Explicitly accepted by the experimenter following GUI discussion and
+HLC/LLC reconciliation; synchronized 2026-12-03. Documentation synchronization and
+focused source assessment only. Implementation, independent ICC validation,
+independent Codex audit and closure remain pending.
+
+The accepted central requirement is: **Configure each Step directly, save the entire
+prepared procedure when desired, and execute using the Step's current values without
+intermediate loading or parameter copies.** The earlier proposal to load individual
+Step configurations into an intermediate parameter editor is superseded. This
+replaces contextual editable ownership, not merely contextual presentation labels.
+
+### Configuration ownership and editing
+
+Protocols define scientific procedure, ordered stable Step occurrences, scientific
+operations, capabilities and applicable procedural requirements. Reusable Step
+definitions contain reusable scientific structure and requirements. Neither owns
+execution parameter values. Session Templates save a configured implementation of
+a Protocol, including per-occurrence execution values and existing applicable
+Session preparation, optional-Step selections and device preferences.
+
+Maintain one current editable Parameters workspace before and during a Session.
+Protocol Mode contains independently editable values for every Step occurrence;
+the same device can have different values in different Steps. Free Mode contains
+one editable Experiment configuration. There are no separate editable Setup and
+active-Session owners, duplicate editable Step configurations, intermediate editable
+Experiment configurations, navigation-dependent ownership/context selectors or
+automatic synchronization between editable copies.
+
+Selecting, inspecting, preparing or repeating a Step does not load, copy or reset
+its values. Preparation identifies the applicable current configuration; repetition
+uses current values without restoring Session Template defaults, copying historical
+executions or borrowing another Step's values. Explicit applicable template loading
+and ordinary experimenter edits are the value-changing operations.
+
+Current working values for executing, future and previous Steps remain editable
+during acquisition under existing Controller authority and View Only restrictions.
+Editing does not configure hardware. A Baseline admitted at 30 fps continues at
+30 fps and retains that historical configuration even if its working value becomes
+60 fps; a subsequent repetition uses the current 60 fps value.
+
+Accepted Session configuration, initial preparation, fixed procedure and Session
+device pool remain immutable. Initial retained Step configurations are not another
+editable owner. Each Experiment independently captures the actual applicable values
+for its execution. Later edits, including during pending admission, cannot modify
+the submitted request, accepted configuration, acquisition or historical records.
+Decision 463 progression, repeat eligibility, fulfillment, provenance and downstream
+reassessment remain unchanged; parameter editing alone triggers none of them.
+
+### Explicit templates and existing persistence
+
+Select a Protocol, explicitly load an applicable Session Template or initialize
+through the simplest existing default mechanisms, configure all Steps directly,
+review the complete procedure and explicitly save it as a Session Template when
+desired. Saving captures the whole configuration without sequential per-Step loads
+or saves and without a separate template editor. Loading does not change the saved
+template. Ordinary edits, preparation, execution and repetition never auto-save.
+Preserve Decision 410 laboratory-reference immutability and personal ownership.
+Standalone Experiment Templates remain explicit sources of applicable values in
+the same workspace, not another editable workspace.
+
+Preserve compatible existing persistence. Navigation, historical inspection and
+Controller reconciliation do not overwrite existing working values. Temporary
+disconnection/reconnection does not reset an available workspace. Existing accepted
+Session/Experiment reconstruction remains distinct from unsaved working edits;
+there is no new requirement to retain unsaved edits after complete GUI closure.
+Do not add working databases, local persistence layers, configuration journals,
+synchronization services, automatic saving or template-versioning infrastructure.
+
+The experimenter explicitly permits obsolete development catalogs to be changed
+or recreated. Correct the catalog schema directly: remove execution values from
+Protocols/reusable Steps and store saved per-occurrence values in Session Templates.
+Update affected development fixtures, example catalogs and tests. Do not add legacy
+adapters, dual-format readers, automatic migrations or compatibility wrappers, or
+retain obsolete ownership for compatibility. Identify and communicate required
+development catalog recreation before connected validation. This does not authorize
+deleting/rewriting accepted Sessions, historical Experiments or scientific artifacts.
+
+### Submission, participation, estimation and naming
+
+Reuse existing Controller commands and framework configuration representation.
+Resolve the applicable current Step/Free Mode values and existing participation,
+capture an independent request and submit through existing admission, synchronization,
+capacity and NATS paths. Preserve actual accepted configuration with scientific history.
+Retain nonparticipating-device overrides and output choices in working values while
+submitting only applicable participating-device settings and outputs. Do not reintroduce
+participation checkboxes into Parameters.
+
+Estimate from applicable current values, retaining existing association, invalidation
+and delayed-result rejection. One Step's result cannot be mistaken for another's,
+and actual admission uses the captured submission. Displaying every Step does not
+authorize continuous estimation for all visible Steps; keep communication bounded.
+
+In Protocol Mode, automatically derive the initial Experiment name from the Step
+name without a separate editable Experiment-name control. Repetitions derive from
+the original Step name: `baseline`, `baseline_repeat`, `baseline_repeat_2`, etc.
+In Free Mode, retain an editable Experiment name and propose an editable collision-free
+repeat name from the original name: `test`, `test_repeat`, `test_repeat_2`, etc.
+Do not accumulate suffixes such as `baseline_repeat_repeat`. Assess duplicate Step
+names, existing suffixes, collisions and invalid path characters. Preserve independent
+Step/execution identities, collision prevention, storage safety and provenance;
+never rename historical Experiments/artifacts. Reuse existing identity mechanisms,
+not a naming service or registry.
+
+### Approved Parameters presentation and scope
+
+Present the complete configured procedure in Protocol order with distinct Step
+sections, Step number/name and immediately adjacent editable duration. Device
+groups form compact columns with vertical parameters. Pack whole Steps side by
+side where they fit, keeping each Step's devices together; move a nonfitting next
+Step to the next row and wrap internal device columns only when that Step itself
+exceeds available capacity. Target approximately four or five device columns per
+desktop row; breakpoints/minimum widths are implementation details. Steps without
+configurable devices have no artificial empty device sections.
+
+Free Mode uses equivalent compact device columns with editable name/duration and
+no artificial Step numbering/names. Preserve supported types, units, validation,
+overrides and scientific outputs, explicit complete Session Template saving and
+View Only restrictions. No Session-level parameters belong in this workspace;
+existing Session configuration stays in its appropriate existing interface. Remove
+redundant contextual editing controls. Do not redesign the sidebar, unrelated tabs
+or global styles, invent device settings from illustrative examples, or compensate
+for obsolete complexity with explanatory messages. See
+[approved graphical requirements](gui_design_notes.md#decision-465-approved-parameters-workspace-accepted-not-implemented).
+
+This narrowly qualifies Decisions 399, 410-411, 424-425, 427, 429-430, 449, 460 and
+462; Decision 463 enforcement is preserved. No new service, lifecycle state,
+configuration/clock authority, unnecessary communication or new persistence is
+authorized. Decision 464 synchronization and the unresolved Normal Stop preservation
+failure remain independent. Parts A (ownership/schema), B (execution/reconciliation)
+and C (presentation) are implementation subdivisions, not architectural layers or
+authorization to retain temporary duplicate owners. Final functional and graphical
+behavior requires joint verification across the eight LLC validation groups:
+ownership, templates, execution/repetition, naming, estimates/participation,
+reconciliation/history, graphical behavior and directly affected regressions.
+
+---
+
 # Accepted Architectural Principles
+
+Decision 465 replaces contextual editable parameter owners with one configured
+procedure workspace, saved per-occurrence Session Template values and independent
+immutable execution captures; working edits during acquisition do not affect execution.
+
+Decision 464 scopes periodic AcquisitionNode synchronization to timing-dependent
+activity and outstanding timing obligations, preserving continuous Session Time,
+initial synchronization, fresh admission, evidence publication and closeout.
 
 Decision 463 requires linear included-Step fulfillment order and explicit
 downstream reassessment after upstream changes, with application-owned enforcement

@@ -1,5 +1,56 @@
 # Future GUI Design Notes
 
+## Decision 465 approved Parameters workspace (accepted, not implemented)
+
+Decision 465 replaces navigation-dependent editable ownership with one current
+configured procedure before and during a Session. The 2026-12-03 experimenter
+reference image illustrates Parameters content, not a replacement sidebar, new
+Home/Results tabs or new scientific device definitions.
+
+Protocol Mode displays all Steps in order, each in a distinct bounded section.
+Keep its number and existing name together with an immediately adjacent compact
+duration control, not at the far end of empty space. There is no separately
+editable Protocol Experiment name. Each applicable device has a column of vertical
+parameter controls with existing supported types, units, validation, overrides and
+scientific outputs. Illustrative Camera/Imaging/Stimulation/Reward values in the
+mockup do not establish actual adapter capabilities or defaults.
+
+Pack whole Step sections side by side when they fit, preserving order and keeping
+each Step's devices together. Move a next nonfitting Step to a new row. Wrap device
+columns inside a Step only when that Step itself exceeds available column capacity.
+Approximately four or five device columns per desktop row is a target; exact
+breakpoints and widths are implementation choices. Preserve clear Step boundaries,
+compact readable controls, narrow-layout usability and both themes. Steps without
+configurable devices do not acquire empty artificial device panels.
+
+Free Mode has equivalent compact device columns, editable Experiment name and
+duration, without artificial Step names/numbers. Do not reintroduce participation
+checkboxes in Parameters. Keep existing participation mechanisms and retain settings
+for nonparticipants without submitting them as participating configuration.
+
+Provide explicit complete Session Template saving using the existing catalog
+mechanisms, not sequential per-Step loading/saving or a separate template editor.
+Standalone Experiment Templates remain explicit applicable value sources. Remove
+context selectors and redundant contextual editing controls; ordinary navigation,
+history and preparation never load/reset parameters. Current values remain editable
+during acquisition while submitted/accepted execution captures stay immutable.
+There are no Session-level parameters in this workspace; preserve their appropriate
+existing interface. Existing View Only and administrative authority rules remain.
+
+Preserve the existing sidebar, unrelated tabs and global styles. Do not use extra
+explanatory paragraphs to compensate for obsolete ownership complexity. Development
+catalogs may be recreated explicitly; no legacy adapters or new working persistence,
+automatic template saving, synchronization mechanism or template versioning is
+authorized. Unsaved edits need not survive complete GUI closure.
+
+Implementation and focused tests are not yet authorized. Final developer and
+independent validation must jointly cover ownership; complete Session Templates
+and lab/personal permissions; execution/repetition with edits during pending
+admission and acquisition; naming/collisions/path safety; scoped estimates and
+participation; reconnect/history integrity; approved desktop/narrow graphical
+behavior; and directly affected authority, lifecycle, acquisition, preservation
+and Decision 463 progression regressions. No validation or closure is claimed.
+
 ## Decision 463 approved Protocol presentation (developer implementation; independent verification pending)
 
 The subsequent parameter-preparation correction removes the Parameters-only

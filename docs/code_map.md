@@ -1,5 +1,95 @@
 # Code Map
 
+## Parameters ownership correction (Decision 465; assessment only)
+
+Accepted architecture and graphics are synchronized; production/tests are unchanged.
+The former intermediate-loading proposal is superseded. Current source mechanisms
+below are assessment facts, not the new implementation or validation evidence.
+
+- `parameter-context.selectParameterContext/resolveParameterContext`: Currently choose Setup, Step-draft, Session or historical Experiment ownership; remove navigation-dependent editable resolution rather than wrapping it.
+- `experiment-demo.experimentView/updateExperiment`: Currently initialize/mutate per-record `experiment.working` and select it versus executed attempts using `editing`/running state; consolidate editable values into one current occurrence/Free Mode workspace while retaining immutable execution records.
+- `experiment-demo.prepareExperimentRepeat`: Currently copies historical values, merges retained nonparticipant fields/outputs, resets the comparison baseline and generates hyphen names; remove parameter copying/resetting and replace only naming/preparation selection behavior.
+- `experiment-demo.loadExperimentTemplate/saveExperimentTemplate`: Reuse explicit standalone template value import and owner-bound save through the existing catalog, targeting the single applicable configuration without another editable bundle.
+- `protocol-demo.savedOccurrence/copyStepToEdit/saveReusableStep/saveProtocol`: Preserve stable structural identities, immutable definitions and explicit copy/save while removing execution parameter ownership from definitions and Protocol occurrences.
+- `protocol-demo.preparedProtocol/preparedFreeOperation`: Currently inject/copy prepared values into structural records; replace this transport of values with an independent initial Session preparation capture, not a reusable-definition parameter owner.
+- `protocol-demo.selectTemplate`: Currently loads only included occurrences/device preferences; extend explicit Session Template loading to all saved occurrence configurations without automatic saving.
+- `protocol-setup` catalog refresh/editor/navigation handlers: Keep structural drafts and revision/ownership checks, but remove Step parameter editor/context selectors and ensure catalog refresh cannot replace existing working values.
+- `session-demo.prepareFreeOperation`: Currently creates another occurrence carrying copied preparation; preserve operation/history identity without creating another editable Free Mode configuration.
+- `session-view` participant handlers and template confirmations: Route device participation, outside-pool removal and explicit template loads to the same occurrence configuration; preserve nonparticipant overrides/outputs instead of restoring historical bundles.
+- `scientific-views` Parameters navigation: Remove its historical-context selection while retaining independent read-only execution monitoring/history and ordinary access to the one workspace.
+- `session-context.applyControllerSnapshot/activeProtocolPlan/launchSessionDemo`: Keep fixed procedure and detached accepted/executed reconstruction, but stop initializing/replacing working owners from historical descriptors or a separate launch-time editable copy.
+- `experiment-parameters.activeParameterSnapshot`: Retain historical snapshot access only where required for inspection; no longer use monitoring/history as the editable Parameters source.
+- `parameters-view.updateParameterWorking/parameterField`: Reuse typed controls, exact-string handling, validation and overrides, targeting an explicit occurrence in the one workspace rather than a navigation-selected bundle.
+- `parameters-view.renderParameters/renderStorageEstimate`: Replace the single-context editor with complete ordered Step/device-column presentation; estimates must remain associated with the requested applicable configuration, not every visible Step.
+- `connected.frameworkExperimentConfiguration/participatingScientificOutputs/request`: Reuse participant-only projection, output filtering and synchronous serialization before yielding to transport, independently capturing execution requests.
+- `connected.state.actions.refreshExpectedSize/startExperiment`: Replace context-selected configuration lookup while retaining configuration-key, connection/Controller/Session/location checks and nonexecuting estimate reconciliation.
+- `CatalogStore` and `catalog-client`: Reuse SQLite transactions, explicit durable commits, stable identities, cooperative ownership and revision conflicts; directly change Step/Protocol/Session Template schema without legacy adapters or new persistence.
+- `protocol_progression.prepare_protocol_action/protocol_progression` and `session-context.applyApplicationProgression`: Preserve Decision 463 application-side ordered admission, applicability and reassessment; working edits must never submit progression decisions.
+- `Controller.start_launched_experiment`, `ExperimentConfiguration.to_dict/from_dict`, `Session.ensure_experiment_descriptor`, and `AcquisitionNode._prepare_experiment_scientific_outputs`: Already detach/copy accepted values through existing NATS preparation/admission before hardware use; no demonstrated new configuration authority or execution API is required.
+
+Session identity controls, global Validation-duration working settings, backend
+synchronization defaults and administrator-only installation-device settings are
+distinct existing responsibilities, not obsolete Step-parameter copies. Preserve
+their accepted authority and persistence. Protocol-editor structural drafts,
+saved catalog templates and immutable accepted/historical captures remain legitimate.
+
+Current `CatalogStore.FIELDS` permits `parameters` in reusable Steps (and therefore
+Protocol occurrences), whereas Session Templates contain only project/protocol/
+owner/name/description/included/devices. Directly remove execution fields from
+definitions/occurrences and add complete per-occurrence saved configurations to
+Session Templates. Standalone `experimentTemplates` remain explicit sources.
+Existing development SQLite catalogs with obsolete Steps/Protocols/templates need
+explicit recreation at their configured `--catalog-path`; do not open/reset a live
+validation catalog as part of this assessment. SQLite also stores installation
+synchronization defaults, so recreation must communicate their preservation/re-entry
+through existing supported mechanisms. No catalog or scientific record was changed.
+
+Affected in-repository fixture definitions include `protocol-demo.createDemo`,
+`experiment-demo` examples, `gui/tests/test_catalog.py`, `test_catalog_removal.py`,
+Protocol/Step fixture builders in `test_protocol_demo.mjs`, `test_protocol_reconstruction.mjs`,
+`test_protocol_presentation.py`, `test_session_preparation.py`, `test_parameters_browser.mjs`,
+and the connected catalog/configuration fixtures. Tests expecting contextual editors,
+per-attempt working bundles, parameter-bearing Steps or automatic historical loads
+must be rewritten for the accepted public workflow, not preserved by compatibility code.
+No checked-in persistent SQLite catalog was identified; operator-configured paths
+must be identified before a future reset, without touching accepted scientific data.
+
+Naming currently uses the editable `experimentId` as both displayed name and a
+filesystem component. `_prepare_experiment_scientific_outputs` rejects ended or
+conflicting identities; `Session.check_experiment_can_start` prevents terminal ID
+reuse, but `LocalStorageManager.create_stream` directly joins `experiment_id` into
+its path. New derived-name handling must establish safe path-component behavior;
+do not assume arbitrary Step labels are safe or silently rename historical files.
+Preserve original naming bases by occurrence/execution association rather than
+blindly stripping an existing suffix. Duplicate Step names remain distinct occurrences.
+
+The coherent implementation boundary is Parts A/B/C reviewed together: directly
+correct schema and working ownership, replace execution/estimate/reconciliation
+resolution, then complete the approved presentation against that same owner.
+Internal verification can progress from model/catalog to connected submission to
+browser layout; do not ship a transitional schema/resolver or add compatibility
+stores solely to separate the parts. Final functional/graphical validation remains
+joint. Available connected application parameter definitions currently cover
+Experiment acquisition; do not fabricate operation-specific inputs for unsupported
+Analysis/scientific Validation/operator interactions merely to fill Step sections.
+
+## Activity-scoped synchronization (Decision 464; accepted, not implemented)
+
+Current `NatsSynchronizationManagerCommunication.subscribe_commands()` starts one
+periodic assessment task at successful Session runtime start with the then-reserved
+node tuple. `_periodic_assessment()` measures those nodes until Session Stop/close;
+it does not yet derive Experiment activity. Decision 464 requires activity-scoped
+measurement while retaining continuous Session Time and independent pending-evidence
+publication. Implementation and independent verification are pending.
+
+Existing implementation boundaries for reuse are Controller's participant-scoped
+`start_launched_experiment()` assessment, owner `_mapping_renewal_due()`, node
+`activate_experiment_runtime()`/local expiry, existing Core readiness diagnostics,
+and synchronization publication cursors/final flush. Operational readiness must
+be separated from idle mapping validity; admission/activation validity remains
+mandatory. Exact activity projection and scheduler integration remain proposed
+implementation work, not an implemented interface or additional clock authority.
+
 ## Ordered Protocol progression (Decision 463; developer implementation, independent verification pending)
 
 - `gui/src/miceball_gui/protocol_progression.py:protocol_progression(snapshot, decisions)`: Derives ordered eligibility and applicability from fixed procedure, authoritative execution outcomes and minimal Ingestor-retained decision metadata.

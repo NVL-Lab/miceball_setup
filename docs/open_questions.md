@@ -100,6 +100,10 @@ Additional questions:
 
 ## Q006: What is the detailed drift and timing-uncertainty representation?
 
+Decision 464 adds accepted activity-scoped periodic synchronization; its
+implementation and independent verification are pending. This does not reopen
+completed adaptive estimation or offline reconstruction, or close broader Q006.
+
 **Status:** OPEN - minimum distributed synchronization contracts are resolved by
 Decisions 379-381. Decision 379's bounded adaptive-estimation and independent-quality
 software scope is CLOSED after independent validation and final audit PASS of
@@ -201,6 +205,15 @@ General acceptance requirements for new devices are not yet defined.
 ---
 
 ## Q008: What is the Configuration Model?
+
+Decision 465 resolves the accepted Parameters ownership correction: Protocols and
+reusable Steps own structure; Session Templates save per-occurrence execution
+values; one current editable procedure/Free Mode configuration is independent of
+immutable Session/Experiment captures. Contextual editable owners and intermediate
+loading are superseded. Existing compatible persistence remains; obsolete development
+catalogs may be explicitly recreated without migration infrastructure. Unsaved edits
+need not survive complete GUI closure. Documentation/source assessment only;
+implementation, independent validation/audit and Q008 closure remain pending.
 
 **Decision 461 developer implementation; independent verification pending:** Remove the Session-level error
 evidence destination requirement, retaining installed AcquisitionNode failure
@@ -732,6 +745,15 @@ Concrete schemas, recipient authorization, buffering/backpressure and readback
 interfaces remain implementation work; large artifact transfer is not visualization.
 
 ## Q030: What GUI presentation and deployment design implements the accepted functional areas?
+
+Decision 465 accepts the complete Parameters procedure workspace, adjacent Step
+name/duration, compact device columns, responsive whole-Step packing and explicit
+complete Session Template saving. Current values remain editable during acquisition
+under existing authority; execution captures/history remain immutable. See
+[approved presentation](gui_design_notes.md#decision-465-approved-parameters-workspace-accepted-not-implemented).
+Implementation and independent verification remain pending; no sidebar/unrelated
+tab redesign or connected scientific-operation expansion is authorized. Decision
+464 synchronization and the unresolved preservation-response failure stay separate.
 
 Decision 463 settles ordered Protocol fulfillment and mandatory downstream
 reassessment with application-owned enforcement and existing Ingestor/Session
@@ -2452,6 +2474,11 @@ They do not decide Controller restart or repeated-action execution, so Q016 rema
 
 ## Q018: Synchronization observation, drift estimation, and mapping refinement model
 
+Decision 464 qualifies Session-wide periodic assessment with activity-scoped
+measurement and idle-expiry/readiness separation. Architecture is synchronized;
+implementation, validation and audit remain pending. Existing software closure
+evidence and broader Q018 deployment obligations are unchanged.
+
 **Status:** OPEN - Decisions 379-381 resolve the minimum distributed scientific
 synchronization gate for Q022 Slice 2. Decision 379's Q006/Q018 clarification
 accepts adaptive-estimation behavior and independent quality assessment, now CLOSED
@@ -2978,6 +3005,12 @@ Distributed operation
 ---
 
 ## Q022: What is the deployment-local configuration and initialization model?
+
+Decision 464's accepted activity-scoped synchronization correction awaits
+implementation and independent validation/audit, including idle-to-Experiment
+admission, participant scope, autonomous completion and closeout. It changes no
+synchronization defaults or installer configuration. Q022 remains OPEN; G2 and
+Phase 16 remain CLOSED within their existing validated scopes.
 
 **Accepted mounted-storage clarification (2026-11-28):**
 [Decision 459](architecture_decisions.md#decision-459-explicit-acquisitionnode-mounted-storage-uses-standard-startup-mounting)
