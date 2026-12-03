@@ -6,7 +6,41 @@ import {launchSessionDemo} from '../src/miceball_gui/static/session-context.mjs'
 import {selectedStepContext, actOnSessionStep, requestExperimentStop, finishExperimentStop, prepareFreeOperation} from '../src/miceball_gui/static/session-demo.mjs';
 import {copyStepToEdit} from '../src/miceball_gui/static/protocol-demo.mjs';
 import {deviceParameterFields, parameterIssue, configuredParameterValue} from '../src/miceball_gui/static/parameter-constraints.mjs';
-import {experimentView, experimentIssues, deviceExamples} from '../src/miceball_gui/static/experiment-demo.mjs';
+import {experimentView, experimentIssues, deviceExamples, prepareExperimentRepeat, loadExperimentTemplate} from '../src/miceball_gui/static/experiment-demo.mjs';
+
+test('template parameters and outputs survive participation changes and repeat preparation without changing executed records', t => {
+  const state = createDemo(); state.connected = true;
+  const [camera, other] = devices;
+  for (const device of [camera, other]) {
+    const previous = {nodeId: device.nodeId, deviceId: device.deviceId};
+    device.nodeId = 'node'; device.deviceId = device.id;
+    t.after(() => { Object.assign(device, previous); });
+  }
+  state.selectedDevices = [camera.id, other.id];
+  const step = {...state.protocols[0].steps[2], parameters: undefined};
+  const record = {status: 'ready'};
+  const output = device => ({source_node_id: device.nodeId, source_device_id: device.deviceId, data_product_id: 'frames'});
+  const firstField = deviceExamples[camera.id].fields[0].id, otherField = deviceExamples[other.id].fields[0].id;
+  state.experimentTemplates = [{id: 'independent', operation: step.operation, owner: 'scientist',
+    configuration: {durationSeconds: 2, participants: [], values: {[firstField]: 10, [otherField]: 20},
+      experimentId: 'original', outputs: [output(camera), output(other)], recordingBudgets: {}, preservationBudget: null}}];
+  loadExperimentTemplate(state, step, record, 'independent', 'scientist');
+  const working = experimentView(state, step, record).configuration;
+  assert.deepEqual(working.participants, []);
+  working.participants = [camera.id];
+  working.participants = [];
+  assert.equal(working.values[otherField], 20);
+  assert.equal(working.outputs.length, 2);
+  const accepted = {...structuredClone(working), participants: [camera.id], values: {[firstField]: 10}, outputs: [output(camera)]};
+  const original = structuredClone(accepted);
+  record.status = 'completed'; record.experiment.editing = false; record.experiment.attempts = [accepted];
+  prepareExperimentRepeat(state, step, record);
+  const next = experimentView(state, step, record).configuration;
+  assert.equal(next.values[otherField], 20);
+  assert.deepEqual(next.outputs, [output(camera), output(other)]);
+  assert.deepEqual(next.participants, [camera.id]);
+  assert.deepEqual(accepted, original);
+});
 
 test('retained administrative overrides remain readable but cannot authorize future execution', () => {
   const device = devices[0], previous = deviceExamples[device.id];

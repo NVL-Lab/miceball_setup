@@ -634,6 +634,12 @@ function frameworkExperimentConfiguration(configuration) {
   return {duration_s: configuration.durationSeconds, participating_devices, device_configurations,
     recording_budgets: configuration.recordingBudgets || null, preservation_budget_bytes: configuration.preservationBudget ?? null};
 }
+function participatingScientificOutputs(configuration) {
+  return (configuration.outputs || []).filter(output => configuration.participants.some(id => {
+    const device = devices.find(item => item.id === id);
+    return device?.nodeId === output.source_node_id && device?.deviceId === output.source_device_id;
+  }));
+}
 let estimateRequest = null;
 state.actions.refreshExpectedSize = async () => {
   const context = resolveParameterContext(state);
@@ -658,7 +664,7 @@ state.actions.refreshExpectedSize = async () => {
         || !configuration.participants.length) throw new Error('Set duration and participating devices to estimate storage.');
     const config = frameworkExperimentConfiguration(configuration);
     config.recording_budgets = null; config.preservation_budget_bytes = null;
-    const parameters = {configuration: config, scientific_outputs: configuration.outputs || [], storage_location: location};
+    const parameters = {configuration: config, scientific_outputs: participatingScientificOutputs(configuration), storage_location: location};
     const reply = await request('estimate_experiment_storage', parameters, session);
     const result = requireResult(reply);
     if (connection !== socket || !confirmed || instance !== current()?.instance_id
@@ -686,7 +692,7 @@ state.actions.startExperiment = localAction('start_launched_experiment', async e
   if (issues.length) throw new Error(issues.join(' '));
   state.submittedExperiment = {stepId: step.id, experimentId: configuration.experimentId};
   await command('start_launched_experiment', {experiment_id: configuration.experimentId,
-    configuration: frameworkExperimentConfiguration(configuration), scientific_outputs: configuration.outputs,
+    configuration: frameworkExperimentConfiguration(configuration), scientific_outputs: participatingScientificOutputs(configuration),
     ...(state.activeSession?.protocolId !== null ? {details: {protocol_occurrence_id: step.id}} : {})}, current()?.status?.session_id || null, entry);
   if (current()?.status.active_experiment_id) navigate('experiment');
 });

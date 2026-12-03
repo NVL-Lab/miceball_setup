@@ -2,6 +2,26 @@
 
 ## Decision 463 approved Protocol presentation (developer implementation; independent verification pending)
 
+The subsequent parameter-preparation correction removes the Parameters-only
+participant selector and permits device overrides and scientific-output choices
+for the available Session device pool independently of Experiment participation.
+Session inclusion and the dedicated Session Experiment devices controls retain
+their separate responsibilities. Working/template/Step values and output choices
+survive deselection; submission and storage estimation use only explicit
+participants and their selected outputs. No estimate is submitted without
+participation. Repeat preparation retains nonparticipant drafts without changing
+executed snapshots. Read-only, running-Experiment and control-authority guards
+remain in force. This is developer implementation, not independent closure.
+The Session presenter retains the root GUI preparation context when checking
+automatic storage estimates; it does not copy estimates into Session state.
+Focused developer verification covers four browser workflows and seven working-
+configuration checks. Browser checks use controlled WebSocket readbacks and actual
+local owner estimation/catalog operations, not live deployment validation. Two
+selected legacy framework workflows remain unavailable as regression coverage:
+their fixtures fail at mandatory Ingestor readiness and confirmed Controller
+claim admission before reaching override/participant assertions. They were not
+repaired or counted as passes in this slice.
+
 The graphical follow-up groups Experiment name (ID) and duration in the initially
 expanded Experiment information section, followed by device settings, a separate
 Scientific outputs section and Storage budgets. Scientific product selection is
@@ -673,7 +693,7 @@ and retains that scope through expiry/finalization; independent validation and
 audit remain pending. See the implementation interfaces in `code_map.md`.
 Apply Experiment overrides only to participants as appropriate; deselected devices
 remain in the Session's node reservation. Parameters groups actual supported
-settings by selected device, adds/hides controls as participation changes and
+settings by Session device independently of Experiment participation and
 shares working values with any legitimate duplicate view. Executed settings are
 read-only during the active Experiment.
 

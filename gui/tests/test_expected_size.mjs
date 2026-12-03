@@ -49,24 +49,45 @@ await page.routeWebSocket('**/ws', route => {
   route.send(JSON.stringify({type: 'connected', browser_id: 'expected-browser'}));
 });
 const estimates = () => requests.filter(r => r.operation === 'estimate_experiment_storage');
+const settledEstimate = () => page.waitForFunction(async () => {
+  const {state} = await import('/protocol-setup.js');
+  const {resolveParameterContext} = await import('/parameter-context.mjs');
+  const {experimentStorageEstimate} = await import('/experiment-demo.mjs');
+  const context = resolveParameterContext(state);
+  const estimate = context && experimentStorageEstimate(state, context.configuration);
+  return !!estimate?.result && !estimate.pending;
+});
 try {
   await page.goto(origin);
   await page.locator('html[data-control-mode="controlling"]').waitFor();
-  assert.match(await page.locator('.readiness-card ul').textContent(), /Select the devices needed/);
   await page.locator('#load-inventory').click();
   await page.locator('#session-device-list input').check();
   await page.locator('[data-setup-parameters]').click();
-  await page.locator('[data-parameter-participant]').check();
+  assert.equal(await page.locator('[data-parameter-participant]').count(), 0);
   await page.locator('#experiment-duration').fill('2');
   await page.locator('[data-scientific-output]').check();
+  await page.getByLabel('fps', {exact: true}).fill('10');
+  await page.waitForFunction(() => document.querySelector('[data-expected-size]')?.textContent.includes('Set duration and participating'));
+  assert.equal(estimates().length, 0, 'Preparation without participation must not issue a speculative estimate');
+  // Supply an explicitly prepared participant preference through the existing
+  // working model; active-Session selection is exercised through its UI below.
+  const participation = async selected => page.evaluate(async selected => {
+    const {state} = await import('/protocol-setup.js');
+    const {resolveParameterContext} = await import('/parameter-context.mjs');
+    resolveParameterContext(state).update({participants: selected ? [...state.selectedDevices] : []});
+    (await import('/parameters-view.js')).renderParameters();
+  }, selected);
+  await participation(true);
   await page.waitForFunction(() => document.querySelector('[data-expected-size]')?.textContent.includes('217.03 KiB'));
   await page.locator('[data-scientific-output]').uncheck();
   await page.waitForFunction(() => document.querySelector('[data-recording-budget]')?.value === '0');
   await page.locator('[data-scientific-output]').check();
   await page.waitForFunction(() => document.querySelector('[data-recording-budget]')?.value === '222240');
-  await page.locator('[data-parameter-participant]').uncheck();
+  await participation(false);
   await page.waitForFunction(() => document.querySelector('[data-expected-size]')?.textContent.includes('Set duration and participating'));
-  await page.locator('[data-parameter-participant]').check();
+  assert.equal(await page.locator('[data-scientific-output]').isChecked(), true);
+  assert.equal(await page.getByLabel('fps', {exact: true}).inputValue(), '10');
+  await participation(true);
   await page.waitForFunction(() => document.querySelector('[data-recording-budget]')?.value === '222240');
   assert.equal(await page.evaluate(async () => {
     const {state} = await import(new URL('./protocol-setup.js', document.baseURI));
@@ -170,6 +191,7 @@ try {
   const accepted = await page.request.post(`${origin}/test/session`, {headers: {Origin: origin}});
   assert.equal(accepted.ok(), true);
   session = await accepted.json();
+  await page.evaluate(async () => (await import('/services-view.js')).serviceActions.reconcile());
   await page.locator('#accepted-configuration').filter({hasText: 'scoped-session'}).waitFor({state: 'attached'});
   releaseInventory();
   await page.locator('#inventory-status').filter({hasText: 'inventory confirmed'}).waitFor();
@@ -204,8 +226,42 @@ try {
   assert.equal(await recording.inputValue(), '');
   await page.getByLabel('fps', {exact: true}).fill('30');
   await page.waitForFunction(() => /^\d+$/.test(document.querySelector('[data-recording-budget]')?.value));
+  await page.evaluate(async () => {
+    const {state} = await import('/protocol-setup.js');
+    const {resolveParameterContext} = await import('/parameter-context.mjs');
+    const view = resolveParameterContext(state);
+    view.update({values: {...view.configuration.values, '["node","other","fps"]': 99},
+      outputs: [...view.configuration.outputs, {source_node_id: 'node', source_device_id: 'other', data_product_id: 'frames'}]});
+    (await import('/parameters-view.js')).renderParameters();
+  });
+  await page.waitForFunction(() => /^\d+$/.test(document.querySelector('[data-recording-budget]')?.value));
+  await settledEstimate();
+  assert.deepEqual(estimates().at(-1).parameters.scientific_outputs.map(output => output.source_device_id), ['camera']);
   await page.evaluate(() => document.dispatchEvent(new CustomEvent('gui-section', {detail: 'session'})));
-  assert.equal(await page.locator('[data-launch-experiment]').isEnabled(), true, 'Valid automatically budgeted preparation becomes eligible');
+  assert.equal(await page.locator('[data-launch-experiment]').isEnabled(), true, await page.locator('#panel-session').innerText());
+  await page.locator('[data-session-experiment-device]').uncheck();
+  await page.locator('[data-session-navigate="parameters"]').click();
+  assert.equal(await page.getByLabel('fps', {exact: true}).isEnabled(), true);
+  assert.equal(await page.getByLabel('fps', {exact: true}).inputValue(), '30');
+  assert.equal(await page.locator('[data-scientific-output]').isChecked(), true);
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('gui-section', {detail: 'session'})));
+  await page.locator('[data-session-experiment-device]').check();
+  await page.locator('[data-session-navigate="parameters"]').click();
+  await page.waitForFunction(() => /^\d+$/.test(document.querySelector('[data-recording-budget]')?.value));
+  await settledEstimate();
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('gui-section', {detail: 'session'})));
+  await page.locator('[data-launch-experiment]').click();
+  await page.waitForFunction(() => document.querySelector('#activity-history')?.textContent.includes('Experiment'));
+  const submission = requests.find(request => request.operation === 'start_launched_experiment');
+  assert.ok(submission, 'Actual production launch action submits the prepared Experiment');
+  assert.deepEqual(submission.parameters.configuration.participating_devices, {node: ['camera']});
+  assert.deepEqual(Object.keys(submission.parameters.configuration.device_configurations.node), ['camera']);
+  assert.deepEqual(submission.parameters.scientific_outputs.map(output => output.source_device_id), ['camera']);
+  assert.equal(await page.evaluate(async () => {
+    const {state} = await import('/protocol-setup.js');
+    const {resolveParameterContext} = await import('/parameter-context.mjs');
+    return resolveParameterContext(state).configuration.outputs.length;
+  }), 2, 'Submission filtering must not discard prepared nonparticipant outputs');
   await page.locator('[data-session-navigate="parameters"]').click();
   await recording.fill('1');
   await page.evaluate(() => document.dispatchEvent(new CustomEvent('gui-section', {detail: 'session'})));

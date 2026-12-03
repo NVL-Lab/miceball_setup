@@ -40,7 +40,16 @@ try {
   assert.equal(await page.locator('#device-validation-maximum').inputValue(), '8.5');
   await section('session'); await section('parameters');
   assert.equal(await page.locator('#device-validation-maximum').inputValue(), '8.5');
-  await page.locator('[data-parameter-participant]').check();
+  assert.equal(await page.locator('[data-parameter-participant]').count(), 0);
+  await page.locator('[data-scientific-output]').check();
+  assert.equal(await page.getByLabel('rate', {exact: true}).isEnabled(), true);
+  const preparationSelection = await page.evaluate(async () => {
+    const {state} = await import('/protocol-setup.js');
+    const {resolveParameterContext} = await import('/parameter-context.mjs');
+    return {devices: [...state.selectedDevices], participants: [...resolveParameterContext(state).configuration.participants]};
+  });
+  assert.equal(preparationSelection.devices.length, 1);
+  assert.deepEqual(preparationSelection.participants, []);
   await page.locator('#experiment-duration').fill('17');
   const rate = page.getByLabel('rate', {exact: true});
   await rate.fill('0'); assert.equal(await rate.evaluate(input => input.checkValidity()), false);
@@ -56,6 +65,12 @@ try {
   await page.locator('[data-setup-parameters]').click();
   assert.equal(await page.locator('#experiment-duration').inputValue(), '17');
   assert.equal(await rate.inputValue(), '0.5');
+  assert.equal(await page.locator('[data-scientific-output]').isChecked(), true);
+  assert.deepEqual(await page.evaluate(async () => {
+    const {state} = await import('/protocol-setup.js');
+    const {resolveParameterContext} = await import('/parameter-context.mjs');
+    return {devices: [...state.selectedDevices], participants: [...resolveParameterContext(state).configuration.participants]};
+  }), preparationSelection);
   await returnFromParameters(page);
   // Existing dialogs create real durable identities needed for protocol ownership.
   await page.selectOption('#experimenter-select', '__new_experimenter');
@@ -69,7 +84,8 @@ try {
   await page.locator('#new-protocol').click(); await page.locator('#add-step').click();
   await page.locator('#step-form [name="name"]').fill('Acquisition');
   await page.locator('[data-step-parameters]').click();
-  await page.locator('[data-parameter-participant]').check();
+  assert.equal(await page.locator('[data-parameter-participant]').count(), 0);
+  await page.locator('[data-scientific-output]').check();
   await page.locator('#experiment-duration').fill('23');
   await page.getByLabel('count', {exact: true}).selectOption('0');
   await rate.fill('.5');
@@ -92,6 +108,8 @@ try {
   await page.locator('#panel-setup').waitFor({state: 'visible'});
   const catalog = (await (await page.request.get(`${origin}/api/catalog`)).json()).catalog;
   assert.equal(catalog.definitions[0].parameters.durationSeconds, 23);
+  assert.deepEqual(catalog.definitions[0].parameters.participants, []);
+  assert.equal(catalog.definitions[0].parameters.outputs.length, 1);
   assert.equal(catalog.protocols[0].steps[0].parameters.durationSeconds, 99);
   assert.equal(catalog.definitions[0].parameters.values[JSON.stringify(['node', 'camera', 'count'])], 0);
   assert.equal(catalog.definitions[0].parameters.values[JSON.stringify(['node', 'camera', 'advanced_text'])], text);
@@ -107,6 +125,8 @@ try {
   await page.selectOption('#protocol-select', loaded.id);
   await page.locator('#load-inventory').click(); await page.locator('#session-device-list input').check();
   await page.locator('[data-setup-parameters]').click();
+  assert.equal(await page.locator('[data-parameter-participant]').count(), 0);
+  assert.equal(await page.locator('[data-scientific-output]').isChecked(), true);
   const choice = page.getByLabel('count', {exact: true});
   assert.equal(await choice.inputValue(), '__current__', 'A loaded undeclared value must not become a fabricated default');
   assert.equal(await choice.evaluate(input => input.checkValidity()), false);

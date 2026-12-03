@@ -88,7 +88,15 @@ export function saveExperimentTemplate(state, step, record, name, owner) {
 export function prepareExperimentRepeat(state, step, record) {
   if (record.status === 'running') throw new Error('A running demonstration configuration cannot be edited.');
   const view = experimentView(state, step, record);
+  const prepared = view.bundle.working;
   view.bundle.working = clone(view.configuration);
+  if (state.connected && prepared !== view.configuration) {
+    const participating = devices.filter(device => view.configuration.participants.includes(device.id));
+    const appliedFields = new Set(participating.flatMap(device => (deviceExamples[device.id]?.fields || []).map(field => field.id)));
+    view.bundle.working.values = {...Object.fromEntries(Object.entries(prepared.values).filter(([key]) => !appliedFields.has(key))), ...view.bundle.working.values};
+    view.bundle.working.outputs = [...(view.bundle.working.outputs || []), ...(prepared.outputs || []).filter(output =>
+      !participating.some(device => device.nodeId === output.source_node_id && device.deviceId === output.source_device_id))];
+  }
   view.bundle.startingConfiguration = clone(view.configuration);
   view.bundle.editing = true;
   if (state.connected) {

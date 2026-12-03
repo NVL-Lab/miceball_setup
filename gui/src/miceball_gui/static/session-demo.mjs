@@ -46,6 +46,7 @@ export function sessionProgress(state) {
 }
 
 export function sessionStepView(state, step) {
+  const preparationState = state;
   state = executionContext(state);
   const progress = sessionProgress(state);
   const record = progress.steps[step.id];
@@ -53,7 +54,7 @@ export function sessionStepView(state, step) {
   const experiment = operation?.type === 'Experiment' ? experimentView(state, step, record) : null;
   const rows = capabilities => declaredCoverage(capabilities, experiment ? experiment.configuration.participants : state.selectedDevices);
   const required = rows(step.required), optional = rows(step.optional);
-  const issues = experiment ? experimentIssues(state, step, experiment.configuration) : [];
+  const issues = experiment ? experimentIssues(preparationState, step, experiment.configuration) : [];
   const ready = !issues.length && required.every(row => row.providers.some(device => device.available));
   const included = step.mandatory || state.included.includes(step.id);
   let status = record.status;

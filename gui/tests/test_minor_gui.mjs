@@ -27,24 +27,25 @@ try {
   if (process.argv[2] === 'outputs') {
     await page.locator('#session-device-list input').check();
     await page.locator('[data-setup-parameters]').click();
-    await page.locator('[data-parameter-participant]').check();
+    assert.equal(await page.locator('[data-parameter-participant]').count(), 0);
     const output = page.locator('[data-scientific-output]');
     assert.equal(await output.count(), 1);
     const initial = await output.isChecked();
-    const group = output.locator('xpath=ancestor::section[1]');
-    assert.equal(await group.getByRole('heading', {name: 'Scientific Outputs', exact: true}).count(), 1);
+    const group = output.locator('xpath=ancestor::details[1]');
+    assert.equal(await group.locator(':scope > summary').textContent(), 'Scientific outputs');
     assert.equal(await group.locator('[data-recording-budget]').count(), 0);
     assert.equal(await group.locator('[data-parameter-participant]').count(), 0);
     assert.equal(await output.isChecked(), initial);
     await output.uncheck();
-    await page.locator('[data-parameter-participant]').uncheck();
-    await page.locator('[data-parameter-participant]').check();
+    await section('setup');
+    await page.locator('[data-setup-parameters]').click();
     assert.equal(await output.isChecked(), false, 'Participation must not reselect outputs');
     await output.check(); assert.equal(await output.isChecked(), true);
     snapshot.configuration = {session_id: 'grouping-session', session_parameters: {name: 'Grouping Session'},
       protocol_reference: null, selected_devices: inventory.devices,
       expected_runtime_participants: [{component_type: 'acquisition_node', component_id: 'node'}]};
     snapshot.status = {session_id: 'grouping-session', session_state: 'running', active_experiment_id: null};
+    await page.evaluate(async () => (await import('/services-view.js')).serviceActions.reconcile());
     await page.locator('#accepted-configuration').filter({hasText: 'grouping-session'}).waitFor({state: 'attached'});
     await section('session'); await page.locator('[data-prepare-free-operation]').click();
     const extra = page.locator('.experiment-additional-devices');
@@ -52,12 +53,12 @@ try {
     await page.locator('[data-session-experiment-device]').check();
     await page.locator('[data-session-navigate="parameters"]').click();
     assert.equal(await output.count(), 1);
-    assert.equal(await group.getByRole('heading', {name: 'Scientific Outputs', exact: true}).count(), 1);
+    assert.equal(await group.locator(':scope > summary').textContent(), 'Scientific outputs');
     for (const theme of ['light', 'dark']) for (const width of [1440, 800]) {
       await page.setViewportSize({width, height: 900});
       await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
       await group.scrollIntoViewIfNeeded();
-      const bounds = await group.boundingBox(), heading = await group.locator('h4').boundingBox(), choice = await output.boundingBox();
+      const bounds = await group.boundingBox(), heading = await group.locator(':scope > summary').boundingBox(), choice = await output.boundingBox();
       assert.ok(heading.x >= bounds.x && choice.x >= bounds.x && choice.y >= heading.y + heading.height);
       assert.ok(choice.y + choice.height <= bounds.y + bounds.height);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);

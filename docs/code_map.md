@@ -68,7 +68,7 @@ Experiment restriction is introduced. Prior inventory reconstruction is preserve
 - `connected.state.actions.browseScientificInputs(node_id, path=null, offset=0)`: Requests explicit Controller-mediated navigation with connection/instance/Session/control-generation fencing.
 - `session-view.progressionMarkup(step, record, launch='')`: Renders the consolidated launch/load/skip row, authoritative recording decision, Clear selection and Undo skip without manual provenance fields.
 - `session-context.applyControllerSnapshot(state, snapshot, {advance=false}={})`: Reconstructs accepted procedure/executions and optionally navigates after only a newly confirmed successful autonomous completion in an unchanged controlling context.
-- `experiment-demo.prepareExperimentRepeat(state, step, record)`: Copies executed settings into working preparation and suggests a collision-free continuation of repeat naming without changing accepted attempts.
+- `experiment-demo.prepareExperimentRepeat(state, step, record)`: Copies executed settings while retaining nonparticipant parameter/output drafts and suggests collision-free repeat naming without changing accepted attempts.
 - `protocol-demo.selectProtocol(state, id)`: Includes optional Steps on fresh selection while explicit exclusions and separately applied template choices remain working preparation.
 
 - `Controller.start_launched_experiment`: Uses explicit reserved node/device participation for acquisition, not a designated non-acquisition scientific executor.
@@ -805,6 +805,7 @@ documents are preserved and updated, together with `gui/README.md`.
 - `install_framework._device_parameter_plan(..., ask_advanced=True)`: Also stages available HDF5 metadata, including after deferred dependency installation, without replacing explicit declarations or unrelated settings.
 - `experiment-demo.experimentEstimateKey(configuration)/experimentStorageEstimate(state, configuration)`: Match transient readback to the current working object and relevant scientific settings.
 - `connected.frameworkExperimentConfiguration(configuration)`: Shares exact device/configuration translation between estimation and execution submission.
+- `connected.participatingScientificOutputs(configuration)`: Filters retained working output choices to explicit Experiment participants for both estimation and actual submission without mutating those choices.
 - `state.actions.refreshExpectedSize()`: Serializes preparation queries, coalesces changed working values and rejects obsolete connection/Session/Controller/configuration results.
 - `state.actions.renderSetupReadiness()`: Presents existing control, inventory, capability, settings and destination checks separately from confirmed Session acceptance.
 - `connected.refreshInventory(node)`: Refreshes scoped configured values, rejects reads superseded by a Session transition and obtains the new scope after an interrupted refresh.
@@ -3807,7 +3808,7 @@ C:\Users\Nuria\anaconda3\envs\miceball_setup\python.exe -B -m unittest -v tests.
 - updateExperiment: Updates working demonstration values while rejecting edits to executed configurations.
 - loadExperimentTemplate: Copies an available Experiment template into editable working values, requiring confirmation before replacing modified values.
 - saveExperimentTemplate: Prepares an independent personal Experiment template or connected owner overwrite while preserving immutable laboratory references.
-- prepareExperimentRepeat: Makes editable values for another demonstration attempt without modifying historical snapshots.
+- prepareExperimentRepeat: Makes editable repeat settings while retaining nonparticipant drafts and leaving historical snapshots unchanged.
 - experimentIssues: Reports explicitly simulated duration, participation, availability, parameter and capability checks.
 - captureExperiment: Freezes a separate mock attempt configuration and identifies the latest simulated Experiment for monitoring.
 - experimentDeviceGroups: Lists every eligible Session device per required/optional capability and derives coverage from the shared participant selection.
@@ -3881,7 +3882,7 @@ Adapter `null_description` is optional presentation metadata; nullable constrain
 and ordinary/administrative permissions remain authoritative and unchanged.
 Independent validation/audit remain pending; live inventory/classification
 discrepancies C/D remain evidence-gated, not speculatively corrected.
-- renderParameters: Renders the selected Experiment's working or read-only configuration as Experiment information, device settings, Scientific outputs and Storage budgets with existing template saving.
+- renderParameters: Renders Experiment information, independently preparable device settings and Scientific outputs, and participant-scoped Storage budgets with existing template saving and read-only guards.
 - updateParameterWorking: Applies typed parameter input to shared working values while leaving participation selection in Session.
 
 ## gui/src/miceball_gui/static/output-panels.js
