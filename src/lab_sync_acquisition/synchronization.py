@@ -518,9 +518,19 @@ class SynchronizationManager:
 
     def session_timing_evidence(self, session_id: str, source_id: str) -> tuple[RuntimeEvidenceMessage, ...]:
         """Return stable timing publication identities without closing the Session clock."""
+        _, _, messages = self._timing_publication_batch(session_id, source_id,
+            mapping_start=0, quality_start=0, published_ids=frozenset())
+        return tuple(message for _, _, message in messages)
+
+    def _timing_publication_batch(self, session_id, source_id, *, mapping_start, quality_start, published_ids):
+        """Detach a finite unpublished tail, retaining absolute history positions for confirmation."""
         with self._mapping_lock:
+            mapping_end, quality_end = len(self._mapping_update_evidence), len(self._distributed_evidence)
+            if not (0 <= mapping_start <= mapping_end and 0 <= quality_start <= quality_end):
+                raise RuntimeError("Timing publication progress does not match retained history")
             messages = []
-            for update in self._mapping_update_evidence:
+            for index in range(mapping_start, mapping_end):
+                update = self._mapping_update_evidence[index]
                 if update.session_id == session_id:
                     message = self._mapping_publication_evidence.get(id(update))
                     if message is None:
@@ -528,9 +538,15 @@ class SynchronizationManager:
                         self._mapping_publication_evidence[id(update)] = message
                     if message.source_id != source_id:
                         raise ValueError("Timing evidence publisher identity changed")
-                    messages.append(message)
-            messages.extend(m for m in self._distributed_evidence if m.session_id == session_id)
-            return tuple(RuntimeEvidenceMessage.from_dict(deepcopy(message.to_dict())) for message in messages)
+                    if message.evidence_id not in published_ids:
+                        messages.append((0, index + 1,
+                            RuntimeEvidenceMessage.from_dict(deepcopy(message.to_dict()))))
+            for index in range(quality_start, quality_end):
+                message = self._distributed_evidence[index]
+                if message.session_id == session_id and message.evidence_id not in published_ids:
+                    messages.append((1, index + 1,
+                        RuntimeEvidenceMessage.from_dict(deepcopy(message.to_dict()))))
+            return mapping_end, quality_end, tuple(messages)
 
     def _mapping_renewal_due(self, node_id: str) -> bool:
         """Request guarded renewal before the next assessment would outlive a mapping."""

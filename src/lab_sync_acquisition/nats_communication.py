@@ -3636,6 +3636,7 @@ class NatsSynchronizationManagerCommunication:
         self._assessment_task = None
         self._subscriptions = ()
         self._published_timing_evidence: dict[str, set[str]] = {}
+        self._timing_publication_progress: dict[str, list[int]] = {}
 
     async def _measure_node(self, session_id, node_id, *, replace_mapping):
         owner = self._synchronization_manager
@@ -3686,8 +3687,14 @@ class NatsSynchronizationManagerCommunication:
             published.add(message.evidence_id)
 
     async def _publish_timing(self, session_id):
-        for message in self._synchronization_manager.session_timing_evidence(session_id, self._boundary.component_id):
+        progress = self._timing_publication_progress.setdefault(session_id, [0, 0])
+        mapping_end, quality_end, messages = self._synchronization_manager._timing_publication_batch(
+            session_id, self._boundary.component_id, mapping_start=progress[0], quality_start=progress[1],
+            published_ids=self._published_timing_evidence.get(session_id, ()))
+        for history, position, message in messages:
             await self._publish_timing_message(message)
+            progress[history] = position
+        progress[:] = [mapping_end, quality_end]
 
     async def _periodic_assessment(self, session_id, node_ids):
         owner = self._synchronization_manager
@@ -3808,6 +3815,7 @@ class NatsSynchronizationManagerCommunication:
                         released = owner.release_session(command.session_id, accepted_evidence=messages)
                         if released:
                             self._published_timing_evidence.pop(command.session_id, None)
+                            self._timing_publication_progress.pop(command.session_id, None)
                         result = _participant_result(self._boundary, command, released, None,
                             {"session_id": command.session_id, "released": released})
                     elif command.command_type == "initialize_session" and "synchronization_configuration" in command.payload:

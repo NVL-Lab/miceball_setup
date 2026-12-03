@@ -2615,7 +2615,7 @@ unchanged; physical outage continuity is not yet validated.
 - NatsSynchronizationManagerCommunication._measure_node: Collects causal NATS exchanges for owner-side assessment and confirmed mapping delivery, retaining completed partial exchanges on transport failure or cancellation.
 - NatsSynchronizationManagerCommunication._deliver_quality: Requires correlated node acceptance of owner-issued mapping/quality state.
 - NatsSynchronizationManagerCommunication._publish_timing_message(message): Tracks Session-scoped durably confirmed evidence identities under the existing runtime serialization; uncertain publications remain retryable and confirmed release retires the progress.
-- NatsSynchronizationManagerCommunication._publish_timing: Publishes new or unconfirmed stable owner-created timing evidence without closing Session Time, sharing publication progress with final producer flush.
+- NatsSynchronizationManagerCommunication._publish_timing: Selects finite unpublished mapping/quality tails under existing runtime serialization and advances volatile per-history cursors only after durable publication, sharing confirmed identities with final producer flush.
 
 The bounded synchronization republication correction is developer implementation,
 pending independent validation and audit. A fresh communication handler replays
@@ -2624,6 +2624,25 @@ existing Ingestor deduplication remains authoritative. This does not establish
 physical crash recovery or resolve the G5 Normal Stop/Kill incidents.
 - DistributedSynchronizationTests.test_timing_publication_preserves_each_confirmed_observation_once: Mirrors public assessment/remapping and final flush through real JetStream, verifying unique stable timing publications and durable intake.
 - DistributedSynchronizationTests.test_uncertain_timing_publication_and_fresh_transport_replay_stable_history: Verifies stored-but-unacknowledged publication retry and fresh-handler stable-history replay without duplicate logical intake.
+- DistributedSynchronizationTests.test_assessment_detaches_only_new_timing_evidence: Exercises public assessment requests and durable intake while counting detached envelopes, including an all-confirmed pass and four pending observations after publication failures.
+
+The subsequent bounded historical-processing correction is developer implementation;
+independent validation and audit remain pending. Ordinary publication uses two
+volatile cursors over the existing owner histories, not another evidence store.
+Confirmed prefixes are not revisited or detached; failed/cancelled publication
+leaves the affected position retryable, and fresh communication replays history.
+Successful owner-confirmed release clears the transport progress. Complete detached
+readback and the one-time final flush remain available; final retirement records
+share existing stable identities and publication confirmation. Broker PubAck is
+not Ingestor acceptance or archival confirmation. No bounded total Session memory,
+deployment closeout resolution or explanation of KeyboardInterrupt is claimed.
+
+Historical exchange matching remains unchanged: current exact retries return their
+retained assessment, while an older measurement cannot replace current evidence.
+The latest-node estimator is not an index of every previously retained valid
+measurement, including unacceptable observations; avoiding that scan safely would
+require separate indexing/retirement consideration. Final preservation/release
+history scans and receiving-owner acceptance checks are also unchanged.
 - NatsSynchronizationManagerCommunication._periodic_assessment: Performs configured serialized checks with owner-directed guarded mapping renewal, retaining failed evidence and truthful degraded quality without changing cadence or stopping nodes.
 - _participant_result: Builds an existing correlated service-owned result while echoing an explicitly supplied request nonce.
 - _execute_service_command: Delegates readiness/preparation/abort to the owner, reports existing resource diagnostics and maintenance identity, and retains command-ID deduplication while refreshing only the reply nonce on redelivery.
@@ -3112,7 +3131,8 @@ Bounded adaptive-drift software is CLOSED at audited commit `321009d64043cf9e14d
 
 - SynchronizationManager._constrain_clock_estimate(fit, point): Intersects the existing node estimate's joint offset/rate polygon with one bounded observation at a common local anchor.
 - SynchronizationManager._retain_timing_quality(source_id, quality): Assigns a stable evidence identity and sequence once, retaining detached quality snapshots through the existing timing-evidence path.
-- SynchronizationManager.session_timing_evidence(session_id, source_id): Returns stable mapping-update and quality evidence identities for current Session publication without archival claims.
+- SynchronizationManager.session_timing_evidence(session_id, source_id): Returns complete detached mapping-update and quality history with stable identities without archival claims.
+- SynchronizationManager._timing_publication_batch(session_id, source_id, *, mapping_start, quality_start, published_ids): Captures finite append-only history boundaries under the mapping lock and detaches only selected unconfirmed evidence with its next cursor position.
 - SynchronizationManager.mark_synchronization_unavailable(session_id, node_id, source_id, reason, *, exchanges=None): Retains failed or partial measurement evidence and unavailable quality without fabricating a mapping or absent exchange timestamps.
 - SynchronizationManager.prepare_session(session_id): Confirms Session-specific preparation independently of pre-Session service readiness, rejecting a different active preparation binding.
 - SynchronizationManager.abort_session_initialization(session_id): Clears only matching preparation state without altering mapping or established timing evidence.

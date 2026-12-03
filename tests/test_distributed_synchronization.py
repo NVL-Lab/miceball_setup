@@ -674,6 +674,9 @@ class DistributedSynchronizationTests(unittest.IsolatedAsyncioTestCase):
         await boundary.connect()
         self.addAsyncCleanup(boundary.close)
         await boundary.ensure_streams()
+        interest = await boundary._require_jetstream().pull_subscribe(
+            f'messages.{self.sid}.evidence.>', durable='timing-proof', stream='LAB_EVIDENCE')
+        self.addAsyncCleanup(interest.unsubscribe)
         publish = self.sync_handler._boundary.publish_evidence
         published = []
 
@@ -700,12 +703,48 @@ class DistributedSynchronizationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await boundary._require_jetstream().stream_info('LAB_EVIDENCE')).state.messages, len(retained))
         self.assertTrue(all(self.ingestor.has_durable_runtime_evidence(m) for m in retained))
 
+    async def test_assessment_detaches_only_new_timing_evidence(self):
+        await self.start()
+        async def assess():
+            result = await self.communication.request_runtime_command(self.participants[1],
+                'assess_synchronization', self.sid, {'node_ids': ['node']}, 2)
+            self.assertTrue(result.success, result.reason)
+        for _ in range(8):
+            await assess()
+        retained = self.sync.session_timing_evidence(self.sid, 'sync')
+        with patch('lab_sync_acquisition.synchronization.deepcopy', wraps=deepcopy) as detached:
+            await assess()
+            await self.sync_handler._publish_timing(self.sid)
+        envelopes = [call.args[0] for call in detached.call_args_list
+                     if isinstance(call.args[0], dict) and 'evidence_id' in call.args[0]]
+        self.assertEqual(len(envelopes), 1, 'Confirmed history must not be detached again')
+        self.assertEqual(envelopes[0]['evidence_type'], 'timing_quality_observation')
+        after = self.sync.session_timing_evidence(self.sid, 'sync')
+        self.assertEqual(after[:-1], retained)
+        self.assertTrue(all(self.ingestor.has_durable_runtime_evidence(m) for m in after))
+        with patch.object(self.sync_handler._boundary, 'publish_evidence', side_effect=OSError('Publication unavailable')):
+            for _ in range(3):
+                result = await self.communication.request_runtime_command(self.participants[1],
+                    'assess_synchronization', self.sid, {'node_ids': ['node']}, 2)
+                self.assertFalse(result.success)
+        with patch('lab_sync_acquisition.synchronization.deepcopy', wraps=deepcopy) as detached:
+            await assess()
+        envelopes = [call.args[0] for call in detached.call_args_list
+                     if isinstance(call.args[0], dict) and 'evidence_id' in call.args[0]]
+        self.assertEqual(len(envelopes), 4)
+        final = self.sync.session_timing_evidence(self.sid, 'sync')
+        self.assertEqual(final[:-4], after)
+        self.assertTrue(all(self.ingestor.has_durable_runtime_evidence(m) for m in final))
+
     async def test_uncertain_timing_publication_and_fresh_transport_replay_stable_history(self):
         await self.launch()
         boundary = NatsCommunicationBoundary('synchronization_manager', 'sync', self.communication._boundary.servers)
         await boundary.connect()
         self.addAsyncCleanup(boundary.close)
         await boundary.ensure_streams()
+        interest = await boundary._require_jetstream().pull_subscribe(
+            f'messages.{self.sid}.evidence.>', durable='timing-proof', stream='LAB_EVIDENCE')
+        self.addAsyncCleanup(interest.unsubscribe)
         publish = self.sync_handler._boundary.publish_evidence
         stored, uncertain = [], []
         lose_ack = False
