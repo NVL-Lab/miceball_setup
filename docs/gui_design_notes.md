@@ -3,8 +3,9 @@
 ## Decision 463 approved Protocol presentation (developer implementation; independent verification pending)
 
 The graphical follow-up groups Experiment name (ID) and duration in the initially
-expanded Experiment information section, followed by device settings and Storage
-budgets. Existing recording uses Completed's green treatment; Step-list status
+expanded Experiment information section, followed by device settings, a separate
+Scientific outputs section and Storage budgets. Scientific product selection is
+not nested within storage allocation. Existing recording uses Completed's green treatment; Step-list status
 labels have no filled rectangles, and prerequisite explanations avoid duplicate
 locks. Compact shared supporting typography covers recording paths, picker labels,
 skip and reassessment explanations. A previous skip requiring reassessment is

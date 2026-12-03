@@ -74,6 +74,9 @@ try {
     assert.equal(await sections.first().evaluate(element => element.open), true);
     assert.equal(await sections.first().locator('[data-framework-field="experimentId"], #experiment-duration').count(), 2);
     assert.equal(await sections.last().locator(':scope > summary').textContent(), 'Storage budgets');
+    assert.equal(await sections.nth(-2).locator(':scope > summary').textContent(), 'Scientific outputs');
+    assert.equal(await sections.last().locator('.scientific-outputs, [data-scientific-output]').count(), 0);
+    assert.equal(await page.locator('#parameter-fields > .scientific-outputs').count(), 1);
     assert.doesNotMatch(await page.locator('#parameter-fields').textContent(), /Framework recording configuration/);
     await page.locator('[data-framework-field="experimentId"]').fill('edited-"λ"%');
     await page.locator('#experiment-duration').fill('7.5');

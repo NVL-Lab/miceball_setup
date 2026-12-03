@@ -42,7 +42,7 @@ correction; the retained evidence and its limits are summarized in
 `gui_design_notes.md`. Separate audit and closure remain pending.
 
 The graphical follow-up reuses the shared parameter editor for initially expanded
-Experiment information and subsequent Storage budgets, shared supporting typography
+Experiment information, device settings, separate Scientific outputs and Storage budgets, shared supporting typography
 and unfilled Step status labels. `renderSession()` derives its compact completion
 message directly from confirmed included-Step fulfillment; no completion state or
 lifecycle action is added. `gui/tests/test_protocol_presentation.py` and its browser
@@ -3881,7 +3881,7 @@ Adapter `null_description` is optional presentation metadata; nullable constrain
 and ordinary/administrative permissions remain authoritative and unchanged.
 Independent validation/audit remain pending; live inventory/classification
 discrepancies C/D remain evidence-gated, not speculatively corrected.
-- renderParameters: Renders the selected Experiment's working or read-only configuration as Experiment information, device settings and Storage budgets with existing template saving.
+- renderParameters: Renders the selected Experiment's working or read-only configuration as Experiment information, device settings, Scientific outputs and Storage budgets with existing template saving.
 - updateParameterWorking: Applies typed parameter input to shared working values while leaving participation selection in Session.
 
 ## gui/src/miceball_gui/static/output-panels.js
