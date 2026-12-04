@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from collections.abc import Awaitable, Callable
 from copy import deepcopy
-from math import isfinite, ulp
+from math import inf, isfinite, nextafter, ulp
 from threading import RLock
 from time import get_clock_info, monotonic
 from typing import Any, TYPE_CHECKING
@@ -547,6 +547,30 @@ class SynchronizationManager:
                     messages.append((1, index + 1,
                         RuntimeEvidenceMessage.from_dict(deepcopy(message.to_dict()))))
             return mapping_end, quality_end, tuple(messages)
+
+    def _deadline_crossing_bound(self, node_id: str, session_deadline_s: float) -> float:
+        """Bound the captured activation deadline under the configured clock-rate assumptions."""
+        with self._mapping_lock:
+            quality = self._measured_mapping_quality[node_id]
+            mapping = quality["mapping"]
+            if not quality["acceptable"] or mapping is None:
+                raise RuntimeError("Measurement demand requires acceptable synchronization")
+            config = self._distributed_configuration
+            local_deadline = mapping["local_time_anchor_s"] + (
+                session_deadline_s - mapping["session_time_anchor_s"]) / mapping["scale"]
+            anchor = quality["measured_local_time_s"]
+            center = mapping["session_time_anchor_s"] + mapping["scale"] * (
+                anchor - mapping["local_time_anchor_s"])
+            # This is an assumed rate envelope, not a measured bound on future hardware drift.
+            _, upper = project_clock_interval(nextafter(local_deadline, inf), anchor,
+                nextafter(center - quality["uncertainty_s"], -inf),
+                nextafter(center + quality["uncertainty_s"], inf),
+                config.initial_scale - config.clock_rate_error_bound,
+                config.initial_scale + config.clock_rate_error_bound)
+            upper = nextafter(upper, inf)
+            if not isfinite(upper):
+                raise ValueError("Measurement deadline bound must be finite")
+            return upper
 
     def _mapping_renewal_due(self, node_id: str) -> bool:
         """Request guarded renewal before the next assessment would outlive a mapping."""

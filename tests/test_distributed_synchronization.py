@@ -133,7 +133,8 @@ class DistributedSynchronizationTests(unittest.IsolatedAsyncioTestCase):
         stopped = await self.controller.stop_launched_experiment("experiment")
         self.assertTrue(stopped.succeeded, stopped.error)
         row = json.loads(Path(local.manifests[0].local_storage_path).read_text())
-        activation = self.node.mapping_activation_history[0]
+        activation = next(a for a in reversed(self.node.mapping_activation_history)
+                          if a["activated_local_time_s"] <= row["acquisition_node_local_time_s"])
         mapping = activation["mapping"]
         self.assertAlmostEqual(row["session_time_s"], mapping["session_time_anchor_s"] +
             mapping["scale"] * (row["acquisition_node_local_time_s"] - mapping["local_time_anchor_s"]))
@@ -147,7 +148,7 @@ class DistributedSynchronizationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all("value" not in message.payload for message in self.ingestor.accepted_runtime_evidence))
         self.assertFalse(any(message.evidence_type == "scientific_observation"
                              for message in self.ingestor.accepted_runtime_evidence))
-        self.assertEqual(len(self.sync.mapping_update_evidence), 1)
+        self.assertEqual(len(self.sync.mapping_update_evidence), len(self.node.mapping_activation_history))
         self.assertTrue(any(m.evidence_type == "mapping_activation" for m in self.node.runtime_evidence))
         self.assertTrue((await self.controller.stop_launched_session()).succeeded)
 
@@ -238,6 +239,7 @@ class DistributedSynchronizationTests(unittest.IsolatedAsyncioTestCase):
     async def test_cancelled_periodic_measurement_retains_partial_evidence(self):
         boundaries = await self._use_authorized_transport(result_window_s=2, assessment_interval_s=.05)
         await self.start()
+        await self.experiment()
         reads = 0
         reached, resume = asyncio.Event(), asyncio.Event()
         publish = boundaries["node"].publish_command_result
@@ -263,6 +265,9 @@ class DistributedSynchronizationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.sync.is_running)
         await self.sync.complete_session_evidence_publication(self.sid, source_id='sync',
             publisher=boundaries['sync'].publish_evidence)
+        async with asyncio.timeout(3):
+            while not self.ingestor.has_durable_runtime_evidence(cancelled[0]):
+                await asyncio.sleep(0)
         self.assertTrue(self.ingestor.has_durable_runtime_evidence(cancelled[0]))
 
     async def test_partial_measurement_failure_retains_actual_exchanges_and_retry_recovers(self):
@@ -344,7 +349,7 @@ class DistributedSynchronizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertAlmostEqual(row["session_time_s"], mapping["session_time_anchor_s"] +
                 mapping["scale"] * (row["acquisition_node_local_time_s"] - mapping["local_time_anchor_s"]))
 
-    async def test_periodic_renewal_preserves_idle_and_active_mapping_history(self):
+    async def test_idle_reassessment_and_active_periodic_renewal_preserve_mapping_history(self):
         await self._use_authorized_transport(assessment_interval_s=.05)
         offset = 0
         clock = lambda: monotonic() + offset
@@ -361,6 +366,10 @@ class DistributedSynchronizationTests(unittest.IsolatedAsyncioTestCase):
                 count = len(self.node.mapping_activation_history)
                 async with self.sync_handler._runtime_lock:
                     offset += 20
+                if cycle < 2:
+                    result = await self.communication.request_runtime_command(self.participants[1],
+                        'resynchronize', self.sid, {'node_ids': ['node']}, 3)
+                    self.assertTrue(result.success, result.reason)
                 async with asyncio.timeout(5):
                     while len(self.node.mapping_activation_history) == count:
                         await asyncio.sleep(.02)
@@ -792,6 +801,7 @@ class DistributedSynchronizationTests(unittest.IsolatedAsyncioTestCase):
     async def test_periodic_publication_recovers_retained_evidence(self):
         self.config["synchronization_configuration"] = configuration(assessment_interval_s=.02)
         await self.start()
+        await self.experiment()
         baseline = {m.evidence_id for m in self.sync.session_timing_evidence(self.sid, "sync")}
         original_publish = self.sync_handler._boundary.publish_evidence
         confirmed = []
@@ -842,6 +852,7 @@ class DistributedSynchronizationTests(unittest.IsolatedAsyncioTestCase):
     async def test_close_cancels_periodic_publication_recovery(self):
         self.config["synchronization_configuration"] = configuration(assessment_interval_s=.02)
         await self.start()
+        await self.experiment()
         baseline = {m.evidence_id for m in self.sync.session_timing_evidence(self.sid, "sync")}
         publish = self.sync_handler._boundary.publish_evidence
         failed, retrying, release = (asyncio.Event() for _ in range(3))
@@ -886,6 +897,7 @@ class DistributedSynchronizationTests(unittest.IsolatedAsyncioTestCase):
             await publish(message)
 
         with patch.object(self.sync_handler._boundary, "publish_evidence", side_effect=fail_then_pause):
+            self.sync.mark_synchronization_unavailable(self.sid, "node", "sync", "controlled missing assessment")
             await asyncio.wait_for(retrying.wait(), 2)
             self.assertTrue((await self.controller.stop_launched_session()).succeeded)
             result = await self.request(self.participants[1], "stop_runtime")

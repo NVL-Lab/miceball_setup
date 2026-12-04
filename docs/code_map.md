@@ -47,26 +47,25 @@ validation/audit. No full framework suite or hardware validation is claimed.
 
 
 
-## Activity-scoped synchronization (Decision 464; accepted, not implemented)
+## Activity-scoped synchronization (Decision 464; developer implementation, independent verification pending)
 
-Current `NatsSynchronizationManagerCommunication.subscribe_commands()` starts one
-periodic assessment task at successful Session runtime start with the then-reserved
-node tuple. `_periodic_assessment()` measures those nodes until Session Stop/close;
-it does not yet derive Experiment activity. Decision 464 requires activity-scoped
-measurement while retaining continuous Session Time and independent pending-evidence
-publication. Implementation and independent verification are pending.
+`NatsSynchronizationManagerCommunication` reuses its existing timing task for
+bounded participant measurement intervals and independent pending publication.
+Session start retains initial assessments but creates no periodic measurement demand.
+There is no Session-wide reserved-node measurement path or activity-query polling.
 
-Existing implementation boundaries for reuse are Controller's participant-scoped
-`start_launched_experiment()` assessment, owner `_mapping_renewal_due()`, node
-`activate_experiment_runtime()`/local expiry, and synchronization publication
-cursors/final flush. Operational readiness must
-be separated from idle mapping validity; admission/activation validity remains
-mandatory. Decision 464's accepted minimal-demand clarification supersedes the
-earlier activity-polling proposal: participating nodes and a scientifically safe
-measurement end bound must be supplied through existing authorized operations,
-without a parallel Experiment lifecycle or additional completion acknowledgments.
-Bounded exceptional extra measurements are acceptable. Exact operation extension
-and scheduler integration remain unimplemented and subject to scope review.
+Controller's `start_launched_experiment()` assesses participants after capacity and
+stream preparation, extending `assess_synchronization` with `measurement_duration_s`.
+The returned `session_time_s` is the common start; per-node
+`measurement_end_session_time_s` bounds derive from that assessment's exact map,
+uncertainty anchor and configured rate envelope. Activation checks
+`authorized_mapping` before enabling acquisition, retaining Controller reply checks.
+Confirmed finalization shortens only the interval matching
+`retire_measurements_started_at_s`; unavailable shortening leaves bounded expiry,
+not a new cleanup prerequisite. Each periodic exchange rechecks its bound; a partial
+batch at expiry remains evidence without pretending to be a valid new assessment.
+Idle operational readiness no longer requires an unexpired acquisition mapping;
+initial runtime admission, activation and row-specific quality remain strict.
 
 The accepted Decisions 395/464 final-in-flight clarification resolves the earlier
 safe-bound scope question: periodic measurement retirement needs only conservative
@@ -78,8 +77,29 @@ operation-level deadline check. Decision 395 operation-initiation enforcement
 remains a separate pending correction. OpenCV does not supply an explicit node-local
 observation timestamp; `_with_session_time()` currently supplies processing time.
 Historical mapping/quality selection preserves provenance of that supplied time,
-not proof of physical camera exposure time. Neither correction is implemented here.
+not proof of physical camera exposure time. Decision 395 is not implemented here.
 Existing estimator and reconstruction software closure is not reopened.
+
+- `tests/test_activity_scoped_synchronization.py:ActivityScopedSynchronizationTests`: Exercises isolated authenticated NATS demand, cutoff, recovery, communication and scientific-preservation workflows without invoking other test methods.
+- `workflow(other=False, **settings)`: Reuses the existing authorized service fixture with an optional second node and account-local traffic observation.
+- `reads(traffic)`: Selects original clock-read publications without double-counting native delivery.
+- `communication_summary(traffic)`: Separates Core reads, JetStream publications, deliveries and API requests with payload-byte totals.
+- `until(predicate)`: Bounds event-driven fixture progress without assuming a fixed processing latency.
+- `synchronize(f, **payload)`: Issues the existing authorized synchronization operation through actual NATS.
+- `experiment(f, name, duration)`: Launches an explicitly configured Experiment through Controller.
+- `test_idle_session_and_isolated_assessment_do_not_poll`: Checks that initial and isolated assessments create no periodic demand.
+- `test_only_participants_are_measured_and_confirmed_stop_retires_interval`: Checks participant scope, early Stop, repetition and stale retirement isolation.
+- `test_idle_expiry_refreshes_at_activation_after_preparation`: Checks operational readiness during idle expiry and fresh post-preparation activation mapping.
+- `test_failed_preparation_never_arms_periodic_measurements`: Checks that stream preparation failure cannot enable measurement demand.
+- `test_bound_is_mapping_projection_for_each_node_and_ignores_late_work`: Checks multiple owner-derived crossing bounds and autonomous retirement without Controller continuation.
+- `test_mapping_changed_before_activation_cannot_enable_acquisition`: Checks pre-activation mapping race rejection without scientific rows.
+- `test_unconfirmed_activation_and_cleanup_cannot_leave_unbounded_measurements`: Checks bounded expiry despite unresolved activation/cleanup.
+- `test_pending_publication_recovers_after_measurement_retirement`: Checks durable retained-evidence retry without idle measurement demand.
+- `test_started_collection_keeps_late_observation_after_measurements_retire`: Uses a separate node event loop to check blocked in-flight collection and truthful late-row preservation.
+- `test_actual_idle_active_and_retired_communication`: Measures actual publication/delivery traffic rather than treating empty retention as silence.
+- `test_invalid_or_unconfirmed_demand_cannot_activate_experiment`: Rejects invalid duration and incomplete bound readback without activation.
+- `test_delayed_exchange_does_not_start_another_read_after_bound`: Retains an actual partial exchange while preventing subsequent reads after its interval.
+- `test_sustained_acquisition_and_preservation_across_experiments_and_sessions`: Checks production sustained execution, finalization, durable evidence and reuse without changing earlier scientific artifacts.
 
 ## Ordered Protocol progression (Decision 463; developer implementation, independent verification pending)
 
@@ -798,7 +818,7 @@ remains outside this slice.
 - Controller._experiment_nodes(session, experiment_id): Resolves finalization and expiry owners from the accepted Experiment configuration rather than all Session reservations.
 - AcquisitionNode._experiment_adapters(configuration): Resolves only participating adapters within the node's accepted Session selection.
 - AcquisitionNode._experiment_device_parameters(configuration): Reuses the fixed Session baseline while resolving overrides only for participating adapters.
-- AcquisitionNode.activate_experiment_runtime(context, health_mapping): Rechecks participating adapter readiness/running state at activation while preserving autonomous deadline ownership.
+- AcquisitionNode.activate_experiment_runtime(context, health_mapping, *, authorized_mapping=None): Rechecks participating adapter readiness/running state and an explicitly supplied activation mapping while preserving autonomous deadline ownership.
 - DeviceManager.check_readiness(*, device_ids=None): Reports readiness for an explicit subset, or all owned adapters for existing Session-level callers.
 - DeviceManager.collect_products(..., device_ids=None): Collects only explicitly participating adapters, including outputless participants, while preserving selected-product validation and partial-result reporting.
 - tests.test_experiment_participation: Exercises NATS-driven subsets, required/nonrequired failures, outputless participants, empty/control-only rejection, expiry, cancellation, fixed reservations and detached accepted configuration using real owners and disk-backed artifacts.
@@ -838,7 +858,7 @@ Runtime duration extension remains deferred; broader milestones stay open.
 - AcquisitionNode.expire_experiment_if_due(): Finalizes the affected Experiment and retains exact expiry/failure evidence without ending the Session.
 - AcquisitionNode.read_experiment_expiry(experiment_id): Reads detached retained owner proof without fabricating missing outcomes.
 - AcquisitionNode._experiment_device_parameters(configuration): Retains explicit Session settings or captures initialized local settings once, independently of preparation success, and resolves isolated Experiment overrides.
-- AcquisitionNode.activate_experiment_runtime(context, health_mapping): Rechecks ready/running devices and returns a detached established deadline/mapping, including for identical activation retries; constructor and arguments unchanged.
+- AcquisitionNode.activate_experiment_runtime(context, health_mapping, *, authorized_mapping=None): Rechecks ready/running devices and returns a detached established deadline/mapping, including for identical activation retries; constructor unchanged, with an optional expected-map keyword added for distributed activation.
 - SynchronizationManager.local_deadline_for_session_time(session_time_s): Translates a deadline for co-located users of its running authoritative clock; constructor unchanged.
 - Controller.start_launched_experiment(..., configuration=None, storage_participant=None, expected_session_id=None): Requires the expected binding, per-Experiment capacity and synchronized common-deadline activation over existing NATS boundaries, rejecting resource work during active or interrupted closeout; constructor unchanged.
 - Controller.start_experiment(..., configuration=None): Applies local capacity/preparation and resolves post-start activation errors as experiment_fail with explicit scientific-cleanup confirmation.
@@ -2022,7 +2042,7 @@ guarantee remain deferred. M014/W034 retain completed Slice 27 scope and status.
 - AcquisitionNode.synchronization_source_id: Exposes the configured remote synchronization identity, or None for a local development owner.
 - AcquisitionNode.mapping_activation_history: Returns detached snapshots of Session-scoped mappings and node-local activation boundaries.
 - AcquisitionNode.accept_synchronization_quality(session_id, source_id, quality): Checks authority/schema scope and assessment sequencing, derives trusted measurement ordering from existing quality history without promoting rejected anomalies, and atomically retains owner-issued mapping/quality at local application boundaries.
-- AcquisitionNode.activate_experiment_runtime(context, health_mapping): Applies prepared Experiment timing and health context idempotently after acceptable synchronization, rejecting conflicting active context without resetting health counts.
+- AcquisitionNode.activate_experiment_runtime(context, health_mapping, *, authorized_mapping=None): Applies prepared timing and health context after acceptable synchronization, rejecting a supplied mapping mismatch before activation and preserving idempotent context/health scope.
 - AcquisitionNode._synchronization_readiness: Reports current or acquisition-time validity using prospective quality application history and owner-issued expiry without owning mapping-quality decisions.
 - AcquisitionNode._session_time(local_time_s=None): Applies the active authorized affine mapping locally, or reads the explicit in-process development owner.
 - AcquisitionNode._collect_iteration: Holds the node reservation lock through collection/preservation so mapping activation is prospective and atomic.
@@ -2115,6 +2135,7 @@ is complete; W030 records manual validation, focused tests, and audit reassessme
 - Controller.start_launched_experiment(experiment_id, *, scientific_outputs=(), runtime_health_mapping=None, details=None, configuration=None, storage_participant=None, expected_session_id=None): Rechecks the requested binding after lock acquisition before existing synchronization, preparation, canonical start and node activation, preserving failure/cleanup semantics.
 - Controller._end_launched_experiment(experiment_id, details, event_type, expected_session_id=None): Shares expected-binding validation, the retained closeout fence and owner finalization for manual Experiment Stop and remote experiment_fail.
 - Controller._finalize_launched_experiment_outputs(session, experiment_id): Resumes/verifies every reserved scientific owner exclusively through scoped bounded NATS commands, retaining original-Session attribution and reporting any missing confirmation.
+- Controller._retire_experiment_measurements(node_id, start_time): Shortens the matching measurement interval after confirmed scientific cessation, retaining bounded expiry if shortening is unavailable without declaring cleanup unconfirmed.
 - Controller.stop_launched_experiment(experiment_id, details=None, *, expected_session_id=None): Rechecks the requested binding after lock acquisition, then confirms node finalization/publication before recording Experiment stop with authoritative Session Time.
 - Controller._start_launched_session: Starts configured remote synchronization and nodes through scoped NATS requests, retaining the successfully launched Session's failure/evidence obligations if runtime startup fails or is cancelled.
 - Controller._launch_session: Resolves a new Session's configuration and prepares remote owners while recording possible resource side effects before dispatch; failed attempts retain cleanup only, not a Session to resume.
@@ -2693,7 +2714,7 @@ unchanged; physical outage continuity is not yet validated.
 - NatsSynchronizationManagerCommunication(boundary, synchronization_manager): Routes measured synchronization, readiness, Session preparation and timing closeout over existing command/result streams while retaining timing authority in SynchronizationManager.
 - NatsSynchronizationManagerCommunication.subscribe_commands(): Serializes command admission and rejects conflicting identities or mismatched stop Sessions before cancelling periodic work outside the runtime lock, then routes owner operations with existing correlated results and idempotency.
 - NatsSynchronizationManagerCommunication.close(): Cancels periodic assessment and unsubscribes transport callbacks without terminating acquisition or changing Session lifecycle.
-- NatsSynchronizationManagerCommunication._measure_node: Collects causal NATS exchanges for owner-side assessment and confirmed mapping delivery, retaining completed partial exchanges on transport failure or cancellation.
+- NatsSynchronizationManagerCommunication._measure_node: Collects causal NATS exchanges for owner-side assessment and confirmed mapping delivery, retaining partial exchanges on failure/cancellation or bounded interval expiry without initiating subsequent reads after that bound.
 - NatsSynchronizationManagerCommunication._deliver_quality: Requires correlated node acceptance of owner-issued mapping/quality state.
 - NatsSynchronizationManagerCommunication._publish_timing_message(message): Tracks Session-scoped durably confirmed evidence identities under the existing runtime serialization; uncertain publications remain retryable and confirmed release retires the progress.
 - NatsSynchronizationManagerCommunication._publish_timing: Selects finite unpublished mapping/quality tails under existing runtime serialization and advances volatile per-history cursors only after durable publication, sharing confirmed identities with final producer flush.
@@ -2724,7 +2745,7 @@ The latest-node estimator is not an index of every previously retained valid
 measurement, including unacceptable observations; avoiding that scan safely would
 require separate indexing/retirement consideration. Final preservation/release
 history scans and receiving-owner acceptance checks are also unchanged.
-- NatsSynchronizationManagerCommunication._periodic_assessment: Performs configured serialized checks with owner-directed guarded mapping renewal, retaining failed evidence and truthful degraded quality without changing cadence or stopping nodes.
+- NatsSynchronizationManagerCommunication._periodic_assessment: Measures only nodes with unexpired authorized intervals and independently retries pending timing publication on the existing configured cadence, without idle queries or stopping Session Time.
 - _participant_result: Builds an existing correlated service-owned result while echoing an explicitly supplied request nonce.
 - _execute_service_command: Delegates readiness/preparation/abort to the owner, reports existing resource diagnostics and maintenance identity, and retains command-ID deduplication while refreshing only the reply nonce on redelivery.
 - NatsIngestorCommunication.subscribe_evidence(session_id, callback=None): Validates subject identity before intake and ACK, retains framework callback/subscription obligations through cleanup, and permits retired framework ACK only for complete-content duplicates verified against the physical journal; Session binding and durable-consumer checks remain unchanged.
@@ -3209,6 +3230,7 @@ Bounded adaptive-drift software is CLOSED at audited commit `321009d64043cf9e14d
 - SynchronizationManager.start_distributed_session(session_id): Starts the prepared single Session clock once, refusing stopped-clock restoration and preserving its epoch on retries.
 - SynchronizationManager.assess_cross_clock_exchanges(session_id, node_id, exchanges, *, replace_mapping, source_id): Accumulates bounded affine constraints with refinement-only trusted admission and complete Session/node-local pending-candidate boundaries, assessing applied quality separately while preserving prospective replacement and rejected evidence.
 - SynchronizationManager._mapping_renewal_due(node_id): Requests guarded renewal for absent mappings, unacceptable latest quality or mapping age reaching its limit by the next configured assessment, without additional state.
+- SynchronizationManager._deadline_crossing_bound(node_id, session_deadline_s): Uses the accepted map, measured uncertainty and configured rate envelope with outward rounding to bound crossing of the exact captured local deadline, independently of acquisition completion.
 
 - SynchronizationManager._constrain_clock_estimate(fit, point): Intersects the existing node estimate's joint offset/rate polygon with one bounded observation at a common local anchor.
 - SynchronizationManager._retain_timing_quality(source_id, quality): Assigns a stable evidence identity and sequence once, retaining detached quality snapshots through the existing timing-evidence path.

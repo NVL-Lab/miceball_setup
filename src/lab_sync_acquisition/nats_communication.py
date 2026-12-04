@@ -2645,7 +2645,8 @@ class NatsAcquisitionNodeCommunication:
             elif command.command_type == "activate_experiment_runtime":
                 context = ActiveExperimentRuntimeContext.from_dict(command.payload["context"])
                 deadline = self._acquisition_node.activate_experiment_runtime(context,
-                    tuple(ExperimentRuntimeHealthMapping.from_dict(m) for m in command.payload["health_mapping"]))
+                    tuple(ExperimentRuntimeHealthMapping.from_dict(m) for m in command.payload["health_mapping"]),
+                    authorized_mapping=command.payload.get("authorized_mapping"))
                 payload = {"confirmed": True, "experiment_id": context.experiment_id, "deadline": deadline}
             elif command.command_type == "finalize_experiment_scientific_outputs":
                 experiment_id = command.payload["experiment_id"]
@@ -3634,11 +3635,12 @@ class NatsSynchronizationManagerCommunication:
         self._command_lock = asyncio.Lock()
         self._runtime_lock = asyncio.Lock()
         self._assessment_task = None
+        self._measurement_intervals = {}
         self._subscriptions = ()
         self._published_timing_evidence: dict[str, set[str]] = {}
         self._timing_publication_progress: dict[str, list[int]] = {}
 
-    async def _measure_node(self, session_id, node_id, *, replace_mapping):
+    async def _measure_node(self, session_id, node_id, *, replace_mapping, measurement_end_session_time_s=None):
         owner = self._synchronization_manager
         config = owner.distributed_configuration
         requester = NatsControllerCommunication(self._boundary)
@@ -3648,6 +3650,11 @@ class NatsSynchronizationManagerCommunication:
         try:
             for _ in range(config.exchanges):
                 sent = owner.current_session_time_s
+                if measurement_end_session_time_s is not None and sent >= measurement_end_session_time_s:
+                    if exchanges:
+                        owner.mark_synchronization_unavailable(session_id, node_id, self._boundary.component_id,
+                            "Periodic measurement interval ended before the complete batch", exchanges=exchanges)
+                    return None
                 result = await requester.request_runtime_command(node, "read_local_time", session_id,
                                                                 {}, config.result_window_s)
                 received = owner.current_session_time_s
@@ -3696,7 +3703,7 @@ class NatsSynchronizationManagerCommunication:
             progress[history] = position
         progress[:] = [mapping_end, quality_end]
 
-    async def _periodic_assessment(self, session_id, node_ids):
+    async def _periodic_assessment(self, session_id):
         owner = self._synchronization_manager
         while owner.is_running and owner._prepared_session_id == session_id:
             await asyncio.sleep(owner.distributed_configuration.assessment_interval_s)
@@ -3704,16 +3711,21 @@ class NatsSynchronizationManagerCommunication:
                 async with self._runtime_lock:
                     if not owner.is_running or owner._prepared_session_id != session_id:
                         return
-                    for node_id in node_ids:
+                    for node_id, interval in tuple(self._measurement_intervals.items()):
+                        if owner.current_session_time_s >= interval[1]:
+                            del self._measurement_intervals[node_id]
+                            continue
                         try:
                             await self._measure_node(session_id, node_id,
-                                replace_mapping=owner._mapping_renewal_due(node_id))
+                                replace_mapping=owner._mapping_renewal_due(node_id),
+                                measurement_end_session_time_s=interval[1])
                         except Exception:
                             quality = owner._measured_mapping_quality[node_id]
                             try:
                                 await self._deliver_quality(session_id, RuntimeParticipant("acquisition_node", node_id), quality)
                             except Exception:
                                 logger.warning("Synchronization quality delivery unconfirmed for %s", node_id)
+                    # Publication retries are independent of measurement eligibility.
                     await self._publish_timing(session_id)
             except Exception:
                 logger.exception("Periodic synchronization cycle failed; evidence retained for the next configured assessment")
@@ -3763,23 +3775,50 @@ class NatsSynchronizationManagerCommunication:
                     elif command.command_type in {"start_runtime", "assess_synchronization", "resynchronize"}:
                         if owner._prepared_session_id != command.session_id:
                             raise ValueError("Synchronization command Session mismatch")
-                        if command.command_type == "start_runtime":
-                            owner.start_distributed_session(command.session_id)
                         node_ids = command.payload["node_ids"]
                         if (not isinstance(node_ids, list) or not node_ids or len(set(node_ids)) != len(node_ids)
                                 or any(not isinstance(n, str) or not n for n in node_ids)):
                             raise ValueError("Explicit unique AcquisitionNode identities are required")
-                        qualities = []
-                        for node_id in node_ids:
-                            qualities.append(await self._measure_node(command.session_id, node_id,
-                                replace_mapping=command.command_type != "assess_synchronization"))
-                        await self._publish_timing(command.session_id)
-                        result = _participant_result(self._boundary, command, all(q["acceptable"] for q in qualities),
-                            None if all(q["acceptable"] for q in qualities) else "Synchronization quality is unacceptable",
-                            {"qualities": qualities, "session_time_s": owner.current_session_time_s})
-                        if (command.command_type == "start_runtime" and result.success
-                                and (self._assessment_task is None or self._assessment_task.done())):
-                            self._assessment_task = asyncio.create_task(self._periodic_assessment(command.session_id, tuple(node_ids)))
+                        from math import isfinite
+                        duration = command.payload.get("measurement_duration_s")
+                        retiring = "retire_measurements_started_at_s" in command.payload
+                        if "measurement_duration_s" in command.payload and (
+                                command.command_type != "assess_synchronization" or retiring
+                                or type(duration) not in (int, float) or not isfinite(duration) or duration <= 0):
+                            raise ValueError("Explicit positive finite measurement duration required")
+                        if retiring:
+                            start = command.payload["retire_measurements_started_at_s"]
+                            if (command.command_type != "assess_synchronization"
+                                    or type(start) not in (int, float) or not isfinite(start)):
+                                raise ValueError("Exact measurement interval start required")
+                            for node_id in node_ids:
+                                interval = self._measurement_intervals.get(node_id)
+                                if interval is not None and interval[0] == start:
+                                    del self._measurement_intervals[node_id]
+                            result = _participant_result(self._boundary, command, True, None,
+                                {"measurements_retired": True, "session_time_s": owner.current_session_time_s})
+                        else:
+                            if command.command_type == "start_runtime":
+                                owner.start_distributed_session(command.session_id)
+                            if self._assessment_task is None or self._assessment_task.done():
+                                self._assessment_task = asyncio.create_task(self._periodic_assessment(command.session_id))
+                            qualities = []
+                            for node_id in node_ids:
+                                qualities.append(await self._measure_node(command.session_id, node_id,
+                                    replace_mapping=command.command_type != "assess_synchronization"
+                                        or duration is not None and owner._mapping_renewal_due(node_id)))
+                            await self._publish_timing(command.session_id)
+                            start = owner.current_session_time_s
+                            acceptable = all(q["acceptable"] for q in qualities)
+                            bounds = {}
+                            if duration is not None and acceptable:
+                                bounds = {node: owner._deadline_crossing_bound(node, start + duration)
+                                          for node in node_ids}
+                                self._measurement_intervals.update({node: (start, end) for node, end in bounds.items()})
+                            result = _participant_result(self._boundary, command, acceptable,
+                                None if acceptable else "Synchronization quality is unacceptable",
+                                {"qualities": qualities, "session_time_s": start,
+                                 "measurement_end_session_time_s": bounds})
                     elif command.command_type == "read_session_time":
                         if owner._prepared_session_id != command.session_id or not owner.is_running:
                             raise RuntimeError("Current Session clock is unavailable")
@@ -3787,6 +3826,7 @@ class NatsSynchronizationManagerCommunication:
                             {**owner.read_synchronization_status(command.session_id),
                              "source_id": self._boundary.component_id})
                     elif command.command_type == "stop_runtime":
+                        self._measurement_intervals.clear()
                         await owner.complete_session_evidence_publication(command.session_id,
                             source_id=self._boundary.component_id, publisher=self._publish_timing_message)
                         result = _participant_result(self._boundary, command, True, None,

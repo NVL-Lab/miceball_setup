@@ -100,8 +100,8 @@ Additional questions:
 
 ## Q006: What is the detailed drift and timing-uncertainty representation?
 
-Decision 464 adds accepted activity-scoped periodic synchronization; its
-implementation and independent verification are pending. This does not reopen
+Decision 464 adds accepted activity-scoped periodic synchronization; its bounded
+developer implementation is present, with independent verification pending. This does not reopen
 completed adaptive estimation or offline reconstruction, or close broader Q006.
 Its accepted minimal-demand clarification prohibits activity-discovery polling.
 The accepted final-in-flight clarification permits retirement at conservative
@@ -2480,8 +2480,8 @@ They do not decide Controller restart or repeated-action execution, so Q016 rema
 ## Q018: Synchronization observation, drift estimation, and mapping refinement model
 
 Decision 464 qualifies Session-wide periodic assessment with activity-scoped
-measurement and idle-expiry/readiness separation. Architecture is synchronized;
-implementation, validation and audit remain pending. Existing software closure
+measurement and idle-expiry/readiness separation. Bounded developer implementation
+is present; independent validation and audit remain pending. Existing software closure
 evidence and broader Q018 deployment obligations are unchanged.
 The accepted simplified demand contract supersedes the earlier elaborate
 completion-notification proposal. The accepted final-in-flight clarification
@@ -2489,7 +2489,7 @@ resolves the earlier scope blocker: conservative local-deadline crossing suffice
 for periodic measurement retirement, independently of acquisition completion and
 downstream obligations. Decision 395 separately requires operation-initiation
 deadline enforcement and preservation of valid late observations with truthful
-timestamps. Both corrections remain pending implementation and verification;
+timestamps. Decision 395 implementation and both independent verification scopes remain pending;
 no grace periods, activity polling or completion acknowledgments are authorized.
 
 **Status:** OPEN - Decisions 379-381 resolve the minimum distributed scientific
@@ -3019,8 +3019,8 @@ Distributed operation
 
 ## Q022: What is the deployment-local configuration and initialization model?
 
-Decision 464's accepted activity-scoped synchronization correction awaits
-implementation and independent validation/audit, including idle-to-Experiment
+Decision 464's accepted activity-scoped synchronization correction has bounded
+developer implementation and awaits independent validation/audit, including idle-to-Experiment
 admission, participant scope, autonomous completion and closeout. It changes no
 synchronization defaults or installer configuration. Q022 remains OPEN; G2 and
 Phase 16 remain CLOSED within their existing validated scopes.
@@ -3029,7 +3029,7 @@ publication, forbids activity polling and permits bounded exceptional extra
 measurements. The accepted final-in-flight clarification resolves the former
 completion-latency blocker: retirement uses conservative deadline crossing, not
 completion of acquisition, storage or preservation. Decision 395 operation-level
-enforcement remains separate. Implementation authorization is still required;
+enforcement remains separate and is not implemented by this correction;
 Decision 465's separately coordinated GUI work is unchanged.
 
 **Accepted mounted-storage clarification (2026-11-28):**

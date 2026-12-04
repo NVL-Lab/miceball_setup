@@ -1072,12 +1072,15 @@ class AcquisitionNode:
             self._retain_runtime_evidence(RuntimeEvidenceMessage(
                 f"timing-quality-{session_id}-{self._node_id}-{quality['assessment_sequence']}",
                 session_id, "timing_quality_observation", self._node_id, deepcopy(application), True))
-            if self._running and not self._synchronization_readiness().ready:
+            if self.experiment_runtime_active and not self._synchronization_readiness().ready:
                 self._record_degraded_timing(monotonic())
 
-    def _synchronization_readiness(self, local_time_s: float | None = None) -> ServiceReadiness:
+    def _synchronization_readiness(self, local_time_s: float | None = None, *, operational=False) -> ServiceReadiness:
         if self._synchronization_manager is not None:
             return self._synchronization_manager.check_ready()
+        if operational and not self.experiment_runtime_active:
+            return ServiceReadiness(self._synchronization_source_id, "synchronization_manager",
+                                    False, True, "No active timing-dependent acquisition")
         with self._reservation_lock:
             if self._session_id is None:
                 return ServiceReadiness(self._synchronization_source_id, "synchronization_manager", False,
@@ -1104,7 +1107,8 @@ class AcquisitionNode:
 
     @service_operation(new_work=True)
     def activate_experiment_runtime(self, context: ActiveExperimentRuntimeContext,
-                                    health_mapping: Iterable[ExperimentRuntimeHealthMapping]) -> dict[str, Any]:
+                                    health_mapping: Iterable[ExperimentRuntimeHealthMapping], *,
+                                    authorized_mapping: dict[str, Any] | None = None) -> dict[str, Any]:
         """Atomically apply Controller context without resetting a repeated health scope."""
         with self._reservation_lock:
             mapping = tuple(health_mapping)
@@ -1134,6 +1138,8 @@ class AcquisitionNode:
                 timing_mapping = {"source": "co_located_synchronization_manager"}
             else:
                 authorized = self._active_synchronization_mapping
+                if authorized_mapping is not None and authorized.to_dict() != authorized_mapping:
+                    raise ValueError("Experiment activation conflicts with authorized synchronization mapping")
                 local_deadline = authorized.local_time_anchor_s + (
                     session_deadline - authorized.session_time_anchor_s) / authorized.scale
                 timing_mapping = authorized.to_dict()
@@ -1161,7 +1167,7 @@ class AcquisitionNode:
 
         device_readiness = self._inventory_readiness()
         service_readiness = (
-            self._synchronization_readiness(),
+            self._synchronization_readiness(operational=True),
             *((self._ingestor.check_ready(),) if self._ingestor is not None else ()),
             self._failure_evidence_readiness(),
             *dependency_readiness_reports(self),
@@ -1185,7 +1191,7 @@ class AcquisitionNode:
             raise ValueError("Phase 2 node readiness requires node_id and role")
         device_readiness = self._inventory_readiness()
         service_readiness = (
-            self._synchronization_readiness(),
+            self._synchronization_readiness(operational=True),
             *((self._ingestor.check_ready(),) if self._ingestor is not None else ()),
             self._failure_evidence_readiness(),
             *dependency_readiness_reports(self),

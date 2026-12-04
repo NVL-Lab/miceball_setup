@@ -11976,7 +11976,9 @@ camera reads. This bounded correction requires separate implementation and
 verification; earlier Decision 395 validation remains historical evidence within
 its original scope. Decision 464 periodic measurement retirement does not wait for
 these operations or their processing, storage, closure, publication or preservation.
-Neither correction is marked implemented, independently verified or closed here.
+Decision 395 operation-level enforcement remains unimplemented; Decision 464's
+separate developer implementation status is recorded under that decision. Neither
+correction is independently verified or closed by this clarification.
 
 ### Accepted clarification: scientific acquisition does not await evidence publication
 
@@ -16484,9 +16486,9 @@ Analysis remains deferred. Independent validation, audit and closure are pending
 
 ## Decision 464: Periodic AcquisitionNode synchronization follows timing-dependent activity
 
-**Status:** Accepted; architecture synchronized before implementation. Focused
-implementation assessment is authorized; implementation, independent validation,
-audit and closure remain pending.
+**Status:** Accepted; architecture synchronized before implementation. Bounded
+developer implementation and focused developer verification are present;
+independent ICC validation, independent Codex audit and closure remain pending.
 
 This records the explicitly user-accepted LLC activity-scoping clarification.
 It narrowly qualifies Decisions 156, 171, 379 and 381 wherever periodic reporting,
@@ -16575,11 +16577,16 @@ applicable participant bound. This relies on the configured clock-rate assumptio
 it is not a demonstrated physical clock guarantee. Later mapping renewal must not
 silently replace the captured activation deadline used to derive the bound.
 
-**Implementation status:** Documentation and focused source assessment only.
-The earlier assessment's in-flight-latency scope question is resolved by this
-accepted clarification, not by an arbitrary grace period or quality threshold.
-No implementation, independent verification or closure is claimed. Decision 465
-and its separate GUI scope are unchanged.
+**Implementation status:** Bounded developer implementation extends the existing
+`assess_synchronization` operation with optional measurement duration and exact
+interval-start retirement. Controller assesses after ordinary preparation and
+uses the returned Session Time as the common start; AcquisitionNode checks the
+authorized mapping before activation. Per-node volatile intervals retire at their
+conservative crossing bounds or confirmed early cessation. The existing timing
+task retries publication independently, without idle measurements or activity
+queries. Pending independent ICC validation, independent Codex audit and closure
+are not claimed complete. Decision 395 operation-level enforcement and Decision
+465's separate GUI scope remain independent.
 
 ---
 

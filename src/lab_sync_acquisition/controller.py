@@ -1629,7 +1629,10 @@ class Controller:
             value = result.payload.get("session_time_s")
             if type(value) not in (int, float) or not isfinite(value):
                 raise ValueError("Authoritative Session Time readback is malformed")
-            if operation != "read_session_time":
+            if operation == "assess_synchronization" and "retire_measurements_started_at_s" in payload:
+                if result.payload.get("measurements_retired") is not True:
+                    raise ValueError("Measurement retirement is unconfirmed")
+            elif operation != "read_session_time":
                 qualities = result.payload.get("qualities")
                 expected = set(payload["node_ids"])
                 if (not isinstance(qualities, list) or len(qualities) != len(expected)
@@ -1637,6 +1640,12 @@ class Controller:
                         or any(q.get("session_id") != session.session_id or q.get("acceptable") is not True
                                for q in qualities)):
                     raise ValueError("Incomplete or invalid synchronization readiness readback")
+                if "measurement_duration_s" in payload:
+                    bounds = result.payload.get("measurement_end_session_time_s")
+                    if (not isinstance(bounds, dict) or set(bounds) != expected
+                            or any(type(end) not in (int, float) or not isfinite(end) or end <= value
+                                   for end in bounds.values())):
+                        raise ValueError("Bounded synchronization measurement admission is unconfirmed")
         return result
 
     def _ingestor_participant(self):
@@ -1660,6 +1669,7 @@ class Controller:
             session = self._require_session(expected_session_id=expected_session_id)
             prepared = []
             canonical_started = False
+            start_time = None
             try:
                 self._require_launched_workflow()
                 if not isinstance(configuration, ExperimentConfiguration):
@@ -1706,10 +1716,6 @@ class Controller:
                         or any(set(devices) - set(selected.get(node, ()))
                                for node, devices in (configuration.device_configurations or {}).items())):
                     raise ValueError("Experiment configuration references a nonparticipating device or unreserved node")
-                assessment = await self._request_launched_runtime(self._synchronization_participant(),
-                    "assess_synchronization", {"node_ids": list(nodes)})
-                authorized_mappings = {q["acquisition_node_id"]: q.get("mapping")
-                                       for q in assessment.payload["qualities"]}
                 capacity_reports = []
                 for node_id, participant in nodes.items():
                     capacity = await self._request_launched_runtime(participant, "check_experiment_capacity",
@@ -1735,8 +1741,12 @@ class Controller:
                          "configuration": configuration.to_dict()})
                     if result.payload.get("preparation", {}).get("ready") is not True:
                         raise RuntimeError("Experiment output preparation is unconfirmed")
-                clock = await self._request_launched_runtime(self._synchronization_participant(), "read_session_time", {})
-                start_time = clock.payload["session_time_s"]
+                assessment = await self._request_launched_runtime(self._synchronization_participant(),
+                    "assess_synchronization", {"node_ids": list(nodes),
+                                              "measurement_duration_s": configuration.duration_s})
+                start_time = assessment.payload["session_time_s"]
+                authorized_mappings = {q["acquisition_node_id"]: q.get("mapping")
+                                       for q in assessment.payload["qualities"]}
                 if session.current_state != SessionState.RUNNING:
                     raise RuntimeError("Session ended during Experiment preparation")
                 session.ensure_experiment_descriptor(experiment_id, details, (), scientific_outputs=outputs,
@@ -1749,6 +1759,7 @@ class Controller:
                 for participant in nodes.values():
                     activation = await self._request_launched_runtime(participant, "activate_experiment_runtime",
                         {"context": ActiveExperimentRuntimeContext(experiment_id, start_time, configuration.duration_s).to_dict(),
+                         "authorized_mapping": authorized_mappings[participant.component_id],
                          "health_mapping": [item.to_dict() for item in health_by_node.get(participant.component_id, ())]})
                     if (activation.payload.get("deadline", {}).get("mapping") is None
                             or activation.payload["deadline"]["mapping"] != authorized_mappings.get(participant.component_id)):
@@ -1762,8 +1773,11 @@ class Controller:
             except BaseException as error:
                 for participant in prepared:
                     try:
-                        await self._request_launched_runtime(participant, "finalize_experiment_scientific_outputs",
-                                                             {"experiment_id": experiment_id})
+                        cleanup = await self._request_launched_runtime(participant, "finalize_experiment_scientific_outputs",
+                                                                      {"experiment_id": experiment_id})
+                        if (start_time is not None and cleanup.payload.get("confirmed") is True
+                                and cleanup.payload.get("experiment_id") == experiment_id):
+                            await self._retire_experiment_measurements(participant.component_id, start_time)
                     except Exception as cleanup_error:
                         self._record_failed_command("finalize_experiment_cleanup", cleanup_error)
                 if canonical_started and self._session is session and self._active_experiment_id == experiment_id:
@@ -1970,12 +1984,25 @@ class Controller:
                     self._launch_result_window_s)
                 if result.payload.get("confirmed") is not True or result.payload.get("experiment_id") != experiment_id:
                     raise RuntimeError("Experiment finalization result identity is unconfirmed")
+                start = next(e for e in session.experiment_lifecycle_evidence
+                             if e.experiment_id == experiment_id and e.event_type == "experiment_start")
+                await self._retire_experiment_measurements(participant.component_id, start.session_time_s)
             except Exception as error:
                 failures.append(error)
         if self._session is not session:
             raise RuntimeError("Session binding changed during Experiment finalization")
         if failures:
             raise ExceptionGroup("Experiment finalization is unconfirmed", failures)
+
+    async def _retire_experiment_measurements(self, node_id, start_time):
+        """Shorten confirmed cessation; lost shortening leaves only the already bounded interval."""
+        try:
+            await asyncio.wait_for(self._request_launched_runtime(self._synchronization_participant(),
+                "assess_synchronization", {"node_ids": [node_id],
+                                          "retire_measurements_started_at_s": start_time}),
+                self._launch_result_window_s)
+        except Exception as error:
+            self._record_failed_command("assess_synchronization", error)
 
     @property
     def controller_action_decisions(self) -> tuple[ControllerActionDecision, ...]:
