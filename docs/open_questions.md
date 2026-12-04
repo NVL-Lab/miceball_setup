@@ -1527,6 +1527,26 @@ producer messages. It does not resolve this publication-recovery question.
 
 ## Q013: What further framework behavior follows ControllerActionDecision execution?
 
+**Accepted clarification, implementation pending (Decision 466):** Valid successful
+completion of authorized acquisition also establishes execution when activation
+confirmation was missing. Missing confirmation alone is not scientific failure.
+The bounded Controller authorization-retention/reconciliation correction remains
+for ICC scope review and implementation authorization; preserve confirmed failure,
+participant completion, cleanup uncertainty, durable evidence and Release checks.
+This does not expand or reopen Q013's prior G4 software closure or change Decision
+458's completed software scope; Decision 466 is a separate pending correction.
+
+**Accepted final clarification (Decision 466):** The cleanup-only question is now
+settled. Unconfirmed execution with confirmed cleanup of all affected participants
+uses `experiment_fail`, explicitly describing a framework failure to establish the
+outcome, not scientific acquisition failure or invalid observations. If cleanup is
+also unconfirmed, retain unresolved context and safety restrictions. Valid completion
+can resolve uncertainty before termination; later valid evidence remains processable
+and acknowledgeable against original authorization without reversing a terminal
+outcome or affecting subsequent Experiments. Existing readiness, preservation,
+closeout and Release requirements remain. Documentation synchronization and scope
+review do not implement or validate these paths; no new open question is introduced.
+
 **Later bounded software correction CLOSED (2026-11-28):**
 [Decision 458](architecture_decisions.md#decision-458-confirmed-acquisition-and-recording-failures-follow-actual-experiment-participation)
 requires automatic actual-participant mandatory/optional consequences for confirmed
@@ -3018,6 +3038,17 @@ Distributed operation
 ---
 
 ## Q022: What is the deployment-local configuration and initialization model?
+
+Decision 466 records the accepted unconfirmed-activation clarification exposed by
+Decision 464 independent validation. Controller deadline authorization is currently
+retained only after a successful activation response, and the exception path records
+a terminal failure/abort even for missing confirmation. Documentation and focused
+assessment do not implement or validate the correction. Decision 464 remains
+unclosed; synchronization-demand behavior and the separate preservation-response
+failure are not reclassified as the cause of this Controller limitation.
+Decision 466's accepted final clarification resolves cleanup-only termination and
+post-terminal evidence handling. The complete Controller correction still awaits
+implementation authorization and independent verification; Decision 464 is not closed.
 
 Decision 464's accepted activity-scoped synchronization correction has bounded
 developer implementation and awaits independent validation/audit, including idle-to-Experiment

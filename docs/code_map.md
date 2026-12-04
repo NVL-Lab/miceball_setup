@@ -47,6 +47,43 @@ validation/audit. No full framework suite or hardware validation is claimed.
 
 
 
+## Unconfirmed Experiment activation (Decision 466; accepted, not implemented)
+
+`Controller.start_launched_experiment()` currently calls
+`_remember_experiment_deadline()` only after each successful activation response.
+Its common exception path records terminal failure/abort and clears active context,
+including when communication is unconfirmed. `accept_experiment_expiry()` requires
+the missing authorization record; `_reconcile_expiry_if_complete()` also requires
+the matching active Experiment in a running Session. Independent Decision 464
+validation exposed this pre-existing reconciliation limitation, not a demonstrated
+synchronization-demand regression.
+
+The assessed correction reuses `_experiment_deadlines` to retain the authorized
+mapping/deadline before dispatch and validate subsequent responses and expiry against
+that same record, without treating authorization as an activation confirmation.
+Retain existing unresolved execution context for uncertainty, preserve confirmed
+failures, and reuse per-node proof reconciliation and existing
+`outcome="unconfirmed"` result projection. The accepted final clarification resolves
+cleanup-only explicit Stop/Normal Stop: all affected cleanup confirmed with execution
+still unconfirmed produces `experiment_fail` with an explicit framework outcome-
+establishment reason, not scientific failure. Unconfirmed cleanup retains context.
+Reuse existing scoped command-result diagnostics and canonical evidence for this
+distinction, not an activation-status registry or `_last_result` alone. This is a proposed implementation boundary,
+not implemented behavior. The existing expiry consumer ACKs after valid owner-side
+processing, independently of Ingestor journal acceptance; native unresolved-delivery
+and Release safeguards must remain unchanged. No new state, protocol or GUI ownership
+is established by this assessment; independent verification remains pending.
+
+The scope also includes `Controller._end_launched_experiment()` and
+`_stop_launched_session()` so cleanup cannot turn unresolved execution into normal
+completion. Successful completion evidence reconciles before terminal resolution;
+valid delayed evidence after termination still validates/caches/ACKs without terminal
+rewrites or interference with a subsequent Experiment. The existing
+`reconcile_launched_experiment_expiry()` return predicate currently uses inactive
+identity, not positive proof completeness; its planned correction must distinguish
+validated successful expiry from merely resolved execution context. Reuse the same
+participant/proof selection in reconciliation and readback, not duplicate tracking.
+
 ## Activity-scoped synchronization (Decision 464; developer implementation, independent verification pending)
 
 `NatsSynchronizationManagerCommunication` reuses its existing timing task for

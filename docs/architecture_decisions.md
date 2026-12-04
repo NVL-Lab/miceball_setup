@@ -4041,6 +4041,13 @@ Framework consequence remains separate
 
 **Status:** Accepted
 
+**Subsequently clarified by Decision 466:** `experiment_fail` also represents a
+framework failure to establish an Experiment outcome when execution remains
+unconfirmed but all affected participant cleanup is confirmed. Its explicit reason
+must distinguish unconfirmed execution from scientific acquisition failure; it does
+not invalidate recorded observations. Existing scientific-failure consequences and
+historical validation below retain their scope.
+
 **Superseded in vocabulary by Decision 114:** The lifecycle ownership and behavior remain accepted; the current decision names are `experiment_fail` and `session_fail`.
 
 **Subsequent clarification:** Decision 407 separates fatal-decision accounting
@@ -11902,6 +11909,12 @@ claimed. G3 remains CLOSED; Q022, Q024, M015 and Phase 16 remain OPEN.
 
 **Status:** Accepted
 
+**Subsequently clarified by Decision 466:** Missing activation confirmation does
+not establish scientific failure. Valid successful completion evidence for the
+authorized acquisition also establishes execution, subject to existing participant
+completion, scientific-failure, provenance and preservation requirements. Earlier
+validation records below retain their original scope.
+
 **Subsequent clarification:** Decision 428 requires at least one participating
 data-acquisition device per Experiment. Autonomous deadline ownership remains
 with participating AcquisitionNodes; no zero-device deadline mechanism is added.
@@ -16730,7 +16743,94 @@ reconciliation/history, graphical behavior and directly affected regressions.
 
 ---
 
+## Decision 466: Successful authorized Experiment completion establishes execution despite missing activation confirmation
+
+**Status:** Explicitly accepted by the experimenter through LLC; architecture
+synchronized before implementation. Focused assessment only; implementation,
+independent validation, independent audit and closure of this correction are pending.
+
+Valid evidence that an authorized acquisition successfully finished also
+establishes that it started. Missing activation confirmation does not establish
+scientific failure. Controller distinguishes communication uncertainty from
+confirmed Experiment failure and recognizes successful execution/completion when
+subsequent valid evidence satisfies the existing Experiment completion requirements.
+
+| Activation confirmation | Valid successful expiry evidence | Interpretation |
+| --- | --- | --- |
+| Received | Received | Confirmed execution and completion |
+| Missing | Received | Completion evidence also establishes execution |
+| Received | Missing | Execution confirmed; completion unconfirmed |
+| Missing | Missing | Execution and completion unconfirmed |
+
+### Accepted final clarification: terminal resolution and subsequent evidence
+
+Controller distinguishes successful scientific execution from confirmed cessation
+of acquisition and participant cleanup. Apply the following interpretations through
+existing lifecycle semantics:
+
+| Available evidence | Outcome |
+| --- | --- |
+| Valid evidence establishes successful completion | Successful Experiment |
+| Evidence establishes scientific failure | Existing Experiment failure semantics |
+| Execution remains unconfirmed, but cleanup is confirmed | `experiment_fail`, explicitly identifying unconfirmed execution as the reason |
+| Execution and cleanup remain unconfirmed | Preserve unresolved context and existing safety restrictions |
+
+The cleanup-confirmed `experiment_fail` represents a framework failure to establish
+the Experiment outcome, not an assertion of scientific acquisition failure or
+invalidation of recorded scientific observations. Reuse existing diagnostic and
+evidence mechanisms to preserve that distinction. Confirmed cleanup of all affected
+participants resolves the outstanding execution context; subsequent Experiments may
+proceed only when existing readiness and lifecycle requirements are satisfied.
+
+Before terminal resolution, valid successful completion evidence must be able to
+resolve activation uncertainty through existing reconciliation. After terminal
+resolution, subsequent valid evidence remains processable against the original
+authorization, without affecting unrelated/subsequent Experiments, automatically
+rewriting the established outcome, reopening execution context or preventing
+appropriate acknowledgment and Session retirement. Preserve observations and
+communication diagnostics and all identity, provenance, deadline, mapping,
+finalization and artifact-consistency validation. Session closeout and Release
+retain all existing preservation, processing, acknowledgment, cleanup and retirement
+requirements. This resolves the prior cleanup-only terminal question; it adds no
+lifecycle states, duplicate tracking or special Release exception.
+
+These are interpretations of available evidence, not new lifecycle states. Preserve
+completion requirements for the actual participating AcquisitionNodes and existing
+confirmed scientific-failure consequences. Completion from only part of the required
+participant scope is not proof that the whole Experiment completed successfully.
+
+Preserve Controller authority, the original authorized Experiment/Session identity,
+participants, common start, duration, deadline and applicable mapping. Authorization
+is not an activation response and must not be presented as proof that a node executed.
+Valid completion must be checked against that authorization; unavailable information
+does not become a successful outcome. Do not fabricate an activation response or
+introduce a general terminal-outcome reversal mechanism or recovered Experiment state.
+
+This supplements Decision 395's canonical expiry reconciliation and qualifies any
+interpretation that missing activation confirmation alone establishes a terminal
+scientific failure. Decisions 379-381 retain mapping authority, quality and provenance;
+Decisions 456-457 retain independent durable acceptance, native acknowledgment and
+consumer-retirement obligations. Do not acknowledge rejected evidence blindly, delete
+unresolved deliveries or create a special Release exception. No new messages,
+protocols, activity polling, timing authorities, recovery services, persistent
+registries or duplicate activation/completion tracking are authorized.
+
+**Implementation boundary:** A pre-existing Controller authorization-retention and
+reconciliation limitation was exposed during Decision 464 independent validation.
+The existing Controller deadline/proof representations and lifecycle mechanisms are
+the assessment boundary, not a new synchronization-demand mechanism. Decision 464
+remains independently unclosed; its demand behavior, Decision 395 operation-level
+deadline enforcement, Decision 465 GUI ownership and the separate long-duration
+Normal Stop preservation-response failure are not changed by this clarification.
+Historical implementation and validation records retain their original scopes.
+
+---
+
 # Accepted Architectural Principles
+
+Decision 466 distinguishes activation communication uncertainty from confirmed
+scientific failure: valid completion of authorized acquisition also establishes
+execution, without new lifecycle states or weaker preservation/Release requirements.
 
 Decision 465 replaces contextual editable parameter owners with one configured
 procedure workspace, saved per-occurrence Session Template values and independent
