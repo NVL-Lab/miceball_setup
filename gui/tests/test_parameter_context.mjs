@@ -4,26 +4,18 @@ import { createDemo } from '../src/miceball_gui/static/protocol-demo.mjs';
 import { launchSessionDemo } from '../src/miceball_gui/static/session-context.mjs';
 import { selectedStepContext, actOnSessionStep, sessionProgress } from '../src/miceball_gui/static/session-demo.mjs';
 import { experimentView, updateExperiment } from '../src/miceball_gui/static/experiment-demo.mjs';
-import { activeParameterSnapshot } from '../src/miceball_gui/static/experiment-parameters.mjs';
+import {monitoredExperiment} from '../src/miceball_gui/static/session-demo.mjs';
 import { formatCalendarDate } from '../src/miceball_gui/static/calendar-date.mjs';
 import { createAnimalCatalog } from '../src/miceball_gui/static/animal-demo.mjs';
 
-test('drawer reads existing prepared Session values without creating or mutating configuration', () => {
+test('one Parameters workspace retains values before and after launch', () => {
   const state = createDemo();
-  assert.equal(activeParameterSnapshot(state), null);
+  const {step, record} = selectedStepContext(state);
+  updateExperiment(state, step, record, {durationSeconds: 321});
+  const configuration = experimentView(state, step, record).configuration;
   launchSessionDemo(state, {});
-  const { step, record } = selectedStepContext(state);
-  const before = JSON.stringify(state);
-  assert.equal(activeParameterSnapshot(state), null);
-  assert.equal(JSON.stringify(state), before);
-  experimentView(state, step, record);
-  updateExperiment(state, step, record, { durationSeconds: 321 });
-  const prepared = JSON.stringify(state);
-  const view = activeParameterSnapshot(state);
-  assert.equal(view.configuration.durationSeconds, 321);
-  assert.deepEqual(view.configuration.participants, record.experiment.working.participants);
-  view.configuration.values['orca.exposure'] = 999;
-  assert.equal(JSON.stringify(state), prepared);
+  assert.equal(experimentView(state, step, record).configuration, configuration);
+  assert.equal(configuration.durationSeconds, 321);
 });
 
 test('executing configuration wins over mutable working values and other selected steps', () => {
@@ -32,11 +24,12 @@ test('executing configuration wins over mutable working values and other selecte
   const { step, record } = selectedStepContext(state);
   updateExperiment(state, step, record, { durationSeconds: 321 });
   actOnSessionStep(state, step.id, 'run');
-  record.experiment.working.durationSeconds = 999;
+  updateExperiment(state, step, record, {durationSeconds: 999});
   state.selectedDevices = [];
   sessionProgress(state).selectedId = state.activeSession.protocols[0].steps[1].id;
-  assert.equal(activeParameterSnapshot(state).configuration.durationSeconds, 321);
-  assert.throws(() => updateExperiment(state, step, record, { durationSeconds: 50 }), /read-only/);
+  assert.equal(monitoredExperiment(state).monitor.configuration.durationSeconds, 321);
+  updateExperiment(state, step, record, {durationSeconds: 50});
+  assert.equal(monitoredExperiment(state).monitor.configuration.durationSeconds, 321);
 });
 
 test('mouse and Session calendar dates use YYYYMMDD without rewriting timestamps or ISO storage', () => {

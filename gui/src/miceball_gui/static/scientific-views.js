@@ -7,7 +7,6 @@ import { escapeText as escape, executionIdentity, navigate } from './gui-present
 import { confirmStop } from './stop-confirmation.mjs';
 import { executionContext } from './session-context.mjs';
 import { tickDeviceValidation, stopDeviceValidation } from './device-validation-demo.mjs';
-import { selectParameterContext } from './parameter-context.mjs';
 
 const experimentPanel = document.querySelector('#panel-experiment');
 const analysisPanel = document.querySelector('#panel-analysis');
@@ -134,7 +133,7 @@ function renderAnalysis() {
 for (const panel of [experimentPanel, analysisPanel]) {
   panel.addEventListener('click', event => {
     if (event.target.closest('[data-experiment-parameters]')) {
-      selectParameterContext(state, {kind: 'experiment', origin: 'experiment'}); navigate('parameters'); return;
+      navigate('parameters'); return;
     }
     if (state.connected && event.target.closest('[data-stop-experiment], [data-finish-experiment-stop], [data-stop-validation], [data-close-validation], [data-reconcile-expiry]')) {
       if (event.target.closest('[data-stop-experiment]')) state.actions.stopExperiment?.();

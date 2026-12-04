@@ -7,7 +7,7 @@ const {createDemo, devices, operations} = await import('../src/miceball_gui/stat
 const {applyControllerSnapshot, launchSessionDemo} = await import('../src/miceball_gui/static/session-context.mjs');
 const {prepareFreeOperation, selectedStepContext, actOnSessionStep, requestExperimentStop} = await import('../src/miceball_gui/static/session-demo.mjs');
 const {experimentView, updateExperiment, prepareExperimentRepeat, experimentIssues, experimentEstimateKey, deviceExamples} = await import('../src/miceball_gui/static/experiment-demo.mjs');
-const {activeParameterSnapshot} = await import('../src/miceball_gui/static/experiment-parameters.mjs');
+const {monitoredExperiment} = await import('../src/miceball_gui/static/session-demo.mjs');
 const {createStorageDemo} = await import('../src/miceball_gui/static/storage-demo.mjs');
 const {createServicesDemo, beginShutdownPreview} = await import('../src/miceball_gui/static/services-demo.mjs');
 const declaration = {device_id: 'camera', scientific_products: [{data_product_id: 'frames'}]};
@@ -26,6 +26,7 @@ test('automatic budgets preserve exact node identities and overrides belong to t
     const step = {id: 'size', operation: 'acquisition', parameters: {durationSeconds: 2, participants: [id],
       values: {}, experimentId: 'size', outputs: [{source_node_id: node, source_device_id: 'camera', data_product_id: 'frames'}]}};
     const record = {status: 'ready'};
+    updateExperiment(state, step, record, step.parameters);
     const {configuration} = experimentView(state, step, record);
     state.expectedSize = {configuration, key: experimentEstimateKey(configuration), result: {
       expected_bytes: 10, recording: [{node_id: node, estimated_bytes: 10}],
@@ -36,7 +37,7 @@ test('automatic budgets preserve exact node identities and overrides belong to t
     updateExperiment(state, step, record, {recordingBudgets: {[node]: 10}});
     assert.deepEqual(experimentIssues(state, step, configuration), []);
     const fresh = experimentView(state, {...step, id: 'unrelated', parameters: structuredClone(configuration)}, {status: 'ready'});
-    assert.deepEqual(fresh.configuration.recordingBudgets, {});
+    assert.equal(fresh.configuration, configuration);
     assert.equal(configuration.recordingBudgets[node], 10);
   } finally {devices.length = 0; delete deviceExamples[id];}
 });
@@ -74,24 +75,24 @@ test('accepted identity and executed values survive working edits, completion an
   running.experiments = [{experiment_id: 'recording', scientific_outputs: [], configuration: {
     duration_s: 12, participating_devices: {node: ['camera']}, device_configurations: {}, recording_budgets: {node: 1000}, preservation_budget_bytes: 1000}}];
   applyControllerSnapshot(state, running);
-  record.experiment.working.durationSeconds = 999;
-  assert.equal(activeParameterSnapshot(state).configuration.durationSeconds, 12);
-  assert.throws(() => updateExperiment(state, step, record, {durationSeconds: 3}), /read-only/);
+  updateExperiment(state, step, record, {durationSeconds: 999});
+  assert.equal(monitoredExperiment(state).monitor.configuration.durationSeconds, 12);
+  updateExperiment(state, step, record, {durationSeconds: 3});
   running.status.active_experiment_id = null;
   running.status.experiment_lifecycle_evidence = [{experiment_id: 'recording', event_type: 'experiment_stop', sequence: 1, session_time_s: 12}];
   applyControllerSnapshot(state, running);
   assert.equal(record.status, 'completed');
-  assert.equal(activeParameterSnapshot(state).source, 'Fixed executed-attempt configuration');
+  assert.equal(record.attempts[0].configuration.durationSeconds, 12);
   assert.deepEqual(record.results, []); // Lifecycle completion is not scientific-result retrieval.
-  const detached = activeParameterSnapshot(state); detached.configuration.durationSeconds = 500;
-  assert.equal(activeParameterSnapshot(state).configuration.durationSeconds, 12);
-  const first = structuredClone(record.experiment.attempts[0]);
+  const detached = structuredClone(record.attempts[0].configuration); detached.durationSeconds = 500;
+  assert.equal(record.attempts[0].configuration.durationSeconds, 12);
+  const first = structuredClone(record.attempts[0].configuration);
   prepareExperimentRepeat(state, step, record);
   updateExperiment(state, step, record, {durationSeconds: 18, experimentId: 'next-preparation'});
   applyControllerSnapshot(state, running);
-  assert.equal(experimentView(state, step, record).readOnly, false);
+  assert.ok(experimentView(state, step, record).configuration);
   assert.equal(experimentView(state, step, record).configuration.durationSeconds, 18);
-  assert.deepEqual(record.experiment.attempts[0], first);
+  assert.deepEqual(record.attempts[0].configuration, first);
   state.submittedExperiment = {stepId: step.id, experimentId: 'second-recording'};
   running.experiments.push({...structuredClone(running.experiments[0]), experiment_id: 'second-recording',
     configuration: {...structuredClone(running.experiments[0].configuration), duration_s: 15}});
@@ -100,8 +101,8 @@ test('accepted identity and executed values survive working edits, completion an
   applyControllerSnapshot(state, running);
   applyControllerSnapshot(state, running);
   assert.equal(record.attempts.length, 2);
-  assert.deepEqual(record.experiment.attempts[0], first);
-  assert.equal(record.experiment.attempts[1].durationSeconds, 15);
+  assert.deepEqual(record.attempts[0].configuration, first);
+  assert.equal(record.attempts[1].configuration.durationSeconds, 15);
   assert.equal(record.history.length, 2);
   assert.equal(state.activeSession.freeOperations.length, 1);
   devices.length = 0;
@@ -128,20 +129,20 @@ test('first readback after autonomous completion fixes executed values and permi
     duration_s: 1, participating_devices: {node: ['camera']}, device_configurations: {},
     recording_budgets: {node: 1000}, preservation_budget_bytes: 1000}}];
   applyControllerSnapshot(state, accepted);
-  assert.equal(experimentView(state, step, record).readOnly, false, 'Preparation without execution remains editable');
+  assert.ok(experimentView(state, step, record).configuration);
   accepted.status.experiment_lifecycle_evidence = [
     {experiment_id: 'short', event_type: 'experiment_start', sequence: 1},
     {experiment_id: 'short', event_type: 'experiment_stop', sequence: 2,
       details: {reason: 'configured_duration_expired'}}];
   applyControllerSnapshot(state, accepted);
-  assert.equal(experimentView(state, step, record).readOnly, true);
-  assert.equal(experimentView(state, step, record).configuration.durationSeconds, 1);
+  assert.ok(experimentView(state, step, record).configuration);
+  assert.equal(experimentView(state, step, record).configuration.durationSeconds, 99);
   prepareExperimentRepeat(state, step, record);
   updateExperiment(state, step, record, {durationSeconds: 3, experimentId: 'next'});
   applyControllerSnapshot(state, accepted);
-  assert.equal(experimentView(state, step, record).readOnly, false);
+  assert.ok(experimentView(state, step, record).configuration);
   assert.equal(experimentView(state, step, record).configuration.durationSeconds, 3);
-  assert.equal(record.experiment.attempts[0].durationSeconds, 1);
+  assert.equal(record.attempts[0].configuration.durationSeconds, 1);
   assert.deepEqual(state.controllerSnapshot.configuration, accepted.configuration);
 });
 
@@ -174,8 +175,8 @@ test('monitoring reconciles latest executed chronology independently of descript
     updateExperiment(state, selected.step, selected.record, {durationSeconds: 77});
     applyControllerSnapshot(state, {...readback, experiments: descriptors});
     assert.equal(state.activeSession.experimentMonitor.attemptId, 'latest');
-    assert.equal(activeParameterSnapshot(state).configuration.durationSeconds, 22);
-    assert.equal(activeParameterSnapshot(state).configuration.values[configurationIdentity('node', 'camera', 'gain')], 8.5);
+    assert.equal(monitoredExperiment(state).monitor.configuration.durationSeconds, 22);
+    assert.equal(monitoredExperiment(state).monitor.configuration.values[configurationIdentity('node', 'camera', 'gain')], 8.5);
     assert.equal(selectedStepContext(state).step.id, selected.step.id);
     assert.equal(experimentView(state, selected.step, selected.record).configuration.durationSeconds, 77);
     const fresh = createDemo();
@@ -186,7 +187,7 @@ test('monitoring reconciles latest executed chronology independently of descript
     active.status.experiment_lifecycle_evidence = active.status.experiment_lifecycle_evidence.slice(0, 1);
     applyControllerSnapshot(fresh, active);
     assert.equal(fresh.activeSession.experimentMonitor.attemptId, 'first');
-    assert.equal(activeParameterSnapshot(fresh).configuration.durationSeconds, 11);
+    assert.equal(monitoredExperiment(fresh).monitor.configuration.durationSeconds, 11);
   }
 });
 
@@ -225,7 +226,7 @@ test('authoritative readback preserves delimiter-containing coordinates and dist
       recording_budgets: {}, preservation_budget_bytes: 1000}}];
     applyControllerSnapshot(state, readback);
     assert.equal(new Set(state.activeSession.selectedDevices).size, 4);
-    const values = activeParameterSnapshot(state).configuration.values;
+    const values = monitoredExperiment(state).monitor.configuration.values;
     for (const [coordinates, value] of [[['node', 'a.b', 'c'], 2], [['node', 'a', 'b.c'], 9], [['a', 'b/c', 'gain'], 3], [['a/b', 'c', 'gain'], 4]]) {
       assert.equal(values[configurationIdentity(...coordinates)], value);
     }

@@ -198,10 +198,10 @@ export async function verifyConfigurationIntegrity(browser, origin, fixture, sec
     }
     await page.evaluate(async rows => {
       const {state} = await import(new URL('./protocol-setup.js', document.baseURI));
-      const {resolveParameterContext} = await import(new URL('./parameter-context.mjs', document.baseURI));
+      const {applicableParameters, updateExperiment} = await import(new URL('./experiment-demo.mjs', document.baseURI));
       const {renderParameters} = await import(new URL('./parameters-view.js', document.baseURI));
-      const context = resolveParameterContext(state);
-      context.update({values: {...context.configuration.values, ...Object.fromEntries(rows.filter(row => row.value === null).map(row => [JSON.stringify([row.node, row.device, row.name]), null]))}});
+      const context = applicableParameters(state);
+      updateExperiment(state, context.step, null, {values: {...context.configuration.values, ...Object.fromEntries(rows.filter(row => row.value === null).map(row => [JSON.stringify([row.node, row.device, row.name]), null]))}});
       renderParameters();
     }, fixture.rows);
     assert.equal(await page.locator('[data-null-parameter]').count(), 0);
@@ -216,10 +216,10 @@ export async function verifyConfigurationIntegrity(browser, origin, fixture, sec
     assert.equal(await readString(await control('data-example-value', nullableString)), 'null');
     await page.evaluate(async coordinates => {
       const {state} = await import(new URL('./protocol-setup.js', document.baseURI));
-      const {resolveParameterContext} = await import(new URL('./parameter-context.mjs', document.baseURI));
+      const {applicableParameters, updateExperiment} = await import(new URL('./experiment-demo.mjs', document.baseURI));
       const {renderParameters} = await import(new URL('./parameters-view.js', document.baseURI));
-      const context = resolveParameterContext(state);
-      context.update({values: {...context.configuration.values, [JSON.stringify(coordinates)]: null}});
+      const context = applicableParameters(state);
+      updateExperiment(state, context.step, null, {values: {...context.configuration.values, [JSON.stringify(coordinates)]: null}});
       renderParameters();
     }, nullableString);
     assert.equal(await (await control('data-example-value', nullableString)).inputValue(), '');

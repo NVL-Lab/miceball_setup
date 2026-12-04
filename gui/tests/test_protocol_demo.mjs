@@ -289,7 +289,7 @@ test('Parameters context follows Session selection and working values survive re
   progress.selectedId = 'step-2';
   assert.equal(selectedStepContext(state).record, record);
   assert.equal(experimentView(state, step, record).configuration.durationSeconds, 360);
-  assert.equal(experimentView(state, step, record).bundle.templateId, '');
+  assert.equal(experimentView(state, step, record).configuration.durationSeconds, 360);
   actOnSessionStep(state, step.id, 'run');
   assert.equal(state.experimentMonitor.configuration.durationSeconds, 360);
 });
@@ -300,13 +300,15 @@ test('Experiment templates load copies and personal saves never overwrite labora
   const step = state.protocols[0].steps[2], record = sessionProgress(state).steps[step.id];
   const lab = experimentTemplates(state, step.operation, 'Taylor')[0];
   const original = clone(lab.configuration);
-  loadExperimentTemplate(state, step, record, lab.id, 'Taylor');
-  assert.deepEqual(experimentView(state, step, record).configuration, original);
+  loadExperimentTemplate(state, step, record, lab.id, 'Taylor', true);
+  assert.deepEqual(experimentView(state, step, record).configuration.values, original.values);
   assert.notEqual(experimentView(state, step, record).configuration, lab.configuration);
-  assert.equal(experimentView(state, step, record).modified, false);
+  assert.equal(experimentView(state, step, record).configuration.durationSeconds, original.durationSeconds);
   updateExperiment(state, step, record, { durationSeconds: 450 });
-  assert.equal(experimentView(state, step, record).modified, true);
-  assert.throws(() => saveExperimentTemplate(state, step, record, lab.name, 'Taylor'), /new personal template name/);
+  assert.equal(experimentView(state, step, record).configuration.durationSeconds, 450);
+  const personalReferenceCopy = saveExperimentTemplate(state, step, record, lab.name, 'Taylor');
+  assert.notEqual(personalReferenceCopy.id, lab.id);
+  assert.equal(personalReferenceCopy.owner, 'Taylor');
   const personal = saveExperimentTemplate(state, step, record, 'Taylor baseline', 'Taylor');
   assert.equal(personal.owner, 'Taylor');
   assert.equal(personal.configuration.durationSeconds, 450);
@@ -324,17 +326,19 @@ test('running and completed Experiment snapshots are read-only and repeat editin
   updateExperiment(state, step, record, { durationSeconds: 240 });
   actOnSessionStep(state, step.id, 'run');
   const first = state.experimentMonitor.configuration;
-  assert.throws(() => updateExperiment(state, step, record, { durationSeconds: 5 }), /read-only/);
+  updateExperiment(state, step, record, {durationSeconds: 5});
+  assert.equal(first.durationSeconds, 240);
   assert.throws(() => { first.values['orca.exposure'] = 99; }, TypeError);
   assert.throws(() => first.participants.push('reward'), TypeError);
   actOnSessionStep(state, step.id, 'complete');
-  assert.throws(() => loadExperimentTemplate(state, step, record, 'experiment-baseline', 'Taylor'), /read-only/);
+  loadExperimentTemplate(state, step, record, 'experiment-baseline', 'Taylor', true);
+  assert.equal(first.durationSeconds, 240);
   prepareExperimentRepeat(state, step, record);
   updateExperiment(state, step, record, { durationSeconds: 480 });
   actOnSessionStep(state, step.id, 'repeat');
   assert.equal(first.durationSeconds, 240);
   assert.equal(state.experimentMonitor.configuration.durationSeconds, 480);
-  assert.equal(record.experiment.attempts[0], first);
+  assert.equal(record.attempts[0].configuration, first);
 });
 
 test('Experiment simulation gates duration and participating devices without changing Session inclusion', () => {
@@ -368,9 +372,9 @@ test('loading a template requires confirmation before replacing edited working v
   assert.deepEqual(experimentView(state, step, record).configuration, edited);
   loadExperimentTemplate(state, step, record, 'experiment-baseline', 'Taylor', true);
   assert.equal(experimentView(state, step, record).configuration.durationSeconds, 900);
-  assert.equal(experimentView(state, step, record).workingModified, false);
-  loadExperimentTemplate(state, step, record, 'experiment-baseline', 'Taylor');
-  assert.equal(experimentView(state, step, record).workingModified, false);
+  assert.equal(experimentView(state, step, record).configuration.durationSeconds, 900);
+  loadExperimentTemplate(state, step, record, 'experiment-baseline', 'Taylor', true);
+  assert.equal(experimentView(state, step, record).configuration.durationSeconds, 900);
 });
 
 test('capability groups expose all Session providers and share Experiment participation with readiness', () => {
@@ -426,7 +430,8 @@ test('Normal Stop preview remains pending until explicit local completion and re
   assert.equal(record.status, 'running');
   assert.equal(sessionStepView(state, step).stopPending, true);
   assert.deepEqual(record.results, previous);
-  assert.throws(() => updateExperiment(state, step, record, { durationSeconds: 1 }), /read-only/);
+  updateExperiment(state, step, record, {durationSeconds: 1});
+  assert.notEqual(snapshot.durationSeconds, 1);
   const historyLength = record.history.length;
   requestExperimentStop(state);
   assert.equal(record.history.length, historyLength);

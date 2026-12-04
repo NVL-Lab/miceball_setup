@@ -17,8 +17,7 @@ export function prepareFreeOperation(state, operationId) {
   const choice = freeOperationChoices(context).find(item => item.operation.id === operationId);
   if (!choice?.compatible) throw new Error('Operation requirements are not compatible with this Session device pool.');
   const occurrence = Object.freeze({ ...clone(choice.operation), id: `free-${context.freeOperations.length + 1}`, operation: operationId, mandatory: true,
-    required: Object.freeze([...choice.operation.required]), optional: Object.freeze([...choice.operation.optional]), configuration: '',
-    ...(context.preparedOperation?.operation === operationId && context.preparedOperation.parameters ? {parameters: clone(context.preparedOperation.parameters)} : {}) });
+    required: Object.freeze([...choice.operation.required]), optional: Object.freeze([...choice.operation.optional]),  });
   context.freeOperations.push(occurrence);
   sessionProgress(context).selectedId = occurrence.id;
   return occurrence;
@@ -51,7 +50,7 @@ export function sessionStepView(state, step) {
   const progress = sessionProgress(state);
   const record = progress.steps[step.id];
   const operation = operations.find(item => item.id === step.operation);
-  const experiment = operation?.type === 'Experiment' ? experimentView(state, step, record) : null;
+  const experiment = operation?.type === 'Experiment' ? experimentView(preparationState, step, record) : null;
   const rows = capabilities => declaredCoverage(capabilities, experiment ? experiment.configuration.participants : state.selectedDevices);
   const required = rows(step.required), optional = rows(step.optional);
   const issues = experiment ? experimentIssues(preparationState, step, experiment.configuration) : [];
@@ -74,7 +73,7 @@ export function sessionStepView(state, step) {
   if (status === 'running') actions.push('complete', 'error');
   if (state.connected) {
     actions.splice(0, actions.length);
-    if (included && (state.protocolId === null || record.fulfillment?.eligible) && experiment && ready && !running && !state.progressionUnconfirmed && !experiment.readOnly && !operation.unavailable) actions.push('run');
+    if (included && (state.protocolId === null || record.fulfillment?.eligible) && experiment && ready && !running && !state.progressionUnconfirmed && !operation.unavailable) actions.push('run');
     if (record.fulfillment?.reassessment) status = 'needs-review';
     else if (record.fulfillment?.blocked_by && !record.fulfillment.fulfilled && status !== 'running') status = 'blocked';
     else if (record.fulfillment?.eligible && !record.fulfillment.fulfilled && ready && !['running', 'error'].includes(status)) status = 'ready';
@@ -114,18 +113,19 @@ export function clearRecordingSelection(state, stepId) {
 
 export function actOnSessionStep(state, stepId, action) {
   if (state.connected || state.activeSession?.connected) throw new Error('Connected execution requires Controller admission.');
+  const preparationState = state;
   state = executionContext(state);
   const protocol = executionProtocol(state);
   const step = executionSteps(state).find(item => item.id === stepId);
   if (!step) throw new Error('Select a current protocol step.');
-  const view = sessionStepView(state, step);
+  const view = sessionStepView(preparationState, step);
   if (!view.actions.includes(action)) throw new Error('This demonstration action is not available for the selected step.');
   const record = view.record;
   if (action === 'load') throw new Error('Select a recording first, then choose an explicit simulated scientific-application outcome.');
   if (action === 'run' || action === 'repeat') {
-    if (view.experiment) captureExperiment(state, step, record);
+    const configuration = view.experiment ? captureExperiment(preparationState, step, record) : null;
     record.attempts ??= [];
-    record.attempts.push({ id: `${step.id}-attempt-${record.attempts.length + 1}`, status: 'running' });
+    record.attempts.push({ id: `${step.id}-attempt-${record.attempts.length + 1}`, status: 'running', ...(configuration ? {configuration} : {}) });
     if (view.experiment) state.experimentMonitor.attemptId = record.attempts.at(-1).id;
     record.status = 'running';
     record.history.push(action === 'repeat' ? 'Repeat simulation started; earlier mock results retained.' : 'Run simulation started; no framework command sent.');
@@ -171,7 +171,7 @@ export function actOnSessionStep(state, stepId, action) {
       downstream.history.push(downstream.reviewReason);
     });
   }
-  return sessionStepView(state, step);
+  return sessionStepView(preparationState, step);
 }
 
 export function monitoredExperiment(state) {
@@ -190,12 +190,11 @@ export function requestExperimentStop(state) {
   return record;
 }
 export function finishExperimentStop(state) {
-  state = executionContext(state);
   const { monitor, record } = monitoredExperiment(state);
   if (!record?.stopRequested || record.status !== 'running') throw new Error('Request a demonstration Normal Stop first.');
   // Reuse completion with the monitored protocol context, not the current UI selection.
   // Records are shared references; this does not navigate or create parallel state.
-  actOnSessionStep({ ...state, protocolId: monitor.protocolId }, monitor.stepId, 'complete');
+  actOnSessionStep(state.activeSession ? state : {...state, protocolId: monitor.protocolId}, monitor.stepId, 'complete');
   const result = record.results.at(-1);
   result.origin = 'Simulated Normal Stop';
   result.summary = 'Local early-stop example only; no acquisition, distributed cleanup or preservation was performed.';

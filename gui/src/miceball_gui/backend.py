@@ -206,6 +206,12 @@ def create_gui_app(*, servers, controller_id, client_id, origin, timeout_s, cata
         await socket.send_json({"type": "connected", "browser_id": browser_id})
 
         async def submit(operation, parameters, session_id, identifier, *, prepared=False):
+            if operation == "start_launched_experiment":
+                name = parameters.get("experiment_id")
+                if (not isinstance(name, str) or not name.strip() or re.search(r'[<>:"/\\|?*\x00-\x1f]', name)
+                        or name.endswith((".", " "))
+                        or re.fullmatch(r'(?:\.{1,2}|CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?', name, re.IGNORECASE)):
+                    raise ValueError("Experiment name must be a safe single filename component")
             if operation == "launch_session" and catalog is None:
                 raise ValueError("Persistent synchronization settings are not configured")
             await transport()

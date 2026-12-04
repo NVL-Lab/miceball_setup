@@ -11954,6 +11954,30 @@ remain distinct evidence; see [G2 closure](validated_workflows.md#g2---experimen
 and installation_and_deployment.md. This closure does not establish live NATS,
 hardware, OS-signal, power-loss or normal Windows asynchronous scheduling behavior.
 
+### Accepted clarification: final in-flight acquisition and initiation deadline
+
+The experimenter explicitly accepted that the authorized Experiment deadline stops
+initiation of new acquisition operations, not natural completion of operations
+already initiated before that deadline, subject to existing device safety.
+Starting an iteration before expiry does not authorize additional independent
+operations after expiry. Retrieving previously acquired buffered observations is
+not necessarily initiation of acquisition. This does not authorize indefinite
+blocking, uncontrolled acquisition or unsafe physical actuation.
+
+Preserve all scientifically valid returned observations, including observations
+actually acquired after the deadline, with actual timestamps, applicable mappings
+and timing-quality provenance. Do not truncate observations by requested duration
+or represent late observations as inside the authorized interval. Subsequent
+scientific processing/reconstruction may select observations as required.
+
+**Implementation status:** The existing iteration-entry deadline check does not
+establish operation-level enforcement between sequential device calls or internal
+camera reads. This bounded correction requires separate implementation and
+verification; earlier Decision 395 validation remains historical evidence within
+its original scope. Decision 464 periodic measurement retirement does not wait for
+these operations or their processing, storage, closure, publication or preservation.
+Neither correction is marked implemented, independently verified or closed here.
+
 ### Accepted clarification: scientific acquisition does not await evidence publication
 
 The project owner explicitly accepted the LLC clarification that, after Experiment
@@ -16503,14 +16527,69 @@ communication. The objective is removal of unnecessary synchronization activity,
 not zero idle NATS traffic. Existing adaptive estimation and offline reconstruction
 remain accepted and are not reopened absent a demonstrated incompatibility.
 
+### Accepted clarification: minimal bounded measurement demand
+
+The experimenter explicitly accepted the simplified LLC/HLC contract: synchronize
+the nodes that need it while they need it, and stop when they no longer need it.
+Never poll merely to discover whether synchronization is necessary. This supersedes
+the earlier, more complicated LLC demand-establishment/completion-notification
+proposal, not compatible existing lifecycle or preservation guarantees.
+
+SynchronizationManager needs only sufficient information to identify participating
+AcquisitionNodes and determine the scientifically safe end of their periodic
+measurement interval. It must not maintain a parallel Experiment lifecycle.
+Preserve initial Session readiness and pre-Experiment synchronization. Ordinary
+preparation does not require continuous measurements unless an actual scientific
+timing requirement establishes otherwise.
+
+Immediately before acquisition activation, establish acceptable synchronization,
+enable periodic measurements for participating nodes and establish a scientifically
+safe measurement end bound. Retire measurements at that bound or earlier when
+Controller confirms cessation of the applicable timing-dependent activity.
+Bounded unnecessary measurements during exceptional interrupted communication are
+explicitly acceptable; do not add coordination merely to eliminate them.
+
+Reuse existing operations, identities and timing representations. Do not add
+unconditional activity polling, a separate demand protocol, AcquisitionNode
+completion notifications or notification acknowledgments, a persistent activity
+registry, scheduling service, lifecycle state, configuration parameter, persistence
+mechanism, synchronization-specific recovery system or general notification
+infrastructure. Demand retirement does not end authoritative Session Time, confirm
+cleanup/preservation or retire required evidence-publication obligations.
+
+### Accepted clarification: retirement at conservative deadline crossing
+
+The experimenter explicitly accepted retirement of periodic measurements at the
+verified conservative crossing bound of the authorized local monotonic deadline.
+No finite maximum in-flight acquisition completion latency is required for this
+retirement. It does not wait for final acquisition, observation processing,
+timestamp conversion, storage, stream closure, publication or preservation.
+Decision 395 separately governs acquisition-operation initiation and preservation
+of valid late observations with truthful timing provenance.
+
+For the exact activation mapping M(n) = s + k(n - n0), Session deadline D and
+local deadline d = n0 + (D - s)/k, project the accepted uncertainty interval at
+local anchor a using configured positive clock-rate bounds. Its conservative
+upper crossing bound is M(a) + u + max(rmin*(d-a), rmax*(d-a)). Use the maximum
+applicable participant bound. This relies on the configured clock-rate assumptions;
+it is not a demonstrated physical clock guarantee. Later mapping renewal must not
+silently replace the captured activation deadline used to derive the bound.
+
+**Implementation status:** Documentation and focused source assessment only.
+The earlier assessment's in-flight-latency scope question is resolved by this
+accepted clarification, not by an arbitrary grace period or quality threshold.
+No implementation, independent verification or closure is claimed. Decision 465
+and its separate GUI scope are unchanged.
+
 ---
 
 ## Decision 465: One editable Parameters workspace configures the procedure; Session Templates own saved execution values
 
 **Status:** Explicitly accepted by the experimenter following GUI discussion and
-HLC/LLC reconciliation; synchronized 2026-12-03. Documentation synchronization and
-focused source assessment only. Implementation, independent ICC validation,
-independent Codex audit and closure remain pending.
+HLC/LLC reconciliation; synchronized 2026-12-03. Developer implementation of the single editable workspace, schema-2 catalogs,
+complete Session Template saving, execution capture and packed Step presentation
+is present. Focused developer verification is recorded in the code map; independent
+ICC validation, independent Codex audit and closure remain pending.
 
 The accepted central requirement is: **Configure each Step directly, save the entire
 prepared procedure when desired, and execute using the Step's current values without
@@ -16629,7 +16708,7 @@ existing Session configuration stays in its appropriate existing interface. Remo
 redundant contextual editing controls. Do not redesign the sidebar, unrelated tabs
 or global styles, invent device settings from illustrative examples, or compensate
 for obsolete complexity with explanatory messages. See
-[approved graphical requirements](gui_design_notes.md#decision-465-approved-parameters-workspace-accepted-not-implemented).
+[approved graphical requirements](gui_design_notes.md#decision-465-approved-parameters-workspace-developer-implementation).
 
 This narrowly qualifies Decisions 399, 410-411, 424-425, 427, 429-430, 449, 460 and
 462; Decision 463 enforcement is preserved. No new service, lifecycle state,

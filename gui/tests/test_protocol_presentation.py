@@ -26,14 +26,14 @@ class ProtocolPresentationTests(unittest.IsolatedAsyncioTestCase):
                           experimentId='exact-"quoted"-λ%', recordingBudgets={'node': 1000000},
                           preservationBudget=1000000, outputs=[])
         steps = [dict(id=key, name=key.title(), operation='acquisition', mandatory=key not in ('skip', 'excluded'),
-                      required=['camera_frames'], optional=[], parameters=deepcopy(parameters))
+                      required=['camera_frames'], optional=[])
                  for key in ('one', 'recording', 'skip', 'last', 'excluded')]
         snapshot = dict(controller_id='controller', instance_id='owner', browser_control_required=True,
             control=dict(controlling=True, generation=1), configured_nodes=['node'], configured_services=[], pending_operations=[],
             status=dict(session_id='presentation', session_state='running', active_experiment_id=None,
                         experiment_lifecycle_evidence=[]),
             configuration=dict(protocol_reference='Procedure', protocol_plan=dict(protocol_id='procedure',
-                steps=steps, included=['one', 'recording', 'skip', 'last']), selected_devices=[declaration],
+                steps=steps, included=['one', 'recording', 'skip', 'last'], initial_configurations={step['id']: deepcopy(parameters) for step in steps}), selected_devices=[declaration],
                 expected_runtime_participants=[dict(component_type='acquisition_node', component_id='node')],
                 session_parameters=dict(name='Presentation', experimenter='Scientist', project='Project', animal='Animal')),
             experiments=[])

@@ -86,10 +86,10 @@ if (!process.env.MICEBALL_BROWSER_ORIGIN) {
     // the ordinary experimenter no longer has a create-null checkbox.
     await page.evaluate(async () => {
       const {state} = await import(new URL('./protocol-setup.js', document.baseURI));
-      const {resolveParameterContext} = await import(new URL('./parameter-context.mjs', document.baseURI));
+      const {applicableParameters, updateExperiment} = await import(new URL('./experiment-demo.mjs', document.baseURI));
       const {renderParameters} = await import(new URL('./parameters-view.js', document.baseURI));
-      const context = resolveParameterContext(state);
-      context.update({values: {...context.configuration.values, [JSON.stringify(['node', 'device', 'fps'])]: null}});
+      const context = applicableParameters(state);
+      updateExperiment(state, context.step, null, {values: {...context.configuration.values, [JSON.stringify(['node', 'device', 'fps'])]: null}});
       renderParameters();
     });
     const acceptedBeforeCatalogSave = JSON.stringify(lastState.configuration);

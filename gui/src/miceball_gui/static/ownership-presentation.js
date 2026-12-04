@@ -5,7 +5,6 @@ const inspection = [
   '#alerts-trigger', '#alerts-close', '#take-over', '#view-only', '[data-mode]',
   '[data-administrator-entry]', '[data-danger-enter]',
   '[data-section]', '[data-open-setup]', '[data-close-setup]',
-  '[data-setup-parameters]', '[data-step-parameters]', '[data-return-session]',
   '[data-parameter-expand]', '[data-parameter-collapse]', '[data-session-step]',
   '[data-session-navigate]', '[data-experiment-parameters]', '[data-expand-output]',
   '[data-science-session]', '[data-close-validation]', '.roi-example-control select',

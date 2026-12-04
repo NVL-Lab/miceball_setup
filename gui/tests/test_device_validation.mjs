@@ -34,7 +34,7 @@ test('participating device Validation is independent of editable/completed confi
   stopDeviceValidation(state);
   assert.deepEqual(state.activeSession.sessionDemo, running);
   actOnSessionStep(state, step.id, 'complete');
-  assert.equal(experimentView(state, step, record).readOnly, true);
+  assert.ok(Object.isFrozen(record.attempts.at(-1).configuration));
   const completed = clone(state.activeSession.sessionDemo);
   assert.equal(startDeviceValidation(state, 'orca', 3000).status, 'running');
   stopDeviceValidation(state);

@@ -158,10 +158,10 @@ export async function verifyPackageB(browser, origin, fixture, inventories, sect
       assert.equal(await page.locator('[data-null-parameter]').count(), 0);
       await page.evaluate(async () => {
         const {state} = await import(new URL('./protocol-setup.js', document.baseURI));
-        const {resolveParameterContext} = await import(new URL('./parameter-context.mjs', document.baseURI));
+        const {applicableParameters, updateExperiment} = await import(new URL('./experiment-demo.mjs', document.baseURI));
         const {renderParameters} = await import(new URL('./parameters-view.js', document.baseURI));
-        const context = resolveParameterContext(state);
-        context.update({values: {...context.configuration.values, [JSON.stringify(['node', 'camera', 'fps'])]: null}});
+        const context = applicableParameters(state);
+        updateExperiment(state, context.step, null, {values: {...context.configuration.values, [JSON.stringify(['node', 'camera', 'fps'])]: null}});
         renderParameters();
       });
       await returnFromParameters(page); await page.locator('[data-launch-experiment]').click();

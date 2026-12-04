@@ -97,7 +97,7 @@ test('recorded-input selection never changes unrelated Experiment working values
   actOnSessionStep(state, analysis.id, 'accept-recording');
   assert.equal(experimentView(state, baseline, baselineRecord).configuration.durationSeconds, 77);
   actOnSessionStep(state, baseline.id, 'run'); actOnSessionStep(state, baseline.id, 'complete');
-  assert.equal(baselineRecord.experiment.attempts[0].durationSeconds, 77);
+  assert.equal(baselineRecord.attempts[0].configuration.durationSeconds, 77);
   assert.equal(sessionProgress(state).steps[analysis.id].status, 'satisfied');
 });
 

@@ -526,6 +526,11 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
             'steps': [{'id': identity, 'name': identity, 'operation': 'acquisition',
                        'mandatory': identity != 'three', 'required': ['camera_frames'], 'optional': []}
                       for identity in ('one', 'two', 'three')]}
+        plan['initial_configurations'] = {step['id']: {
+            'durationSeconds': .2, 'participants': ['["node","device"]'], 'values': {},
+            'recordingBudgets': {'node': 1000000}, 'preservationBudget': 1000000,
+            'outputs': [dict(source_node_id='node', source_device_id='device', data_product_id='frames')]}
+            for step in plan['steps']}
         parameters['config_parameters'].update(protocol_reference='Fixed procedure', protocol_plan=plan,
             session_parameters={'experimenter': 'Scientist', 'catalog_experimenter_id': 'scientist'})
         launched = await self.completed(ws, 'launch_session', parameters)
@@ -591,7 +596,7 @@ class GUIIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 self.web, self.origin = await self.backend()
         state = self.controller.read_controller_state(instance_id='test', control=None).details
         self.assertEqual(state['configuration']['protocol_plan'], plan)
-        self.assertEqual([d['experiment_id'] for d in state['experiments']], ['first', 'repeat'])
+        self.assertEqual([d['experiment_id'] for d in state['experiments']], ['first', 'one_repeat'])
         self.assertEqual([d['details']['protocol_occurrence_id'] for d in state['experiments']], ['one', 'one'])
         self.assertTrue(all(d['scientific_outputs'] == outputs for d in state['experiments']))
         self.assertEqual(untouched, {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in originals})

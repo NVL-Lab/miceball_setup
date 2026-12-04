@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDemo, clone, preparedProtocol, selectProtocol, devices} from '../src/miceball_gui/static/protocol-demo.mjs';
-import {selectParameterContext, resolveParameterContext} from '../src/miceball_gui/static/parameter-context.mjs';
+import {updateExperiment, parameterEntries} from '../src/miceball_gui/static/experiment-demo.mjs';
 import {launchSessionDemo} from '../src/miceball_gui/static/session-context.mjs';
 import {selectedStepContext, actOnSessionStep, requestExperimentStop, finishExperimentStop, prepareFreeOperation} from '../src/miceball_gui/static/session-demo.mjs';
 import {copyStepToEdit} from '../src/miceball_gui/static/protocol-demo.mjs';
@@ -24,7 +24,7 @@ test('template parameters and outputs survive participation changes and repeat p
   state.experimentTemplates = [{id: 'independent', operation: step.operation, owner: 'scientist',
     configuration: {durationSeconds: 2, participants: [], values: {[firstField]: 10, [otherField]: 20},
       experimentId: 'original', outputs: [output(camera), output(other)], recordingBudgets: {}, preservationBudget: null}}];
-  loadExperimentTemplate(state, step, record, 'independent', 'scientist');
+  loadExperimentTemplate(state, step, record, 'independent', 'scientist', true);
   const working = experimentView(state, step, record).configuration;
   assert.deepEqual(working.participants, []);
   working.participants = [camera.id];
@@ -33,12 +33,12 @@ test('template parameters and outputs survive participation changes and repeat p
   assert.equal(working.outputs.length, 2);
   const accepted = {...structuredClone(working), participants: [camera.id], values: {[firstField]: 10}, outputs: [output(camera)]};
   const original = structuredClone(accepted);
-  record.status = 'completed'; record.experiment.editing = false; record.experiment.attempts = [accepted];
+  record.status = 'completed'; record.attempts = [{configuration: accepted}];
   prepareExperimentRepeat(state, step, record);
   const next = experimentView(state, step, record).configuration;
   assert.equal(next.values[otherField], 20);
   assert.deepEqual(next.outputs, [output(camera), output(other)]);
-  assert.deepEqual(next.participants, [camera.id]);
+  assert.deepEqual(next.participants, []);
   assert.deepEqual(accepted, original);
 });
 
@@ -90,40 +90,19 @@ test('configured readback distinguishes scope, null, absent, invalid and unavail
     {...field, name: '__proto__'}), {available: false});
 });
 
-test('Setup preparation and Step editor use existing working values, fixed Session and attempts remain isolated', () => {
-  const state = createDemo();
-  const protocol = state.protocols[0];
-  const step = copyStepToEdit(state, protocol.steps[2]);
-  protocol.steps[2] = step;
-  state.setupParameterStepId = step.id;
-  selectParameterContext(state, {kind: 'setup', origin: 'setup'});
-  const setup = resolveParameterContext(state);
-  setup.update({durationSeconds: 321});
-  assert.equal(resolveParameterContext(state).configuration.durationSeconds, 321);
-  assert.equal(preparedProtocol(state).steps[2].parameters.durationSeconds, 321);
+test('Parameters values are shared across Setup and Session while attempts stay independent', () => {
+  const state = createDemo(), step = state.protocols[0].steps[2];
+  const configuration = experimentView(state, step, {}).configuration;
+  updateExperiment(state, step, {}, {durationSeconds: 321});
   launchSessionDemo(state, {name: 'Fixed'});
-  setup.update({durationSeconds: 999});
-  selectParameterContext(state, {kind: 'session', origin: 'session'});
-  assert.equal(resolveParameterContext(state).configuration.durationSeconds, 321);
-  const {step: activeStep} = selectedStepContext(state);
-  actOnSessionStep(state, activeStep.id, 'run');
-  selectParameterContext(state, {kind: 'experiment', origin: 'experiment'});
-  let executed = resolveParameterContext(state);
-  assert.equal(executed.readOnly, true);
-  assert.equal(executed.configuration.durationSeconds, 321);
-  assert.throws(() => executed.update({durationSeconds: 1}), /read-only/);
+  actOnSessionStep(state, step.id, 'run');
+  updateExperiment(state, step, {}, {durationSeconds: 999});
+  assert.equal(experimentView(state, step, {}).configuration, configuration);
+  assert.equal(state.activeSession.experimentMonitor.configuration.durationSeconds, 321);
   requestExperimentStop(state); finishExperimentStop(state);
-  executed = resolveParameterContext(state);
-  assert.match(executed.source, /executed/);
-  assert.equal(executed.configuration.durationSeconds, 321);
-  const saved = clone(state.definitions[0]);
-  selectParameterContext(state, {kind: 'step', origin: 'protocol-editor', step: {...saved, definitionId: saved.id}});
-  assert.equal(resolveParameterContext(state), null, 'No settings are invented for an unconfigured immutable definition');
-  const draft = copyStepToEdit(state, saved);
-  selectParameterContext(state, {kind: 'step', origin: 'protocol-editor', step: draft});
-  resolveParameterContext(state).update({durationSeconds: 42});
-  assert.equal(draft.parameters.durationSeconds, 42);
-  assert.equal(state.definitions[0].parameters, undefined);
+  assert.equal(configuration.durationSeconds, 999);
+  assert.equal(state.activeSession.sessionDemo.cabmi.steps[step.id].attempts[0].configuration.durationSeconds, 321);
+  assert.equal(state.protocols[0].steps[2].parameters, undefined);
 });
 
 test('adapter constraints retain typed choices, defaults, null and inclusive/exclusive boundaries', () => {
@@ -153,23 +132,23 @@ test('adapter constraints retain typed choices, defaults, null and inclusive/exc
   assert.throws(() => deviceParameterFields('node', 'device', {unknown: {type: 'unsupported'}}), /Unsupported/);
 });
 
-test('Free Mode captures Setup preparation once while later Setup edits remain separate', () => {
+test('Free Mode preparation keeps one editable configuration across launch and operation selection', () => {
   const state = createDemo(); selectProtocol(state, null);
-  state.setupOperation = {id: 'setup-baseline', name: 'Baseline', operation: 'baseline', required: ['imaging_camera'], optional: [], mandatory: true};
-  selectParameterContext(state, {kind: 'setup', origin: 'setup'});
-  const future = resolveParameterContext(state);
-  future.update({durationSeconds: 17});
+  state.setupOperation = {id: 'free', operation: 'baseline', name: 'Baseline', required: ['imaging_camera'], optional: []};
+  updateExperiment(state, state.setupOperation, {}, {durationSeconds: 17});
+  const configuration = experimentView(state, state.setupOperation, {}).configuration;
   launchSessionDemo(state, {name: 'Free'});
-  future.update({durationSeconds: 99});
-  prepareFreeOperation(state, 'baseline');
-  selectParameterContext(state, {kind: 'session', origin: 'session'});
-  assert.equal(resolveParameterContext(state).configuration.durationSeconds, 17);
+  updateExperiment(state, state.setupOperation, {}, {durationSeconds: 99});
+  const occurrence = prepareFreeOperation(state, 'baseline');
+  assert.equal(experimentView(state, occurrence, {}).configuration, configuration);
+  assert.equal(configuration.durationSeconds, 99);
 });
 
 test('loading explicit Step participants preserves preferences and rejects execution outside the fixed pool', () => {
   const state = createDemo(); state.selectedDevices = [];
   const step = {...state.protocols[0].steps[2], parameters: {durationSeconds: 3, participants: ['orca'], values: {}}};
   const before = clone(step);
+  updateExperiment(state, step, {}, step.parameters);
   const view = experimentView(state, step, {status: 'ready'});
   assert.deepEqual(view.configuration.participants, ['orca']);
   assert.ok(experimentIssues(state, step, view.configuration).some(issue => issue.includes('outside this Session device pool')));

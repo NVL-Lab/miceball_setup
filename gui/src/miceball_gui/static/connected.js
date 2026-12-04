@@ -1,9 +1,9 @@
 // Shared presenters own markup; this entry binds them to the existing backend.
 import { state, renderSetup } from './protocol-setup.js';
-import { devices, clone, preparedProtocol, preparedFreeOperation, coverage } from './protocol-demo.mjs';
+import { devices, clone, preparedProtocol, coverage } from './protocol-demo.mjs';
 import { syncOwnershipPresentation } from './ownership-presentation.js';
 import { deviceExamples, experimentView, experimentIssues, experimentEstimateKey, experimentStorageEstimate } from './experiment-demo.mjs';
-import { resolveParameterContext } from './parameter-context.mjs';
+import {applicableParameters} from './experiment-demo.mjs';
 import { applyControllerSnapshot, applyApplicationProgression, activeProtocolPlan, selectNextUnresolvedStep, advanceProtocolCompletion } from './session-context.mjs';
 import { selectedStepContext, sessionStepView } from './session-demo.mjs';
 import { renderSession } from './session-view.js';
@@ -536,7 +536,7 @@ function sessionLaunchParameters() {
 state.actions.launchSession = localAction('launch_session', async entry => {
   if (!canControl(entry) || current()?.status?.session_id) return actionRefusal(entry, 'Session launch is unavailable or already pending. No request was sent.');
   const parameters = sessionLaunchParameters();
-  state.submittedOperation = preparedFreeOperation(state);
+
   const connection = socket, instance = current().instance_id, generation = current().control.generation;
   entry.continuationPending = true;
   try {
@@ -642,21 +642,23 @@ function participatingScientificOutputs(configuration) {
 }
 let estimateRequest = null;
 state.actions.refreshExpectedSize = async () => {
-  const context = resolveParameterContext(state);
-  if (!context || context.readOnly || !serviceActions.isControlling()) return;
+  const context = applicableParameters(state);
+  if (!context || !serviceActions.isControlling()) return;
   const configuration = context.configuration, key = experimentEstimateKey(configuration);
-  const session = current()?.status?.session_id || null, instance = current()?.instance_id, connection = socket;
+  const session = current()?.status?.session_id || null, instance = current()?.instance_id, connection = socket,
+    generation = current()?.control?.generation;
   let location = null, locationError = null;
   try { location = current()?.configuration?.storage_location || selectedArtifactDestination(); }
   catch (error) { locationError = error.message; }
   const prior = experimentStorageEstimate(state, configuration);
-  if (prior && prior.session === session && prior.instance === instance && prior.location === location) return;
+  if (prior && prior.session === session && prior.instance === instance && prior.generation === generation && prior.location === location) return;
+  const previousConfiguration = state.expectedSize?.configuration;
   state.expectedSize = null;
+  if (previousConfiguration) renderStorageEstimate(previousConfiguration);
   if (estimateRequest) return;
-  const attempt = {configuration, key, session, instance, location, pending: true, result: null};
+  const attempt = {configuration, key, session, instance, generation, location, pending: true, result: null};
   state.expectedSize = estimateRequest = attempt;
-  const feedback = document.querySelector('[data-expected-size]');
-  if (feedback) feedback.textContent = 'Expected size: Calculating…';
+  renderStorageEstimate(configuration);
   controls();
   try {
     if (locationError) throw new Error(locationError);
@@ -667,9 +669,10 @@ state.actions.refreshExpectedSize = async () => {
     const parameters = {configuration: config, scientific_outputs: participatingScientificOutputs(configuration), storage_location: location};
     const reply = await request('estimate_experiment_storage', parameters, session);
     const result = requireResult(reply);
-    if (connection !== socket || !confirmed || instance !== current()?.instance_id
+    if (connection !== socket || !confirmed || !serviceActions.isControlling()
+        || generation !== current()?.control?.generation || instance !== current()?.instance_id
         || session !== (current()?.status?.session_id || null) || state.expectedSize !== attempt
-        || key !== experimentEstimateKey(configuration) || resolveParameterContext(state)?.configuration !== configuration) return;
+        || key !== experimentEstimateKey(configuration) || applicableParameters(state)?.configuration !== configuration) return;
     if (reply.instance_id !== instance || result.session_id !== session || !configurationEqual(result.configuration, config)
         || !configurationEqual(result.scientific_outputs, parameters.scientific_outputs)
         || result.storage_location !== location) throw new Error('Estimation confirmation does not match preparation.');
@@ -678,8 +681,8 @@ state.actions.refreshExpectedSize = async () => {
   finally {
     attempt.pending = false; estimateRequest = null;
     if (state.expectedSize === attempt) {
-      const context = resolveParameterContext(state);
-      if (!$('#panel-parameters').hidden && !context?.readOnly && context?.configuration === configuration)
+      const context = applicableParameters(state);
+      if (!$('#panel-parameters').hidden && context?.configuration === configuration)
         renderStorageEstimate(configuration);
       controls();
     }
@@ -687,9 +690,12 @@ state.actions.refreshExpectedSize = async () => {
   }
 };
 state.actions.startExperiment = localAction('start_launched_experiment', async entry => {
-  const {step, record} = selectedStepContext(state), configuration = experimentView(state, step, record).configuration;
-  const issues = experimentIssues(state, step, configuration);
+  const {step, record} = selectedStepContext(state), currentConfiguration = experimentView(state, step, record).configuration;
+  const issues = experimentIssues(state, step, currentConfiguration);
   if (issues.length) throw new Error(issues.join(' '));
+  // Validation uses the existing estimate association; capture before the first
+  // asynchronous admission boundary so later edits cannot alter this request.
+  const configuration = clone(currentConfiguration);
   state.submittedExperiment = {stepId: step.id, experimentId: configuration.experimentId};
   await command('start_launched_experiment', {experiment_id: configuration.experimentId,
     configuration: frameworkExperimentConfiguration(configuration), scientific_outputs: participatingScientificOutputs(configuration),

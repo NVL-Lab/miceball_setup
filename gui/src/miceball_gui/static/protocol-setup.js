@@ -3,7 +3,6 @@ import { createDemo, operations, devices, clone, selectProtocol, selectTemplate,
 import { launchSessionDemo, executionProtocol } from './session-context.mjs';
 import { escapeText as escape, sessionIdentity, navigate } from './gui-presentation.js';
 import { catalogClient, catalogId, putCatalog } from './catalog-client.mjs';
-import { selectParameterContext } from './parameter-context.mjs';
 import { recordLocalActivity } from './activity-history.mjs';
 import { confirmCatalogRemoval, initializeCatalogManagement } from './catalog-removal.js';
 
@@ -26,12 +25,6 @@ oldTemplate.after(stepsCard);
 const deviceCard = $('.device-card');
 deviceCard.innerHTML = `<h3>▣ &nbsp; Session devices &amp; capabilities</h3><p class="prototype-caption">Demonstration declarations only. Coverage means a selected device declares the identifier; it does not establish hardware readiness.</p><h4>Required capabilities <small>(based on included steps)</small></h4><div class="prototype-table-wrap"><table class="prototype-table"><thead><tr><th>Capability</th><th>Status</th><th>Provided by selected device(s)</th></tr></thead><tbody id="capability-rows"></tbody></table></div><details class="optional-capabilities"><summary>Optional capabilities</summary><p id="optional-capabilities"></p></details><h4>Select Session devices</h4><p class="prototype-caption">Select independently, including extra devices and multiple providers.</p><div id="session-device-list"></div>`;
 const readiness = $('.readiness-card ul');
-const setupParameters = document.createElement('div');
-setupParameters.className = 'protocol-toolbar';
-setupParameters.innerHTML = '<label>Parameters for<select id="setup-parameter-step"></select></label><button type="button" data-setup-parameters>Edit Parameters</button>';
-protocolCard.append(setupParameters);
-const stepParameters = document.createElement('button');
-stepParameters.type = 'button'; stepParameters.dataset.stepParameters = ''; stepParameters.textContent = 'Edit Parameters';
 let draft = null;
 let originalDraft = '';
 let draftRevision = null;
@@ -53,7 +46,6 @@ editor.setAttribute('aria-label', 'Protocol Editor');
 editor.hidden = true;
 editor.innerHTML = `<div class="editor-heading"><div><label>Protocol name<input id="protocol-name" required></label><p class="prototype-caption">Personal demonstration protocol · browser memory only</p></div><div class="editor-actions"><button id="cancel-protocol" type="button">Cancel</button><button id="save-protocol" type="button" class="proto-primary">Save Protocol</button></div></div><label class="protocol-description-field">Protocol description<textarea id="protocol-summary" rows="2"></textarea></label><div class="editor-layout"><section class="setup-card"><div class="editor-step-heading"><h3>Protocol steps</h3><div class="add-step"><label class="visually-hidden" for="add-operation">Application-supported operation</label><select id="add-operation">${operations.map(op => option(op.id, op.name)).join('')}</select><button id="add-step" type="button">+ Add step</button></div></div><ol id="editor-steps"></ol></section><section class="setup-card"><h3>Step configuration</h3><form id="step-form"><label>Step name<input name="name" required></label><div class="step-fields-row"><label>Application-supplied operation<select name="operation">${operations.map(op => option(op.id, `${op.name} (${op.type})`)).join('')}</select></label><label>Required / optional<select name="mandatory"><option value="true">Required</option><option value="false">Optional</option></select></label></div><label>Description<textarea name="description" rows="3"></textarea></label><label>Required capabilities<input name="required" placeholder="imaging_camera, visual_stimulation"></label><label>Optional capabilities<input name="optional" placeholder="behavior_video"></label><p class="prototype-caption">Illustrative exact identifiers, separated by commas. Optional capabilities do not block coverage.</p><label>Operation notes<textarea name="configuration" rows="3" placeholder="Optional notes for this operation"></textarea></label></form><p id="no-step" hidden>Add an application-supported operation to begin.</p></section></div><p id="editor-message" role="status"></p>`;
 $('#workspace-content').append(editor);
-$('#step-form').after(stepParameters);
 // Reuse the existing controls and selector; no separate step library.
 const footer = document.createElement('footer');
 footer.className = 'editor-footer';
@@ -140,16 +132,6 @@ export function renderSetup() {
   if (draft?.steps[selectedStep]) renderCapabilityPickers(draft.steps[selectedStep]);
   const protocol = state.connected && state.activeSession ? executionProtocol(state) : currentProtocol();
   const futureProtocol = currentProtocol();
-  const parameterSteps = futureProtocol ? futureProtocol.steps.filter(step => operations.find(op => op.id === step.operation)?.type === 'Experiment')
-    : operations.filter(op => op.type === 'Experiment' && !op.unavailable).map(op => ({...op, operation: op.id}));
-  if (!parameterSteps.some(step => step.id === state.setupParameterStepId)) state.setupParameterStepId = parameterSteps[0]?.id;
-  $('#setup-parameter-step').innerHTML = parameterSteps.map(step => option(step.id, step.name)).join('');
-  $('#setup-parameter-step').value = state.setupParameterStepId || '';
-  setupParameters.querySelector('button').disabled = !parameterSteps.length;
-  if (!futureProtocol && state.setupOperation?.operation !== state.setupParameterStepId) {
-    const operation = operations.find(op => op.id === state.setupParameterStepId);
-    state.setupOperation = operation ? {...clone(operation), id: `setup-${operation.id}`, operation: operation.id, mandatory: true, configuration: ''} : null;
-  }
   $('#protocol-select').innerHTML = option('', 'None — Free Mode') + state.protocols.filter(p => !state.connected || p.projectId === $('#project-select').value).map(p => option(p.id, p.name + (p.protected ? ' · Lab reference' : ''))).join('');
   $('#protocol-select').value = protocol?.id || '';
   $('#protocol-description').textContent = protocol?.description || 'Free Mode: launch without a predefined protocol, then choose supported scientific operations in Session.';
@@ -191,7 +173,6 @@ function renderEditor() {
   $('#protocol-summary').value = draft.description;
   $('#editor-steps').innerHTML = draft.steps.map((s, i) => `<li data-step-id="${escape(s.id)}" class="${i === selectedStep ? 'selected' : ''}"><button type="button" class="step-drag-handle" data-drag-step="${escape(s.id)}" aria-label="Drag ${escape(s.name)} to reorder" title="Drag to reorder; or use Move Up / Move Down"><svg viewBox="0 0 12 18" aria-hidden="true"><circle cx="3" cy="3" r="1.3"/><circle cx="9" cy="3" r="1.3"/><circle cx="3" cy="9" r="1.3"/><circle cx="9" cy="9" r="1.3"/><circle cx="3" cy="15" r="1.3"/><circle cx="9" cy="15" r="1.3"/></svg></button><button type="button" data-select-step="${i}" aria-pressed="${i === selectedStep}"><span>${i + 1}</span><strong>${escape(s.name)}</strong><small>${escape(operations.find(o => o.id === s.operation)?.type || 'Operation')}</small><em>${s.mandatory ? 'Required' : 'Optional'}</em></button><div class="step-reorder"><button type="button" data-move="${i}" data-delta="-1" aria-label="Move ${escape(s.name)} up" ${i === 0 ? 'disabled' : ''}>↑</button><button type="button" data-move="${i}" data-delta="1" aria-label="Move ${escape(s.name)} down" ${i === draft.steps.length - 1 ? 'disabled' : ''}>↓</button><button type="button" data-remove="${i}" aria-label="Remove ${escape(s.name)}">×</button></div></li>`).join('');
   const step = draft.steps[selectedStep];
-  stepParameters.disabled = !step || operations.find(op => op.id === step.operation)?.type !== 'Experiment';
   stepActions.hidden = !step;
   $('#step-form').hidden = !step;
   $('#no-step').hidden = !!step;
@@ -228,7 +209,6 @@ function openEditor(mode) {
   showSection('protocol-editor');
 }
 function closeEditor() {
-  if (state.parameterContext?.kind === 'step') delete state.parameterContext;
   draft = null;
   editorTab.hidden = true;
   showSection('setup');
@@ -297,7 +277,7 @@ $('#step-form').addEventListener('input', event => {
 $('#add-step').addEventListener('click', () => {
   const definitionId = $('#add-operation').value;
   const id = catalogId();
-  draft.steps.push(definitionId === 'blank' ? { id, name: '', operation: operations[0].id, description: '', mandatory: true, required: [], optional: [], configuration: '' } : savedOccurrence(state, definitionId, id));
+  draft.steps.push(definitionId === 'blank' ? { id, name: '', operation: operations[0].id, description: '', mandatory: true, required: [], optional: [] } : savedOccurrence(state, definitionId, id));
   selectedStep = draft.steps.length - 1;
   renderEditor();
 });
@@ -431,18 +411,6 @@ $('.launch-session-demo').addEventListener('click', () => {
   }
 });
 renderSetup();
-
-$('#setup-parameter-step').addEventListener('change', event => {
-  state.setupParameterStepId = event.target.value; renderSetup();
-});
-setupParameters.querySelector('button').addEventListener('click', () => {
-  selectParameterContext(state, {kind: 'setup', origin: 'setup', protected: currentProtocol()?.protected});
-  navigate('parameters');
-});
-stepParameters.addEventListener('click', () => {
-  selectParameterContext(state, {kind: 'step', origin: 'protocol-editor', getStep: () => draft?.steps[selectedStep], protected: draft.protected, changed: updateDirty});
-  navigate('parameters');
-});
 
 if (state.connected) {
   const applyCatalog = () => {

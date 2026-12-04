@@ -80,7 +80,7 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(self.store.read(), before)
         self.save("definitions", self.step())
         self.save("protocols", self.protocol())
-        template = dict(id="session-template", projectId="p", protocol="protocol", owner="alice", name="Daily", included=["occurrence"], devices=[])
+        template = dict(id="session-template", projectId="p", protocol="protocol", owner="alice", name="Daily", included=["occurrence"], devices=[], configurations={"occurrence": {"durationSeconds": 2, "participants": [], "values": {}}})
         self.save("templates", template)
         with self.assertRaises(ValueError):
             self.save("templates", {**template, "id": "wrong-project", "projectId": "q"})
@@ -125,7 +125,7 @@ class CatalogTests(unittest.TestCase):
         self.save("definitions", self.step())
         self.save("protocols", self.protocol())
         reference = dict(id="reference", projectId="p", protocol="protocol", owner=None,
-            name="Laboratory", included=["occurrence"], devices=[])
+            name="Laboratory", included=["occurrence"], devices=[], configurations={"occurrence": {"durationSeconds": 2, "participants": [], "values": {}}})
         self.save("templates", reference)
         with self.assertRaises(ValueError):
             self.save("templates", {**reference, "name": "Changed reference"})
@@ -175,6 +175,42 @@ class CatalogTests(unittest.TestCase):
             self.store.read()
         self.assertFalse(self.path.exists())
 
+    def test_complete_procedure_template_is_independent_and_survives_restart(self):
+        self.save("definitions", self.step())
+        protocol = self.protocol()
+        protocol["steps"].append({**deepcopy(protocol["steps"][0]), "id": "second"})
+        self.save("protocols", protocol)
+        configurations = {identity: {"durationSeconds": rate, "participants": ["camera"],
+            "values": {"rate": rate, "text": " Ω\r\n\0\\\" ", "empty": "", "null": None}}
+            for identity, rate in [("occurrence", 30), ("second", 60)]}
+        template = dict(id="whole", projectId="p", protocol="protocol", owner="alice", name="Whole",
+            included=["occurrence", "second"], devices=["camera"], configurations=deepcopy(configurations))
+        self.save("templates", template)
+        configurations["occurrence"]["values"]["rate"] = 120
+        loaded = CatalogStore(self.path).read()["catalog"]["templates"][0]
+        self.assertEqual(loaded, template)
+        self.assertEqual(loaded["configurations"]["occurrence"]["values"]["rate"], 30)
+        with self.assertRaises(ValueError):
+            self.save("templates", {**template, "configurations": {"occurrence": configurations["occurrence"]}})
+        with self.assertRaises(ValueError):
+            self.save("definitions", {**self.step(), "id": "obsolete", "name": "Obsolete", "parameters": configurations["occurrence"]})
+        with self.assertRaises(ValueError):
+            self.save("definitions", {**self.step(), "id": "renamed-owner", "name": "Invalid", "configuration": configurations["occurrence"]})
+        self.assertEqual(self.store.read()["catalog"]["protocols"][0], protocol)
+        extended = deepcopy(protocol)
+        extended["steps"].append({**deepcopy(protocol["steps"][0]), "id": "third"})
+        self.save("protocols", extended)
+        self.assertEqual(self.store.read()["catalog"]["templates"][0], template,
+                         "Procedural editing must not implicitly rewrite saved execution values")
+
+    def test_obsolete_development_schema_is_refused_without_rewriting(self):
+        with closing(sqlite3.connect(self.path)) as connection, connection:
+            connection.execute("UPDATE catalog SET version=1")
+        before = self.path.read_bytes()
+        with self.assertRaises(ValueError):
+            CatalogStore(self.path)
+        self.assertEqual(self.path.read_bytes(), before)
+
 
 class CatalogHttpTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
@@ -219,6 +255,20 @@ class CatalogHttpTests(unittest.IsolatedAsyncioTestCase):
         payload["record"]["activeSession"] = {}
         self.assertEqual((await self.web.post("/api/catalog", json=payload, headers={"Origin": self.origin})).status, 400)
         self.assertEqual((await (await self.web.get("/api/catalog")).json())["revision"], 0)
+
+    async def test_unsafe_experiment_names_are_refused_before_transport(self):
+        from unittest.mock import AsyncMock, patch
+        ws = await self.web.ws_connect('/ws', headers={'Origin': self.origin})
+        self.addAsyncCleanup(ws.close)
+        await ws.receive_json()
+        with patch('miceball_gui.backend.NatsCommunicationBoundary.connect', new_callable=AsyncMock) as connect:
+            for index, name in enumerate(['../escape', '..', 'C:\\escape', 'bad/name', 'bad\\name', 'CON', 'nul.txt', 'trailing.', 'new\nline']):
+                await ws.send_json({'id': str(index), 'operation': 'start_launched_experiment',
+                    'session_id': 'session', 'parameters': {'experiment_id': name}})
+                result = await ws.receive_json()
+                self.assertEqual(result['status'], 'rejected', result)
+                self.assertIn('safe single filename component', result['error'])
+            connect.assert_not_awaited()
 
 
 if __name__ == "__main__":

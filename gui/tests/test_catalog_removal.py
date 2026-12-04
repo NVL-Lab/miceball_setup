@@ -22,7 +22,7 @@ class CatalogRemovalTests(unittest.TestCase):
         self.save("definitions", self.step())
         self.save("protocols", self.protocol())
         self.save("templates", dict(id="daily", name="Daily", projectId="p", protocol="protocol",
-            owner="alice", included=["occurrence"], devices=[]))
+            owner="alice", included=["occurrence"], devices=[], configurations={"occurrence": {"durationSeconds": 2, "participants": [], "values": {}}}))
         self.save("experimentTemplates", dict(id="experiment", name="Daily", owner="alice",
             operation="acquisition", configuration={"text": " Ω\r\n\0 ", "empty": "", "null": None}))
 

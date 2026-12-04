@@ -1,5 +1,6 @@
 import { parseConfigurationJSON, stringifyConfiguration } from './configuration-values.mjs';
 import { catalogId } from './catalog-client.mjs';
+import {operationExamples, exampleConfiguration} from './experiment-defaults.mjs';
 
 // Fictional application data and browser-memory preparation state.
 export const operationCategories = Object.freeze(['Experiment', 'Analysis', 'Scientific Validation', 'Operator interaction']);
@@ -81,10 +82,10 @@ export function createDemo() {
   const deviceValidationMaximumSeconds = 5;
   if (connectedMode) return { connected: true, definitions: [], protocols: [], templates: [], experimentTemplates: [], protocolId: null,
     templateId: '', included: [], selectedDevices: [], inventory: Object.create(null), actions: {}, controllerSnapshot: null, deviceValidationMaximumSeconds };
-  const steps = operations.map((op, i) => ({ ...clone(op), id: `step-${i}`, operation: op.id, mandatory: op.id !== 'holo', configuration: '' }));
+  const steps = operations.map((op, i) => ({ ...clone(op), id: `step-${i}`, operation: op.id, mandatory: op.id !== 'holo' }));
   const definitions = steps.map(step => freezeDefinition({ ...clone(step), id: `shared-${step.operation}`, owner: null }));
   steps.forEach(step => { step.definitionId = `shared-${step.operation}`; });
-  return {
+  const state = {
     actions: {},
     deviceValidationMaximumSeconds,
     definitions,
@@ -93,12 +94,21 @@ export function createDemo() {
       { id: 'reference', name: 'Lab reference — imaging', description: 'Protected laboratory reference. Copy to make a personal protocol.', protected: true, steps: clone(steps.slice(0, 3)) },
     ],
     templates: [
-      { id: 'standard', protocol: 'cabmi', name: 'My Standard CaBMI Setup', description: 'Standard imaging, reward and visual stimulation. Holographic stimulation is skipped.', included: steps.filter(s => s.mandatory).map(s => s.id), devices: ['orca', 'display', 'reward', 'logitech'] },
-      { id: 'holographic', protocol: 'cabmi', name: 'CaBMI with holography', description: 'Includes the optional holographic step; select a suitable demonstration device.', included: steps.map(s => s.id), devices: ['orca', 'display', 'reward', 'logitech'] },
-      { id: 'reference-template', protocol: 'reference', name: 'Lab imaging defaults', description: 'Imaging-only demonstration defaults.', included: steps.slice(0, 3).map(s => s.id), devices: ['orca'] },
+      { id: 'standard', protocol: 'cabmi', name: 'My Standard CaBMI Setup', description: 'Standard imaging, reward and visual stimulation. Holographic stimulation is skipped.', configurations: {}, included: steps.filter(s => s.mandatory).map(s => s.id), devices: ['orca', 'display', 'reward', 'logitech'] },
+      { id: 'holographic', protocol: 'cabmi', name: 'CaBMI with holography', description: 'Includes the optional holographic step; select a suitable demonstration device.', configurations: {}, included: steps.map(s => s.id), devices: ['orca', 'display', 'reward', 'logitech'] },
+      { id: 'reference-template', protocol: 'reference', name: 'Lab imaging defaults', description: 'Imaging-only demonstration defaults.', configurations: {}, included: steps.slice(0, 3).map(s => s.id), devices: ['orca'] },
     ],
     protocolId: 'cabmi', templateId: '', included: steps.map(s => s.id), selectedDevices: ['orca', 'display', 'logitech', 'extra', 'stage'],
   };
+  for (const template of state.templates) {
+    const protocol = state.protocols.find(item => item.id === template.protocol);
+    template.configurations = Object.fromEntries(protocol.steps.filter(step => Object.hasOwn(operationExamples, step.operation)).map(step => {
+      const configuration = {...exampleConfiguration(step.operation), experimentId: step.name, outputs: []};
+      configuration.participants = configuration.participants.filter(id => template.devices.includes(id));
+      return [step.id, configuration];
+    }));
+  }
+  return state;
 }
 export function selectProtocol(state, id) {
   state.protocolId = id;
@@ -112,6 +122,8 @@ export function selectTemplate(state, id) {
   const protocol = state.protocols.find(p => p.id === state.protocolId);
   state.included = protocol.steps.filter(s => s.mandatory || template.included.includes(s.id)).map(s => s.id);
   state.selectedDevices = [...template.devices];
+  state.parameterWorkspace = {protocolId: template.protocol, configurations: clone(template.configurations), free: null};
+  state.expectedSize = null;
 }
 export function declaredCoverage(capabilities, selectedDeviceIds) {
   const selected = devices.filter(device => selectedDeviceIds.includes(device.id));
@@ -139,17 +151,5 @@ export function saveProtocol(state, draft) {
 
 export function preparedProtocol(state) {
   const protocol = state.protocols.find(item => item.id === state.protocolId);
-  if (!protocol) return null;
-  const copy = clone(protocol);
-  for (const step of copy.steps) {
-    const working = state.sessionDemo?.[state.protocolId]?.steps[step.id]?.experiment?.working;
-    if (working && !step.definitionId) step.parameters = clone(working);
-  }
-  return copy;
-}
-
-export function preparedFreeOperation(state) {
-  if (!state.setupOperation) return null;
-  const working = state.sessionDemo?.[null]?.steps[state.setupOperation.id]?.experiment?.working;
-  return {...clone(state.setupOperation), ...(working ? {parameters: clone(working)} : {})};
+  return protocol ? clone(protocol) : null;
 }

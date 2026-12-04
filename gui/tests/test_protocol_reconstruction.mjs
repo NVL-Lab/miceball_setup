@@ -26,7 +26,7 @@ test('accepted procedure and repeated Experiment configurations reconstruct with
   applyControllerSnapshot(refreshed, snapshot);
   assert.deepEqual(executionSteps(refreshed).map(step => step.id), ['one', 'two']);
   assert.deepEqual(record.attempts.map(attempt => attempt.id), ['test2', 'test3']);
-  assert.deepEqual(record.experiment.attempts.map(attempt => attempt.durationSeconds), [5, 8]);
+  assert.deepEqual(record.attempts.map(attempt => attempt.configuration.durationSeconds), [5, 8]);
   assert.equal(record.status, 'completed');
   assert.equal(refreshed.submittedExperiment, undefined);
   applyApplicationProgression(refreshed, {session_id: 'session', decisions: [

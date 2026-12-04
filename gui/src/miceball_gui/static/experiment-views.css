@@ -41,6 +41,24 @@ html[data-theme="dark"] :is(#panel-parameters, #panel-experiment, #panel-analysi
 .parameter-override { min-width: 0; }
 .parameter-override .parameter-toolbar { flex-wrap: wrap; align-items: center; margin: 7px 0 0; }
 .parameter-fields { padding: 0; margin: 0; border: 0; min-width: 0; }
+.parameter-procedure { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px; }
+.parameter-step { box-sizing: border-box; flex: 0 1 auto; width: calc(var(--parameter-columns, 1) * 300px + 24px); max-width: 100%; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.parameter-step-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 10px; }
+.parameter-step-heading h3 { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.parameter-step-heading label { display: flex; flex: none; flex-wrap: wrap; max-width: 100%; align-items: center; gap: 8px; font-size: 12px; white-space: nowrap; }
+#panel-parameters .parameter-step-heading input { width: 88px; padding: 5px 7px; }
+#panel-parameters .parameter-step-heading input[type="number"] { field-sizing: fixed; flex: 0 0 80px; width: 80px; min-width: 0; max-width: 80px; }
+#panel-parameters .parameter-step-heading [data-framework-field="experimentId"] { width: 180px; }
+.parameter-device-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(225px, 100%), 1fr)); gap: 10px; }
+.parameter-step .parameter-device { margin: 0; min-width: 0; }
+.parameter-step .parameter-section summary { padding: 8px 10px; font-size: 12px; overflow-wrap: anywhere; }
+.parameter-step .parameter-section-body { grid-template-columns: minmax(0, 1fr); padding: 4px 10px 10px; gap: 8px; }
+.parameter-step .parameter-section-body label { gap: 4px; font-size: 11px; }
+#panel-parameters .parameter-step :is(input:not([type="checkbox"]), select, textarea) { box-sizing: border-box; max-width: 100%; padding: 5px 7px; font-size: 12px; }
+.parameter-step .personal-template-area { margin: 10px 0 0; padding: 8px; font-size: 11px; }
+.parameter-step .personal-template-area form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.parameter-step .parameter-storage { margin: 10px 0 0; }
+.parameter-step-structural { width: auto; }
 .parameter-section { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); margin-bottom: 12px; }
 .parameter-section summary { padding: 14px 16px; cursor: pointer; font-size: 13px; font-weight: 600; }
 .parameter-section summary small { font-size: 10px; color: var(--ink-500); font-weight: 450; margin-left: 6px; }

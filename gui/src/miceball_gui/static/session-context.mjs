@@ -1,5 +1,7 @@
-import { clone, devices, preparedProtocol, preparedFreeOperation } from './protocol-demo.mjs';
+import { clone, devices, preparedProtocol } from './protocol-demo.mjs';
 import { configurationIdentity, configurationEqual } from './configuration-values.mjs';
+import {parameterEntries} from './experiment-demo.mjs';
+import {procedureConfiguration} from './parameter-workspace.mjs';
 
 export function applyControllerSnapshot(state, snapshot, {advance = false} = {}) {
   const previous = state.controllerSnapshot;
@@ -18,8 +20,7 @@ export function applyControllerSnapshot(state, snapshot, {advance = false} = {})
       identity: { name: parameters.name || snapshot.status.session_id, date: parameters.date || '',
         experimenter: parameters.experimenter || 'Not recorded', owner: parameters.catalog_experimenter_id || parameters.experimenter || '',
         project: parameters.project || 'Not recorded', animal: parameters.animal || 'Not recorded' },
-      sessionValues: clone(parameters), experimentTemplates: [], actions: state.actions,
-      preparedOperation: procedure ? null : clone(state.submittedOperation || null) };
+      sessionValues: clone(parameters), actions: state.actions };
   }
   const context = state.activeSession;
   const reserved = new Set((config.expected_runtime_participants || []).filter(p => p.component_type === 'acquisition_node').map(p => p.component_id));
@@ -59,8 +60,6 @@ export function applyControllerSnapshot(state, snapshot, {advance = false} = {})
     const last = events.at(-1)?.event_type || '';
     record.status = snapshot.status.active_experiment_id === descriptor.experiment_id ? 'running'
       : last.includes('fail') ? 'error' : last.includes('stop') || last.includes('complete') ? 'completed' : 'unavailable';
-    const newlyExecuted = ['running', 'completed', 'error'].includes(record.status)
-      && !['running', 'completed', 'error'].includes(record.attempts[attemptIndex].status);
     record.attempts[attemptIndex].status = record.status;
     record.history = lifecycle.filter(event => record.attempts.some(attempt => attempt.id === event.experiment_id))
       .map(event => `${event.experiment_id} / ${event.sequence}: ${event.event_type} · Session time ${Number.isFinite(event.session_time_s) ? event.session_time_s.toFixed(3) + ' s' : 'unavailable'}`);
@@ -71,11 +70,9 @@ export function applyControllerSnapshot(state, snapshot, {advance = false} = {})
         values: Object.fromEntries(Object.entries(executed.device_configurations || {}).flatMap(([node, entries]) => Object.entries(entries).flatMap(([device, values]) => Object.entries(values).map(([key, value]) => [configurationIdentity(node, device, key), value])))),
         experimentId: descriptor.experiment_id, recordingBudgets: clone(executed.recording_budgets || {}),
         preservationBudget: executed.preservation_budget_bytes, outputs: clone(descriptor.scientific_outputs || []) };
-      const bundle = record.experiment ??= { working: clone(configuration), startingConfiguration: clone(configuration), editing: false, templateId: '', attempts: [] };
-      bundle.attempts[attemptIndex] = configuration;
       // A short attempt can finish before its first GUI readback. Its accepted
       // configuration is still executed, even when no running frame was seen.
-      if (newlyExecuted || record.status === 'running') bundle.editing = false;
+      record.attempts[attemptIndex].configuration = freezeSnapshot(configuration);
       if (descriptor.experiment_id === monitoredId) context.experimentMonitor = {
         protocolId: context.protocolId, stepId: step.id, name: step.name, attemptId: descriptor.experiment_id,
         configuration, identity: context.identity };
@@ -140,9 +137,10 @@ export function selectNextUnresolvedStep(state, occurrence) {
 export function activeProtocolPlan(state) {
   const protocol = preparedProtocol(state);
   if (!protocol) return {};
-  return {protocol_id: protocol.id, template_id: state.templateId || null,
+  parameterEntries(state);
+  return {protocol_id: protocol.id, template_id: state.templateId || null, initial_configurations: procedureConfiguration(state),
     included: clone(state.included), steps: protocol.steps.map(step => Object.fromEntries(
-      ['id', 'name', 'operation', 'mandatory', 'required', 'optional', 'parameters', 'description', 'configuration']
+      ['id', 'name', 'operation', 'mandatory', 'required', 'optional', 'description', 'configuration']
         .filter(key => Object.hasOwn(step, key)).map(key => [key, clone(step[key])])))};
 }
 
@@ -179,17 +177,14 @@ export function launchSessionDemo(state, identity, sessionValues = {}) {
     throw new Error('Finish the running preview simulation before launching a demonstration Session.');
   }
   const context = { sessionDemo: progress ? { [protocolId]: clone(progress) } : {} };
-  if (!protocol) { context.freeOperations = []; context.preparedOperation = preparedFreeOperation(state); }
+  if (!protocol) context.freeOperations = [];
+  parameterEntries(state);
   const fixed = clone({ protocols: protocol ? [protocol] : [], protocolId, included: state.included, templateId: state.templateId,
-    selectedDevices: state.selectedDevices, identity, sessionValues });
+    selectedDevices: state.selectedDevices, identity, sessionValues, initialConfigurations: procedureConfiguration(state) });
   for (const [key, value] of Object.entries(fixed)) {
     Object.defineProperty(context, key, { value: freezeSnapshot(value), enumerable: true });
   }
-  for (const record of Object.values(context.sessionDemo[protocolId]?.steps || {})) {
-    record.experiment?.attempts.forEach(freezeSnapshot);
-  }
-  // Reusable templates are a catalog, not the fixed execution configuration.
-  if (state.experimentTemplates) context.experimentTemplates = state.experimentTemplates;
+  for (const record of Object.values(context.sessionDemo[protocolId]?.steps || {})) record.attempts?.forEach(freezeSnapshot);
   state.activeSession = context;
   return context;
 }

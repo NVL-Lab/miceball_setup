@@ -21,8 +21,8 @@ FIELDS = {
     "projects": {"id", "name", "primary_experimenter"},
     "animals": {"id", "projectId", "animal_id", "animal_name", "species", "strain", "sex", "date_of_birth", "notes"},
     "protocols": {"id", "projectId", "owner", "name", "description", "protected", "steps"},
-    "templates": {"id", "projectId", "protocol", "owner", "name", "description", "included", "devices"},
-    "definitions": {"id", "name", "owner", "operation", "description", "mandatory", "required", "optional", "configuration", "type", "recordedInput", "parameters"},
+    "templates": {"id", "projectId", "protocol", "owner", "name", "description", "included", "devices", "configurations"},
+    "definitions": {"id", "name", "owner", "operation", "description", "mandatory", "required", "optional", "configuration", "type", "recordedInput"},
     "experimentTemplates": {"id", "operation", "owner", "name", "configuration"},
 }
 
@@ -48,27 +48,13 @@ class CatalogStore:
             if not tables:
                 if existed:
                     raise ValueError("Existing catalog has no supported document; refusing initialization")
-                connection.execute("CREATE TABLE catalog (singleton INTEGER PRIMARY KEY CHECK(singleton=1), version INTEGER NOT NULL, revision INTEGER NOT NULL, document TEXT NOT NULL)")
-                connection.execute("INSERT INTO catalog VALUES (1, 1, 0, ?)",
-                                   (json.dumps({key: [] for key in COLLECTIONS}),))
+                connection.execute("CREATE TABLE catalog (singleton INTEGER PRIMARY KEY CHECK(singleton=1), version INTEGER NOT NULL, revision INTEGER NOT NULL, document TEXT NOT NULL, synchronization_configuration TEXT NOT NULL)")
+                connection.execute("INSERT INTO catalog VALUES (1, 2, 0, ?, ?)",
+                                   (json.dumps({key: [] for key in COLLECTIONS}), json.dumps((INITIAL_SYNCHRONIZATION_CONFIGURATION if initial_synchronization is None else SynchronizationConfiguration.from_dict(initial_synchronization)).to_dict(), allow_nan=False)))
             elif {row[0] for row in tables} != {"catalog"}:
                 raise ValueError("Unsupported GUI catalog database")
-            # Validate the old document before migrating; never initialize over corruption.
-            rows = connection.execute("SELECT version, revision, document FROM catalog").fetchall()
-            if len(rows) != 1 or rows[0][0] != 1 or type(rows[0][1]) is not int or rows[0][1] < 0:
-                raise ValueError("Unsupported or incomplete GUI catalog")
-            self._validate(json.loads(rows[0][2]))
-            columns = {row[1] for row in connection.execute("PRAGMA table_info(catalog)")}
-            if "synchronization_configuration" not in columns:
-                connection.execute("ALTER TABLE catalog ADD COLUMN synchronization_configuration TEXT")
-            saved = connection.execute("SELECT synchronization_configuration FROM catalog").fetchone()[0]
-            if saved is None:
-                configuration = (INITIAL_SYNCHRONIZATION_CONFIGURATION if initial_synchronization is None
-                                 else SynchronizationConfiguration.from_dict(initial_synchronization)).to_dict()
-                connection.execute("UPDATE catalog SET synchronization_configuration=?, revision=revision+?",
-                                   (json.dumps(configuration, allow_nan=False), int(existed)))
-            else:
-                SynchronizationConfiguration.from_dict(json.loads(saved))
+            # Decision 465 directly replaces the development schema; no migration.
+            self._read(connection)
         self.read()
 
     @contextmanager
@@ -83,13 +69,13 @@ class CatalogStore:
 
     def _read(self, connection):
         rows = connection.execute("SELECT version, revision, document FROM catalog").fetchall()
-        if len(rows) != 1 or rows[0][0] != 1 or type(rows[0][1]) is not int or rows[0][1] < 0:
+        if len(rows) != 1 or rows[0][0] != 2 or type(rows[0][1]) is not int or rows[0][1] < 0:
             raise ValueError("Unsupported or incomplete GUI catalog")
         document = json.loads(rows[0][2])
         self._validate(document)
         saved = connection.execute("SELECT synchronization_configuration FROM catalog").fetchone()[0]
         configuration = SynchronizationConfiguration.from_dict(json.loads(saved)).to_dict()
-        return {"version": 1, "revision": rows[0][1], "catalog": document,
+        return {"version": 2, "revision": rows[0][1], "catalog": document,
                 "synchronization_configuration": configuration}
 
     def put_synchronization(self, configuration, *, expected_revision, administrator_id, authorized):
@@ -223,6 +209,12 @@ class CatalogStore:
                 raise ValueError("Laboratory protocols are protected; personal protocols identify their owner")
         if collection == "templates":
             reference("protocol", "protocols")
+            protocol = indexes["protocols"].get(record.get("protocol"))
+            configurations = record.get("configurations")
+            if protocol is not None and isinstance(configurations, dict):
+                required = {step["id"] for step in protocol["steps"] if step.get("type") == "Experiment" or step["operation"] == "acquisition"}
+                if not required <= set(configurations):
+                    raise ValueError("Session Template must capture the complete configured procedure")
         if collection == "protocols":
             prior = {step["id"]: step for step in old.get("steps", [])} if old else {}
             for step in record.get("steps", []):
@@ -281,6 +273,12 @@ class CatalogStore:
                 raise ValueError("Template includes unknown protocol occurrences")
             if not isinstance(template.get("devices"), list) or not all(isinstance(item, str) for item in template["devices"]):
                 raise ValueError("Invalid template device preferences")
+            configurations = template.get("configurations")
+            if not isinstance(configurations, dict) or protocol is not None and not set(configurations) <= {step["id"] for step in protocol["steps"]}:
+                raise ValueError("Session Template requires occurrence configurations")
+            for configuration in configurations.values():
+                if not isinstance(configuration, dict) or not isinstance(configuration.get("values"), dict) or not isinstance(configuration.get("participants"), list) or not all(isinstance(item, str) for item in configuration["participants"]):
+                    raise ValueError("Invalid occurrence configuration")
         for template in document["experimentTemplates"]:
             if not isinstance(template.get("operation"), str) or not template["operation"] or not isinstance(template.get("configuration"), dict):
                 raise ValueError("Invalid reusable Experiment configuration")
@@ -296,9 +294,5 @@ class CatalogStore:
                 raise ValueError("Invalid Step capabilities")
         if set(step["required"]) & set(step["optional"]):
             raise ValueError("Required and optional capabilities overlap")
-        if "parameters" in step and not isinstance(step["parameters"], dict):
-            raise ValueError("Step parameters must use the existing working configuration object")
-        if "parameters" in step:
-            configuration = step["parameters"]
-            if not isinstance(configuration.get("participants"), list) or not all(isinstance(value, str) for value in configuration["participants"]) or not isinstance(configuration.get("values"), dict):
-                raise ValueError("Step parameters require existing participant and typed-value containers")
+        if "configuration" in step and not isinstance(step["configuration"], str):
+            raise ValueError("Operation notes are text, not execution parameter values")

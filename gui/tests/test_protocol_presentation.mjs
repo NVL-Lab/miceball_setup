@@ -69,19 +69,16 @@ try {
       await page.screenshot({path: `${process.env.LAB_SYNC_GUI_EVIDENCE_DIR}/protocol-presentation-recording-${theme}.png`, fullPage: true});
     }
     await page.locator('[data-session-navigate="parameters"]').click();
-    const sections = page.locator('#parameter-fields > details');
-    assert.equal(await sections.first().locator('summary').textContent(), 'Experiment information');
-    assert.equal(await sections.first().evaluate(element => element.open), true);
-    assert.equal(await sections.first().locator('[data-framework-field="experimentId"], #experiment-duration').count(), 2);
-    assert.equal(await sections.last().locator(':scope > summary').textContent(), 'Storage budgets');
-    assert.equal(await sections.nth(-2).locator(':scope > summary').textContent(), 'Scientific outputs');
-    assert.equal(await sections.last().locator('.scientific-outputs, [data-scientific-output]').count(), 0);
-    assert.equal(await page.locator('#parameter-fields > .scientific-outputs').count(), 1);
-    assert.doesNotMatch(await page.locator('#parameter-fields').textContent(), /Framework recording configuration/);
-    await page.locator('[data-framework-field="experimentId"]').fill('edited-"λ"%');
-    await page.locator('#experiment-duration').fill('7.5');
-    assert.equal(await page.evaluate(async () => (await import('/protocol-setup.js')).state.activeSession.sessionDemo.procedure.steps.recording.experiment.working.experimentId), 'edited-"λ"%');
-    assert.equal(await page.evaluate(async () => (await import('/protocol-setup.js')).state.activeSession.sessionDemo.procedure.steps.recording.experiment.working.durationSeconds), 7.5);
+    const card = page.locator('[data-parameter-occurrence="recording"]');
+    assert.equal(await page.locator('[data-framework-field="experimentId"]').count(), 0);
+    assert.equal(await card.locator('.parameter-storage').count(), 1);
+    assert.equal(await card.locator('.parameter-device').count(), 0, 'No artificial columns without configurable devices');
+    await card.locator('[data-experiment-duration]').fill('7.5');
+    assert.equal(await page.evaluate(async () => {
+      const {state} = await import('/protocol-setup.js');
+      const {applicableParameters} = await import('/experiment-demo.mjs');
+      return applicableParameters(state, 'recording').configuration.durationSeconds;
+    }), 7.5);
     if (process.env.LAB_SYNC_GUI_EVIDENCE_DIR) await page.screenshot({path: `${process.env.LAB_SYNC_GUI_EVIDENCE_DIR}/protocol-presentation-parameters-${theme}.png`, fullPage: true});
     await page.locator('[data-section="session"]').click();
     await page.evaluate(data => window.present(data), fixture.variants.unfinished);
@@ -112,8 +109,8 @@ try {
   await page.locator('[data-section="session"]').click();
   await row(page, 'one').click();
   await page.locator('[data-session-navigate="parameters"]').click();
-  assert.equal(await page.locator('[data-framework-field="experimentId"]').isDisabled(), true);
-  assert.equal(await page.locator('[data-framework-field="experimentId"]').inputValue(), 'first');
+  assert.equal(await page.locator('[data-framework-field="experimentId"]').count(), 0);
+  assert.equal(await page.locator('[data-parameter-occurrence="one"]').count(), 1);
   const second = await attach();
   await second.evaluate(data => window.present(data, {controlling: false}), fixture.variants.complete);
   assert.equal(await second.locator('.protocol-completion').count(), 1);

@@ -36,18 +36,18 @@ class SynchronizationSettingsTests(unittest.TestCase):
         other = CatalogStore(self.path.with_name('override.sqlite3'), initial_synchronization={**expected, 'exchanges': 9})
         self.assertEqual(other.read()['synchronization_configuration']['exchanges'], 9)
 
-    def test_legacy_document_migrates_without_changing_catalog_values(self):
+    def test_obsolete_development_document_is_refused_without_migration(self):
         path = self.path.with_name('legacy.sqlite3')
         document = json.dumps(self.store.read()['catalog'])
         with closing(sqlite3.connect(path)) as connection, connection:
             connection.execute('CREATE TABLE catalog(singleton INTEGER PRIMARY KEY, version INTEGER, revision INTEGER, document TEXT)')
             connection.execute('INSERT INTO catalog VALUES(1,1,7,?)', (document,))
-        snapshot = CatalogStore(path).read()
-        self.assertEqual(snapshot['revision'], 8)
-        self.assertEqual(snapshot['catalog'], json.loads(document))
+        before = path.read_bytes()
+        with self.assertRaises(ValueError):
+            CatalogStore(path)
+        self.assertEqual(path.read_bytes(), before)
         with closing(sqlite3.connect(path)) as connection:
             self.assertEqual(connection.execute('SELECT document FROM catalog').fetchone()[0], document)
-        self.assertEqual(CatalogStore(path).read(), snapshot)
 
     def test_invalid_configuration_authorization_and_corruption_refuse_changes(self):
         before = self.store.read(); config = before['synchronization_configuration']

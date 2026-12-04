@@ -35,14 +35,14 @@ try {
   assert.equal(await page.locator('.experiment-device-warning:visible').count(), 0);
   assert.match(await page.locator('.existing-recording-decision').textContent(), /Using existing recording/);
   await page.locator('[data-session-navigate="parameters"]').click();
-  const id = page.locator('[data-framework-field="experimentId"]');
-  await id.fill('exact-"quoted"-λ%');
-  assert.equal(await id.inputValue(), 'exact-"quoted"-λ%');
-  assert.equal(await page.evaluate(async () => {
-    const state = (await import('/protocol-setup.js')).state;
-    return state.activeSession.sessionDemo.ordered.steps.two.experiment.working.experimentId;
-  }), 'exact-"quoted"-λ%');
-  assert.equal(await page.locator('[data-framework-field="experimentId"] + [data-string-mode]').count(), 0);
+  assert.equal(await page.locator('[data-framework-field="experimentId"]').count(), 0);
+  const naming = await page.evaluate(async () => {
+    const {state} = await import('/protocol-setup.js');
+    const {applicableParameters} = await import('/experiment-demo.mjs');
+    const entry = applicableParameters(state, 'two');
+    return {name: entry.step.name, proposed: entry.configuration.experimentId};
+  });
+  assert.equal(naming.proposed, naming.name);
   await page.locator('[data-section="session"]').click();
   await page.locator('[data-session-step="one"]').click();
   await page.locator('.experiment-history summary').click();
@@ -53,5 +53,5 @@ try {
   await page.locator('[data-session-step="one"][aria-pressed="true"]').waitFor();
   assert.equal(sent.filter(request => request.operation === 'start_launched_experiment').length, 0);
   assert.deepEqual(errors, []);
-  console.log('PASS: rendered ordered blocking/reassessment, Confirm Step, navigation, recording/warning presentation, exact ID input, display-only precision and refresh without replay');
+  console.log('PASS: rendered ordered blocking/reassessment, Confirm Step, navigation, recording/warning presentation, automatic Protocol naming, display-only precision and refresh without replay');
 } finally {await browser.close();}

@@ -15,7 +15,7 @@ from lab_sync_acquisition.device_adapter import DeviceAdapter
 class ParametersBrowserTests(unittest.IsolatedAsyncioTestCase):
     asyncSetUp = test_catalog.CatalogHttpTests.asyncSetUp
 
-    async def test_unified_contexts(self):
+    async def test_configured_procedure_workspace(self):
         node = shutil.which('node')
         module = os.environ.get('LAB_SYNC_PLAYWRIGHT_MODULE', 'playwright')
         if not node or subprocess.run([node, '-e', 'require(process.argv[1])', module], capture_output=True).returncode:
@@ -30,6 +30,11 @@ class ParametersBrowserTests(unittest.IsolatedAsyncioTestCase):
                 (ScientificProductDeclaration('frames', 'camera_frames', {}, 'jsonl'),))])
         environment = {**os.environ, 'MICEBALL_PARAMETERS_ORIGIN': self.origin,
             'MICEBALL_PARAMETERS_INVENTORY': json.dumps(owner.get_inventory())}
+        wide = AcquisitionNode(device_manager=DeviceManager([Adapter(f'camera{i}', 'test', (f'group-{i}',), True) for i in range(5)]),
+            node_id='node', role='acquisition', synchronization_source_id='sync', device_declarations=[
+                DeviceDeclaration(f'camera{i}', 'test', True, False, (f'group-{i}',),
+                    (ScientificProductDeclaration('frames', 'camera_frames', {}, 'jsonl'),)) for i in range(5)])
+        environment['MICEBALL_PARAMETERS_WIDE_INVENTORY'] = json.dumps(wide.get_inventory())
         if os.environ.get('LAB_SYNC_GUI_EVIDENCE_DIR'):
             Path(os.environ['LAB_SYNC_GUI_EVIDENCE_DIR']).mkdir(parents=True, exist_ok=True)
         result = await asyncio.to_thread(subprocess.run, [node, str(Path(__file__).with_suffix('.mjs'))],

@@ -1,8 +1,9 @@
 # Future GUI Design Notes
 
-## Decision 465 approved Parameters workspace (accepted, not implemented)
+## Decision 465 approved Parameters workspace (developer implementation)
 
-Decision 465 replaces navigation-dependent editable ownership with one current
+Developer implementation follows Decision 465; independent validation and audit
+remain pending. Decision 465 replaces navigation-dependent editable ownership with one current
 configured procedure before and during a Session. The 2026-12-03 experimenter
 reference image illustrates Parameters content, not a replacement sidebar, new
 Home/Results tabs or new scientific device definitions.

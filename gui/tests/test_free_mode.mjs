@@ -54,8 +54,8 @@ test('Free Mode reuses Experiment configuration, distinct attempts, Stop and ret
   assert.equal(new Set(record.attempts.map(attempt => attempt.id)).size, 2);
   assert.equal(record.results[0].attemptId, record.attempts[0].id);
   assert.equal(record.results[1].attemptId, record.attempts[1].id);
-  assert.equal(record.experiment.attempts[0].durationSeconds, 321);
-  assert.equal(record.experiment.attempts[1].durationSeconds, 222);
+  assert.equal(record.attempts[0].configuration.durationSeconds, 321);
+  assert.equal(record.attempts[1].configuration.durationSeconds, 222);
   assert.equal(monitoredExperiment(state).monitor.attemptId, record.attempts[1].id);
 });
 

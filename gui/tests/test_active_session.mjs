@@ -35,7 +35,7 @@ test('launched Experiment survives removal of its Setup occurrence and protocol 
   actOnSessionStep(state, step.id, 'repeat');
   actOnSessionStep(state, step.id, 'complete');
   assert.equal(record.results.length, 2);
-  assert.equal(record.experiment.attempts.length, 2);
+  assert.equal(record.attempts.length, 2);
 });
 
 test('launch detaches identity, occurrences, inclusion, capabilities, values and device eligibility without starting an Experiment', () => {
@@ -65,7 +65,7 @@ test('launch detaches identity, occurrences, inclusion, capabilities, values and
   assert.throws(() => active.protocols[0].steps.reverse(), TypeError);
   assert.throws(() => launchSessionDemo(state, identity()), /already active/);
   assert.equal(executionContext(active), active);
-  assert.equal(experimentView(state, step, record).readOnly, false);
+  assert.ok(experimentView(state, step, record).configuration);
 });
 
 test('included optional step remains skippable after Setup excludes it', () => {
@@ -92,5 +92,5 @@ test('launch preserves detached preview results and immutable attempts but never
   record.history.push('Changed preview history');
   assert.notEqual(captured.results[0].summary, 'Changed preview');
   assert.ok(!captured.history.includes('Changed preview history'));
-  assert.ok(Object.isFrozen(captured.experiment.attempts[0]));
+  assert.ok(Object.isFrozen(captured.attempts[0].configuration));
 });

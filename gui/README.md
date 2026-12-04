@@ -406,6 +406,44 @@ acquires browser control. See the [installation guide](../docs/installation_and_
 ### Durable application catalogs (Decision 449-A)
 
 Developer implementation; independent validation and audit remain pending.
+### Decision 465 development catalog recreation
+
+Decision 465 uses catalog schema **2**. Existing schema-1 development databases
+are refused without modification; there is no migration or dual-format reader.
+Protocols and reusable Steps no longer store execution `parameters`; their text
+operation notes remain structural. Session Templates now store complete
+`configurations` keyed by Step occurrence. Standalone Experiment Templates keep
+their existing configuration representation.
+
+For connected validation, the operator must:
+
+1. Identify the exact existing `--catalog-path` from the GUI backend launch command
+   or its catalog information. The installation launcher normally prints
+   `gui-catalog.sqlite3` beside deployment configuration. Do not guess a different
+   catalog or use a scientific-storage path.
+2. Record the existing **Synchronization defaults** through the existing
+   Administrator interface before stopping the old backend, or read the
+   `synchronization_configuration` column of its `catalog` table with a read-only
+   SQLite connection. Stop only that GUI backend and retain an untouched backup of
+   its SQLite file. Do not reset a running validation environment.
+3. Start the corrected backend with an explicitly chosen **new catalog filename**.
+   Normal `CatalogStore` initialization creates an empty schema-2 catalog using
+   the existing approved initial synchronization defaults. Re-enter the recorded
+   installation synchronization settings through the existing Administrator
+   Parameters interface **before launching a Session**; initialization defaults
+   must not silently replace installation-specific settings.
+4. Recreate the desired development identities, structural Protocols/Steps and
+   complete Session Templates using the existing catalog interfaces. Compatible
+   standalone Experiment Template values may be explicitly re-entered. No owner
+   is inferred and no automatic conversion is performed.
+
+This procedure does not delete, rewrite or migrate accepted Session records,
+historical Experiment configurations, scientific artifacts or the old catalog.
+The current editable Parameters workspace remains page-local; navigating,
+reconciling or reconnecting does not save a template. Saving/loading templates is
+explicit. Developer implementation is present; independent ICC validation,
+independent audit and closure remain pending.
+
 `--catalog-path` is required by the CLI and selects one local SQLite file outside
 the installed GUI package (for example, `/var/lib/miceball-gui/catalog.sqlite3`
 with operator-managed permissions). The installer prints a path beside its local

@@ -51,9 +51,9 @@ await page.routeWebSocket('**/ws', route => {
 const estimates = () => requests.filter(r => r.operation === 'estimate_experiment_storage');
 const settledEstimate = () => page.waitForFunction(async () => {
   const {state} = await import('/protocol-setup.js');
-  const {resolveParameterContext} = await import('/parameter-context.mjs');
+  const {applicableParameters, updateExperiment} = await import('/experiment-demo.mjs');
   const {experimentStorageEstimate} = await import('/experiment-demo.mjs');
-  const context = resolveParameterContext(state);
+  const context = applicableParameters(state);
   const estimate = context && experimentStorageEstimate(state, context.configuration);
   return !!estimate?.result && !estimate.pending;
 });
@@ -62,9 +62,9 @@ try {
   await page.locator('html[data-control-mode="controlling"]').waitFor();
   await page.locator('#load-inventory').click();
   await page.locator('#session-device-list input').check();
-  await page.locator('[data-setup-parameters]').click();
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('gui-section', {detail: 'parameters'})));
   assert.equal(await page.locator('[data-parameter-participant]').count(), 0);
-  await page.locator('#experiment-duration').fill('2');
+  await page.locator('[data-experiment-duration]').fill('2');
   await page.locator('[data-scientific-output]').check();
   await page.getByLabel('fps', {exact: true}).fill('10');
   await page.waitForFunction(() => document.querySelector('[data-expected-size]')?.textContent.includes('Set duration and participating'));
@@ -73,11 +73,12 @@ try {
   // working model; active-Session selection is exercised through its UI below.
   const participation = async selected => page.evaluate(async selected => {
     const {state} = await import('/protocol-setup.js');
-    const {resolveParameterContext} = await import('/parameter-context.mjs');
-    resolveParameterContext(state).update({participants: selected ? [...state.selectedDevices] : []});
+    const {applicableParameters, updateExperiment} = await import('/experiment-demo.mjs');
+    updateExperiment(state, applicableParameters(state).step, null, {participants: selected ? [...state.selectedDevices] : []});
     (await import('/parameters-view.js')).renderParameters();
   }, selected);
   await participation(true);
+  await page.locator('.parameter-storage').evaluate(element => element.open = true);
   await page.waitForFunction(() => document.querySelector('[data-expected-size]')?.textContent.includes('217.03 KiB'));
   await page.locator('[data-scientific-output]').uncheck();
   await page.waitForFunction(() => document.querySelector('[data-recording-budget]')?.value === '0');
@@ -88,11 +89,12 @@ try {
   assert.equal(await page.locator('[data-scientific-output]').isChecked(), true);
   assert.equal(await page.getByLabel('fps', {exact: true}).inputValue(), '10');
   await participation(true);
+  await page.locator('.parameter-storage').evaluate(element => element.open = true);
   await page.waitForFunction(() => document.querySelector('[data-recording-budget]')?.value === '222240');
   assert.equal(await page.evaluate(async () => {
     const {state} = await import(new URL('./protocol-setup.js', document.baseURI));
-    const {resolveParameterContext} = await import(new URL('./parameter-context.mjs', document.baseURI));
-    const configuration = resolveParameterContext(state).configuration;
+    const {applicableParameters, updateExperiment} = await import(new URL('./experiment-demo.mjs', document.baseURI));
+    const configuration = applicableParameters(state).configuration;
     return configuration.preservationBudget === null && Object.keys(configuration.recordingBudgets).length === 0;
   }), true, 'Calculated display values must not become explicit overrides');
   assert.equal(await page.locator('[data-recording-budget]').isVisible(), true);
@@ -105,26 +107,26 @@ try {
   // Both typed configuration and output identity key orders differ from the GUI.
   for (const mismatch of ['configuration', 'outputs']) {
     alter = mismatch;
-    await page.locator('#experiment-duration').fill(mismatch === 'configuration' ? '2.1' : '2.2');
+    await page.locator('[data-experiment-duration]').fill(mismatch === 'configuration' ? '2.1' : '2.2');
     await page.waitForFunction(() => document.querySelector('[data-expected-size]')?.textContent.includes('confirmation does not match'));
     assert.equal(await recording.inputValue(), '');
   }
-  await page.locator('#experiment-duration').fill('2');
+  await page.locator('[data-experiment-duration]').fill('2');
   await page.waitForFunction(() => document.querySelector('[data-recording-budget]')?.value === '222240');
   await recording.fill('222239');
   assert.equal(await recording.evaluate(input => input.checkValidity()), false);
   await recording.fill('500000');
   assert.equal(await recording.evaluate(input => input.checkValidity()), true);
-  await page.locator('#experiment-duration').fill('3');
+  await page.locator('[data-experiment-duration]').fill('3');
   await page.waitForFunction(() => document.querySelector('[data-recording-budget]')?.placeholder === '263680');
   assert.equal(await recording.inputValue(), '500000');
   await recording.locator('xpath=following-sibling::button').click();
   assert.equal(await recording.inputValue(), '263680');
   assert.equal(await recording.locator('..').getByRole('button').count(), 0);
   hold = true;
-  await page.locator('#experiment-duration').fill('4');
+  await page.locator('[data-experiment-duration]').fill('4');
   await page.waitForFunction(() => document.querySelector('[data-expected-size]')?.textContent.includes('Calculating'));
-  await page.locator('#experiment-duration').fill('5');
+  await page.locator('[data-experiment-duration]').fill('5');
   while (!release) await new Promise(resolve => setTimeout(resolve, 1));
   release();
   await page.waitForFunction(() => document.querySelector('[data-recording-budget]')?.placeholder === '346560');
@@ -155,7 +157,7 @@ try {
   await recording.locator('xpath=following-sibling::button').click();
   await page.locator('#view-only').click();
   await page.locator('html[data-control-mode="view-only"]').waitFor();
-  assert.equal(await page.locator('#experiment-duration').isDisabled(), true);
+  assert.equal(await page.locator('[data-experiment-duration]').isDisabled(), true);
   await page.locator('#take-over').click();
   await page.locator('html[data-control-mode="controlling"]').waitFor();
   connection.close();
@@ -165,7 +167,7 @@ try {
   await page.evaluate(() => document.dispatchEvent(new CustomEvent('gui-section', {detail: 'setup'})));
   await page.locator('#load-inventory').click();
   await page.locator('#inventory-status').filter({hasText: 'inventory confirmed'}).waitFor();
-  await page.locator('[data-setup-parameters]').click();
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('gui-section', {detail: 'parameters'})));
   await page.waitForFunction(() => document.querySelector('[data-recording-budget]')?.placeholder === '553760');
   for (const theme of ['light', 'dark']) for (const width of [1440, 800]) {
     await page.setViewportSize({width, height: 1000});
@@ -180,7 +182,7 @@ try {
     assert.equal(await page.locator('.readiness-card li').evaluateAll(rows => rows.every(row =>
       row.children.length === 3 && row.children[1].getBoundingClientRect().right <= row.children[2].getBoundingClientRect().left)), true);
     if (process.env.LAB_SYNC_GUI_EVIDENCE_DIR) await page.screenshot({path: `${process.env.LAB_SYNC_GUI_EVIDENCE_DIR}/readiness-${theme}-${width}.png`, fullPage: true});
-    await page.locator('[data-setup-parameters]').click();
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('gui-section', {detail: 'parameters'})));
   }
   // Reproduce a Session change while installation inventory is in flight.
   // The old response must not strand the new Session's inherited settings.
@@ -201,15 +203,24 @@ try {
   await page.locator('.experiment-additional-devices').evaluate(e => e.open = false);
   await page.evaluate(() => document.dispatchEvent(new CustomEvent('gui-section', {detail: 'experiment'})));
   await page.evaluate(() => document.dispatchEvent(new CustomEvent('gui-section', {detail: 'session'})));
-  assert.equal(await page.locator('.experiment-additional-devices').evaluate(e => e.open), true, 'Required selection opens on navigation');
+  assert.equal(await page.locator('.experiment-additional-devices').evaluate(e => e.open), false, 'Retained participation makes this optional; keep the disclosure choice');
+  assert.equal(await page.locator('[data-session-experiment-device]').isChecked(), true, 'Session acceptance must retain current Free Mode participation');
+  await page.locator('.experiment-additional-devices > summary').click();
   await page.locator('[data-session-experiment-device]').check();
   assert.equal(await page.locator('[data-validate-device]').isDisabled(), true);
   await page.locator('[data-session-navigate="parameters"]').click();
   assert.equal(await page.getByLabel('frame_width', {exact: true}).inputValue(), '4');
   assert.equal(await page.getByLabel('frame_height', {exact: true}).inputValue(), '2');
-  assert.equal(await page.getByLabel('fps', {exact: true}).inputValue(), '');
-  assert.match(await page.getByLabel('fps', {exact: true}).locator('xpath=ancestor::div[contains(@class,"parameter-override")][1]').textContent(), /Not specified in confirmed configuration/);
+  assert.equal(await page.getByLabel('fps', {exact: true}).inputValue(), '20', 'Working overrides survive acceptance and reconnection');
+  assert.match(await page.getByLabel('fps', {exact: true}).locator('xpath=ancestor::div[contains(@class,"parameter-override")][1]').textContent(), /Explicit override/);
   assert.match(await page.getByLabel('frame_width', {exact: true}).locator('xpath=ancestor::div[contains(@class,"parameter-override")][1]').textContent(), /Inherited requested/);
+  await settledEstimate();
+  await page.locator('.parameter-storage').evaluate(element => element.open = true);
+  for (const selector of ['[data-recording-budget]', '[data-framework-field="preservationBudget"]']) {
+    const automatic = page.locator(selector).locator('..').getByRole('button', {name: 'Calculate value'});
+    if (await automatic.count()) await automatic.click();
+  }
+  await page.getByLabel('fps', {exact: true}).fill('');
   await page.getByLabel('frame_width', {exact: true}).fill('8');
   await page.evaluate(() => document.dispatchEvent(new CustomEvent('gui-section', {detail: 'setup'})));
   await page.locator('#load-inventory').click();
@@ -219,7 +230,7 @@ try {
   assert.equal(await page.getByLabel('frame_width', {exact: true}).inputValue(), '8', 'Refresh must preserve explicit overrides');
   assert.equal(await page.locator('.device-validation-settings').evaluate(e => e.classList.contains('parameter-section')), true);
   assert.equal(await page.locator('#device-validation-maximum').inputValue(), '5');
-  await page.locator('#experiment-duration').fill('10');
+  await page.locator('[data-experiment-duration]').fill('10');
   await page.locator('[data-framework-field="experimentId"]').fill('prepared-experiment');
   await page.locator('[data-scientific-output]').check();
   await page.waitForFunction(() => document.querySelector('[data-expected-size]')?.textContent.includes('positive selected rate'));
@@ -228,9 +239,9 @@ try {
   await page.waitForFunction(() => /^\d+$/.test(document.querySelector('[data-recording-budget]')?.value));
   await page.evaluate(async () => {
     const {state} = await import('/protocol-setup.js');
-    const {resolveParameterContext} = await import('/parameter-context.mjs');
-    const view = resolveParameterContext(state);
-    view.update({values: {...view.configuration.values, '["node","other","fps"]': 99},
+    const {applicableParameters, updateExperiment} = await import('/experiment-demo.mjs');
+    const view = applicableParameters(state);
+    updateExperiment(state, view.step, null, {values: {...view.configuration.values, '["node","other","fps"]': 99},
       outputs: [...view.configuration.outputs, {source_node_id: 'node', source_device_id: 'other', data_product_id: 'frames'}]});
     (await import('/parameters-view.js')).renderParameters();
   });
@@ -259,8 +270,8 @@ try {
   assert.deepEqual(submission.parameters.scientific_outputs.map(output => output.source_device_id), ['camera']);
   assert.equal(await page.evaluate(async () => {
     const {state} = await import('/protocol-setup.js');
-    const {resolveParameterContext} = await import('/parameter-context.mjs');
-    return resolveParameterContext(state).configuration.outputs.length;
+    const {applicableParameters, updateExperiment} = await import('/experiment-demo.mjs');
+    return applicableParameters(state).configuration.outputs.length;
   }), 2, 'Submission filtering must not discard prepared nonparticipant outputs');
   await page.locator('[data-session-navigate="parameters"]').click();
   await recording.fill('1');

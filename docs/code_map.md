@@ -1,77 +1,51 @@
 # Code Map
 
-## Parameters ownership correction (Decision 465; assessment only)
+## Parameters ownership correction (Decision 465; developer implementation)
 
-Accepted architecture and graphics are synchronized; production/tests are unchanged.
-The former intermediate-loading proposal is superseded. Current source mechanisms
-below are assessment facts, not the new implementation or validation evidence.
+One root-owned `state.parameterWorkspace` contains current per-occurrence
+Protocol configurations or one Free configuration. Catalog templates and
+immutable Session/Experiment captures remain separate. Navigation, preparation,
+repetition and readback never load historical values into that workspace.
 
-- `parameter-context.selectParameterContext/resolveParameterContext`: Currently choose Setup, Step-draft, Session or historical Experiment ownership; remove navigation-dependent editable resolution rather than wrapping it.
-- `experiment-demo.experimentView/updateExperiment`: Currently initialize/mutate per-record `experiment.working` and select it versus executed attempts using `editing`/running state; consolidate editable values into one current occurrence/Free Mode workspace while retaining immutable execution records.
-- `experiment-demo.prepareExperimentRepeat`: Currently copies historical values, merges retained nonparticipant fields/outputs, resets the comparison baseline and generates hyphen names; remove parameter copying/resetting and replace only naming/preparation selection behavior.
-- `experiment-demo.loadExperimentTemplate/saveExperimentTemplate`: Reuse explicit standalone template value import and owner-bound save through the existing catalog, targeting the single applicable configuration without another editable bundle.
-- `protocol-demo.savedOccurrence/copyStepToEdit/saveReusableStep/saveProtocol`: Preserve stable structural identities, immutable definitions and explicit copy/save while removing execution parameter ownership from definitions and Protocol occurrences.
-- `protocol-demo.preparedProtocol/preparedFreeOperation`: Currently inject/copy prepared values into structural records; replace this transport of values with an independent initial Session preparation capture, not a reusable-definition parameter owner.
-- `protocol-demo.selectTemplate`: Currently loads only included occurrences/device preferences; extend explicit Session Template loading to all saved occurrence configurations without automatic saving.
-- `protocol-setup` catalog refresh/editor/navigation handlers: Keep structural drafts and revision/ownership checks, but remove Step parameter editor/context selectors and ensure catalog refresh cannot replace existing working values.
-- `session-demo.prepareFreeOperation`: Currently creates another occurrence carrying copied preparation; preserve operation/history identity without creating another editable Free Mode configuration.
-- `session-view` participant handlers and template confirmations: Route device participation, outside-pool removal and explicit template loads to the same occurrence configuration; preserve nonparticipant overrides/outputs instead of restoring historical bundles.
-- `scientific-views` Parameters navigation: Remove its historical-context selection while retaining independent read-only execution monitoring/history and ordinary access to the one workspace.
-- `session-context.applyControllerSnapshot/activeProtocolPlan/launchSessionDemo`: Keep fixed procedure and detached accepted/executed reconstruction, but stop initializing/replacing working owners from historical descriptors or a separate launch-time editable copy.
-- `experiment-parameters.activeParameterSnapshot`: Retain historical snapshot access only where required for inspection; no longer use monitoring/history as the editable Parameters source.
-- `parameters-view.updateParameterWorking/parameterField`: Reuse typed controls, exact-string handling, validation and overrides, targeting an explicit occurrence in the one workspace rather than a navigation-selected bundle.
-- `parameters-view.renderParameters/renderStorageEstimate`: Replace the single-context editor with complete ordered Step/device-column presentation; estimates must remain associated with the requested applicable configuration, not every visible Step.
-- `connected.frameworkExperimentConfiguration/participatingScientificOutputs/request`: Reuse participant-only projection, output filtering and synchronous serialization before yielding to transport, independently capturing execution requests.
-- `connected.state.actions.refreshExpectedSize/startExperiment`: Replace context-selected configuration lookup while retaining configuration-key, connection/Controller/Session/location checks and nonexecuting estimate reconciliation.
-- `CatalogStore` and `catalog-client`: Reuse SQLite transactions, explicit durable commits, stable identities, cooperative ownership and revision conflicts; directly change Step/Protocol/Session Template schema without legacy adapters or new persistence.
-- `protocol_progression.prepare_protocol_action/protocol_progression` and `session-context.applyApplicationProgression`: Preserve Decision 463 application-side ordered admission, applicability and reassessment; working edits must never submit progression decisions.
-- `Controller.start_launched_experiment`, `ExperimentConfiguration.to_dict/from_dict`, `Session.ensure_experiment_descriptor`, and `AcquisitionNode._prepare_experiment_scientific_outputs`: Already detach/copy accepted values through existing NATS preparation/admission before hardware use; no demonstrated new configuration authority or execution API is required.
+- `parameter-workspace.parameterWorkspace(state)`: Initializes the sole current owner, using accepted initial preparation only when no applicable workspace exists.
+- `parameter-workspace.parameterSteps(state)`: Resolves the fixed procedure or current Free operation without owning values.
+- `parameter-workspace.procedureConfiguration(state)`: Independently captures the complete configured procedure.
+- `parameter-workspace.nextExperimentName(base, used)`: Proposes collision-free underscore names from the original basis.
+- `parameter-workspace.experimentNameIssue(name)`: Rejects unsafe filename components without renaming values.
+- `experiment-defaults.exampleConfiguration(operation)`: Reuses existing fictional defaults for demonstration preparation and fixture templates.
+- `experiment-demo.experimentView/updateExperiment`: Resolve/edit the sole applicable current configuration, including during acquisition.
+- `experiment-demo.parameterEntries(state)`: Enumerates all Steps without inventing unsupported operation parameters.
+- `experiment-demo.applicableParameters(state, occurrence=null)`: Resolves one applicable configuration for bounded estimation.
+- `experiment-demo.prepareExperimentRepeat`: Prepares naming without replacing current values.
+- `session-context.activeProtocolPlan/applyControllerSnapshot`: Capture initial preparation separately from structural Steps and reconstruct immutable execution attempts without working bundles.
+- `parameters-view.parameterOwner/entryFor`: Resolve catalog ownership and the rendered occurrence's working values.
+- `parameters-view.saveSessionTemplate`: Explicitly saves complete occurrence configurations through existing owner/revision checks.
+- `parameters-view.renderParameters/renderStorageEstimate`: Pack Step/device cards and scope feedback while preserving disclosure state.
+- `connected.state.actions.startExperiment/refreshExpectedSize`: Capture values before asynchronous admission and retain participant filtering and scoped stale-result rejection.
+- `backend.create_gui_app`: Also rejects unsafe Experiment names before transport.
+- `CatalogStore`: Uses existing SQLite transactions with schema 2, structural-only Steps and complete Session Template configurations.
 
-Session identity controls, global Validation-duration working settings, backend
-synchronization defaults and administrator-only installation-device settings are
-distinct existing responsibilities, not obsolete Step-parameter copies. Preserve
-their accepted authority and persistence. Protocol-editor structural drafts,
-saved catalog templates and immutable accepted/historical captures remain legitimate.
+Removed contextual-owner modules, `preparedFreeOperation`, per-record working/
+editing/comparison bundles and historical repeat-time copying. Existing typed
+controls, lossless strings, authority, progression and core immutability remain.
+No new framework API or persistence mechanism is introduced. Operator catalog
+recreation, including synchronization-default preservation, is documented in
+`gui/README.md`; no operator catalog or scientific record was reset.
+Developer verification does not close independent validation, audit or Q008/Q030.
 
-Current `CatalogStore.FIELDS` permits `parameters` in reusable Steps (and therefore
-Protocol occurrences), whereas Session Templates contain only project/protocol/
-owner/name/description/included/devices. Directly remove execution fields from
-definitions/occurrences and add complete per-occurrence saved configurations to
-Session Templates. Standalone `experimentTemplates` remain explicit sources.
-Existing development SQLite catalogs with obsolete Steps/Protocols/templates need
-explicit recreation at their configured `--catalog-path`; do not open/reset a live
-validation catalog as part of this assessment. SQLite also stores installation
-synchronization defaults, so recreation must communicate their preservation/re-entry
-through existing supported mechanisms. No catalog or scientific record was changed.
+- `gui/tests/test_parameter_workspace.mjs`: Exercises occurrence/Free ownership, immutable capture, naming/path safety, template independence, estimates and reconstruction.
+- `gui/tests/test_parameter_execution.py.ParameterExecutionTests`: Reuses the isolated integration fixture to test pending/running edits, actual camera configuration and finalized HDF5 records through real NATS.
+- `gui/tests/test_parameters_browser.py.ParametersBrowserTests`: Checks complete template save/load, typed inputs, packed Steps, oversized/no-device Steps and View Only in light/dark and narrow layouts.
+- `gui/tests/test_expected_size.py.ExpectedSizeBrowserTests`: Checks existing estimation, stale replies, retained preparation, reconnect and participant-only submission.
 
-Affected in-repository fixture definitions include `protocol-demo.createDemo`,
-`experiment-demo` examples, `gui/tests/test_catalog.py`, `test_catalog_removal.py`,
-Protocol/Step fixture builders in `test_protocol_demo.mjs`, `test_protocol_reconstruction.mjs`,
-`test_protocol_presentation.py`, `test_session_preparation.py`, `test_parameters_browser.mjs`,
-and the connected catalog/configuration fixtures. Tests expecting contextual editors,
-per-attempt working bundles, parameter-bearing Steps or automatic historical loads
-must be rewritten for the accepted public workflow, not preserved by compatibility code.
-No checked-in persistent SQLite catalog was identified; operator-configured paths
-must be identified before a future reset, without touching accepted scientific data.
+Developer verification: 36 selected Python cases passed, including the real-broker
+execution workflow. The affected model selection passed 74/79; all five failures
+were reproduced unchanged from baseline `07ddded` in an isolated archive (four
+optional-step fixture expectations and one Services interval expectation).
+Device Validation checks passed 8/8. These are developer results, not independent
+validation/audit. No full framework suite or hardware validation is claimed.
 
-Naming currently uses the editable `experimentId` as both displayed name and a
-filesystem component. `_prepare_experiment_scientific_outputs` rejects ended or
-conflicting identities; `Session.check_experiment_can_start` prevents terminal ID
-reuse, but `LocalStorageManager.create_stream` directly joins `experiment_id` into
-its path. New derived-name handling must establish safe path-component behavior;
-do not assume arbitrary Step labels are safe or silently rename historical files.
-Preserve original naming bases by occurrence/execution association rather than
-blindly stripping an existing suffix. Duplicate Step names remain distinct occurrences.
 
-The coherent implementation boundary is Parts A/B/C reviewed together: directly
-correct schema and working ownership, replace execution/estimate/reconciliation
-resolution, then complete the approved presentation against that same owner.
-Internal verification can progress from model/catalog to connected submission to
-browser layout; do not ship a transitional schema/resolver or add compatibility
-stores solely to separate the parts. Final functional/graphical validation remains
-joint. Available connected application parameter definitions currently cover
-Experiment acquisition; do not fabricate operation-specific inputs for unsupported
-Analysis/scientific Validation/operator interactions merely to fill Step sections.
 
 ## Activity-scoped synchronization (Decision 464; accepted, not implemented)
 
@@ -84,11 +58,28 @@ publication. Implementation and independent verification are pending.
 
 Existing implementation boundaries for reuse are Controller's participant-scoped
 `start_launched_experiment()` assessment, owner `_mapping_renewal_due()`, node
-`activate_experiment_runtime()`/local expiry, existing Core readiness diagnostics,
-and synchronization publication cursors/final flush. Operational readiness must
+`activate_experiment_runtime()`/local expiry, and synchronization publication
+cursors/final flush. Operational readiness must
 be separated from idle mapping validity; admission/activation validity remains
-mandatory. Exact activity projection and scheduler integration remain proposed
-implementation work, not an implemented interface or additional clock authority.
+mandatory. Decision 464's accepted minimal-demand clarification supersedes the
+earlier activity-polling proposal: participating nodes and a scientifically safe
+measurement end bound must be supplied through existing authorized operations,
+without a parallel Experiment lifecycle or additional completion acknowledgments.
+Bounded exceptional extra measurements are acceptable. Exact operation extension
+and scheduler integration remain unimplemented and subject to scope review.
+
+The accepted Decisions 395/464 final-in-flight clarification resolves the earlier
+safe-bound scope question: periodic measurement retirement needs only conservative
+local-deadline crossing, not completion of acquisition or downstream obligations.
+Separately, `_run_acquisition()`/`_collect_iteration()` check expiry at iteration
+entry, `DeviceManager.collect_products()` synchronously calls sequential adapters,
+and OpenCV's `collect_products()` can perform multiple blocking reads without an
+operation-level deadline check. Decision 395 operation-initiation enforcement
+remains a separate pending correction. OpenCV does not supply an explicit node-local
+observation timestamp; `_with_session_time()` currently supplies processing time.
+Historical mapping/quality selection preserves provenance of that supplied time,
+not proof of physical camera exposure time. Neither correction is implemented here.
+Existing estimator and reconstruction software closure is not reopened.
 
 ## Ordered Protocol progression (Decision 463; developer implementation, independent verification pending)
 
@@ -158,7 +149,7 @@ Experiment restriction is introduced. Prior inventory reconstruction is preserve
 - `connected.state.actions.browseScientificInputs(node_id, path=null, offset=0)`: Requests explicit Controller-mediated navigation with connection/instance/Session/control-generation fencing.
 - `session-view.progressionMarkup(step, record, launch='')`: Renders the consolidated launch/load/skip row, authoritative recording decision, Clear selection and Undo skip without manual provenance fields.
 - `session-context.applyControllerSnapshot(state, snapshot, {advance=false}={})`: Reconstructs accepted procedure/executions and optionally navigates after only a newly confirmed successful autonomous completion in an unchanged controlling context.
-- `experiment-demo.prepareExperimentRepeat(state, step, record)`: Copies executed settings while retaining nonparticipant parameter/output drafts and suggests collision-free repeat naming without changing accepted attempts.
+- `experiment-demo.prepareExperimentRepeat(state, step, record)`: Uses current Step values and underscore naming without copying accepted execution parameters (Decision 465).
 - `protocol-demo.selectProtocol(state, id)`: Includes optional Steps on fresh selection while explicit exclusions and separately applied template choices remain working preparation.
 
 - `Controller.start_launched_experiment`: Uses explicit reserved node/device participation for acquisition, not a designated non-acquisition scientific executor.
@@ -3911,14 +3902,13 @@ C:\Users\Nuria\anaconda3\envs\miceball_setup\python.exe -B -m unittest -v tests.
 
 ## gui/src/miceball_gui/static/experiment-demo.mjs
 
-- exampleConfiguration: Builds visible fictional starting values for the supported example Experiment operations.
-- freezeConfiguration: Copies and freezes the primitive-valued mock configuration and its participant/value containers.
+- freezeConfiguration: Independently copies and recursively freezes an execution or template configuration.
 - experimentTemplates: Lists laboratory and current-owner reusable Experiment configurations from the application catalog without changing execution snapshots.
-- experimentView: Resolves editable working or immutable executed demonstration configuration for a protocol occurrence.
+- experimentView: Resolves the single current editable occurrence/Free configuration; execution history is held separately.
 - updateExperiment: Updates working demonstration values while rejecting edits to executed configurations.
 - loadExperimentTemplate: Copies an available Experiment template into editable working values, requiring confirmation before replacing modified values.
 - saveExperimentTemplate: Prepares an independent personal Experiment template or connected owner overwrite while preserving immutable laboratory references.
-- prepareExperimentRepeat: Makes editable repeat settings while retaining nonparticipant drafts and leaving historical snapshots unchanged.
+- prepareExperimentRepeat: Prepares repeat naming without replacing current values or changing historical snapshots.
 - experimentIssues: Reports explicitly simulated duration, participation, availability, parameter and capability checks.
 - captureExperiment: Freezes a separate mock attempt configuration and identifies the latest simulated Experiment for monitoring.
 - experimentDeviceGroups: Lists every eligible Session device per required/optional capability and derives coverage from the shared participant selection.
@@ -4050,9 +4040,6 @@ integration is introduced; the existing shell's 720px minimum width is unchanged
 
 - ServiceDispositionTests: Exercises authorized terminal loss, refusal and uncertain audit paths, duplicate/pending-publication retention, typed monthly proof, fresh-owner recovery and alias refusal, immutable completed history and administrator command routing through public owners.
 
-## gui/src/miceball_gui/static/experiment-parameters.mjs
-
-- activeParameterSnapshot(state): Returns detached existing active-Session prepared/attempt values for the relevant Experiment without creating configuration or reading Setup values.
 
 ## gui/src/miceball_gui/static/calendar-date.mjs
 
@@ -4069,12 +4056,8 @@ integration is introduced; the existing shell's 720px minimum width is unchanged
 
 ## gui/tests/test_parameter_context.mjs
 
-- Parameter-context regressions: Exercise existing Session working values, immutable executing snapshots, Experiment source read purity and calendar-date presentation without new parameter stores.
+- Parameter/monitor regressions: Exercise one workspace across launch, immutable executing captures and calendar-date presentation.
 
-## gui/src/miceball_gui/static/parameter-context.mjs
-
-- selectParameterContext(state, context): Locates the existing Setup, Step-editor, Session or Experiment target and its return workspace without owning configuration.
-- resolveParameterContext(state): Resolves existing working records or immutable snapshots and supplies guarded editing, source labels and the permitted device pool to the one Parameters renderer.
 
 ## gui/src/miceball_gui/static/parameter-constraints.mjs
 
@@ -4175,8 +4158,7 @@ consumer refuses retained administrative overrides without rewriting templates.
 
 ## Protocol preparation additions in gui/src/miceball_gui/static/protocol-demo.mjs
 
-- preparedProtocol(state): Detaches the selected application procedure and its existing Setup working configurations for a future Session without editing catalog definitions.
-- preparedFreeOperation(state): Captures the selected Free Mode preparation and existing working values independently of later Setup edits.
+- preparedProtocol(state): Detaches selected procedural structure and notes without inserting execution parameters into catalog definitions.
 
 ## gui/tests/test_unified_parameters.mjs and test_parameters_browser.py
 
@@ -4311,3 +4293,7 @@ package; these tests are not passing coverage and were not repaired in this scop
 No hardware, deployment, restart-durable unpublished-evidence or remote crash
 detection validation is claimed. That Decision 458 slice did not implement Decision
 459; the later, separate Decision 459 software closure is recorded above.
+
+## gui/src/miceball_gui/static/experiment-defaults.mjs
+
+- exampleConfiguration(operation): Builds independent existing fictional defaults for demonstration preparation and complete fixture templates; connected adapter values remain separate.

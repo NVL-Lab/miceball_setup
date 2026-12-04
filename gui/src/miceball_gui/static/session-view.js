@@ -1,6 +1,5 @@
 import { formatCalendarDate } from './calendar-date.mjs';
 import { state } from './protocol-setup.js';
-import { selectParameterContext } from './parameter-context.mjs';
 import { sessionProgress, sessionStepView, actOnSessionStep } from './session-demo.mjs';
 import { experimentTemplates, loadExperimentTemplate, prepareExperimentRepeat, updateExperiment, experimentDeviceGroups, deviceExamples } from './experiment-demo.mjs';
 import { devices, operationCategoryAvailability } from './protocol-demo.mjs';
@@ -179,9 +178,9 @@ function selectedStepMarkup(state, protocol, step) {
 }
 
 function experimentConfigurationMarkup(step, view) {
-  const { configuration, readOnly, modified, template } = view.experiment;
+  const {configuration} = view.experiment;
   const templates = experimentTemplates(state, step.operation, executionIdentity(state).owner);
-  const canLaunch = view.actions.some(action => ['run', 'repeat'].includes(action)) && !readOnly;
+  const canLaunch = view.actions.some(action => ['run', 'repeat'].includes(action));
   const participants = configuration.participants.map(id => devices.find(device => device.id === id)?.name || id);
   const groups = experimentDeviceGroups(state, step, configuration);
   const listed = new Set(groups.flatMap(group => group.options.map(device => device.id)));
@@ -194,13 +193,13 @@ function experimentConfigurationMarkup(step, view) {
     || view.record.preparingExperiment;
   const auxiliary = view.actions.filter(action => ['validate', 'skip'].includes(action));
   return `<div class="experiment-summary-grid">
-    <section class="session-detail-box experiment-template-card"><h4>Experiment template</h4><p>Optional starting configuration</p><label class="visually-hidden" for="experiment-template-select">Experiment template</label><select id="experiment-template-select" ${readOnly ? 'disabled' : ''}><option value="">None / current working values</option>${templates.map(item => `<option value="${escape(item.id)}" ${item.id === view.experiment.bundle.templateId ? 'selected' : ''}>${escape(item.name)} · ${item.owner === null ? 'Laboratory / shared' : 'Personal'}</option>`).join('')}</select><button type="button" data-load-experiment-template ${readOnly ? 'disabled' : ''}>Load template</button></section>
-    <section class="session-detail-box experiment-current-card"><h4>Current ${readOnly ? 'executed' : 'working'} configuration</h4><dl class="session-step-information"><dt>Duration</dt><dd>${Number.isFinite(configuration.durationSeconds) ? escape(configuration.durationSeconds) + ' s' : 'Not set'}</dd><dt>Participating devices</dt><dd>${participants.map(escape).join(', ') || 'None selected'}</dd></dl><p class="experiment-parameter-summary">${parameters.slice(0, 4).map(escape).join(' · ') || (state.connected ? 'No explicit adapter overrides.' : 'No applicable example parameters.')}</p>${modified ? `<p class="configuration-modified">Modified from ${escape(template.name)}</p>` : ''}${readOnly && view.status !== 'running' ? '<button type="button" data-prepare-experiment>Prepare repeat</button>' : ''}${readOnly ? '<p>Executed settings are read-only.</p>' : ''}</section>
+    <section class="session-detail-box experiment-template-card"><h4>Experiment template</h4><p>Optional starting configuration</p><label class="visually-hidden" for="experiment-template-select">Experiment template</label><select id="experiment-template-select" ><option value="">None / current working values</option>${templates.map(item => `<option value="${escape(item.id)}" >${escape(item.name)} · ${item.owner === null ? 'Laboratory / shared' : 'Personal'}</option>`).join('')}</select><button type="button" data-load-experiment-template >Load template</button></section>
+    <section class="session-detail-box experiment-current-card"><h4>Current working configuration</h4><dl class="session-step-information"><dt>Duration</dt><dd>${Number.isFinite(configuration.durationSeconds) ? escape(configuration.durationSeconds) + ' s' : 'Not set'}</dd><dt>Participating devices</dt><dd>${participants.map(escape).join(', ') || 'None selected'}</dd></dl><p class="experiment-parameter-summary">${parameters.slice(0, 4).map(escape).join(' · ') || (state.connected ? 'No explicit adapter overrides.' : 'No applicable example parameters.')}</p>${view.record.attempts.length > 0 && view.status !== 'running' ? '<button type="button" data-prepare-experiment>Prepare repeat</button>' : ''}</section>
     </div>
     <section class="experiment-devices"><h4>Experiment devices</h4><p>Choose participants from this Session device pool${state.activeSession ? ', fixed at Session launch' : ', prepared in Setup'}.</p>
-      ${groups.map(group => `<section class="experiment-device-group" data-capability="${escape(group.capability)}"><h5>${escape(group.capability.replaceAll('_', ' '))} — ${group.required ? 'Required' : 'Optional'}</h5><div>${group.options.map(device => experimentDeviceOption(device, configuration, readOnly)).join('') || '<p>No Session devices provide this capability.</p>'}</div></section>`).join('')}
-      ${additional.length ? `<details class="experiment-additional-devices" ${additional.some(device => configuration.participants.includes(device.id)) || !configuration.participants.some(id => deviceExamples[id]?.acquisition) ? 'open' : ''}><summary>Additional Session devices (optional)</summary>${additional.map(device => experimentDeviceOption(device, configuration, readOnly)).join('')}</details>` : ''}
-      ${outside.length ? `<div class="experiment-device-warning"><p>Template refers to devices outside this Session: ${outside.map(device => escape(device.name)).join(', ')}. They are not eligible for selection.</p><button type="button" data-remove-outside-devices ${readOnly ? 'disabled' : ''}>Remove out-of-Session references</button></div>` : ''}
+      ${groups.map(group => `<section class="experiment-device-group" data-capability="${escape(group.capability)}"><h5>${escape(group.capability.replaceAll('_', ' '))} — ${group.required ? 'Required' : 'Optional'}</h5><div>${group.options.map(device => experimentDeviceOption(device, configuration)).join('') || '<p>No Session devices provide this capability.</p>'}</div></section>`).join('')}
+      ${additional.length ? `<details class="experiment-additional-devices" ${additional.some(device => configuration.participants.includes(device.id)) || !configuration.participants.some(id => deviceExamples[id]?.acquisition) ? 'open' : ''}><summary>Additional Session devices (optional)</summary>${additional.map(device => experimentDeviceOption(device, configuration)).join('')}</details>` : ''}
+      ${outside.length ? `<div class="experiment-device-warning"><p>Template refers to devices outside this Session: ${outside.map(device => escape(device.name)).join(', ')}. They are not eligible for selection.</p><button type="button" data-remove-outside-devices >Remove out-of-Session references</button></div>` : ''}
       <div class="experiment-coverage ${missing.length ? 'coverage-missing' : 'coverage-good'}" role="status" ${showPreparation ? '' : 'hidden'}>${missing.length ? 'Missing required capability: ' + missing.map(escape).join(', ') : step.required.length ? '✓ All required capabilities covered' : 'No required hardware capabilities declared'} ${state.connected ? '' : '<small>(demo)</small>'}</div>
       ${showPreparation && otherIssues.length ? `<p class="experiment-device-warning">${otherIssues.map(escape).join(' ')}</p>` : ''}
       <p class="experiment-readiness-note">${state.connected ? state.controllerSnapshot?.status?.session_state !== 'running' ? 'Session must be running before an Experiment can start. Prepared values remain unsent.' : state.controllerSnapshot?.status?.active_experiment_id ? 'An Experiment is active. Further execution requires its authoritative completion.' : 'Declaration coverage is not readiness. Controller validates participation, storage and timing before execution. Pending, uncertain and rejected commands are reported in Activity History.' : 'Declaration coverage and illustrative checks only — not full Controller readiness or storage-capacity confirmation.'}</p>
@@ -211,9 +210,9 @@ function experimentConfigurationMarkup(step, view) {
     ${view.stopPending ? '<p class="experiment-readiness-note">Normal Stop requested in Experiment. The local stop scenario is pending; cleanup and preservation are not confirmed.</p>' : ''}`;
 }
 
-function experimentDeviceOption(device, configuration, readOnly) {
+function experimentDeviceOption(device, configuration) {
   const checked = configuration.participants.includes(device.id);
-  return `<div class="experiment-device-row"><label class="experiment-device-option"><input type="checkbox" data-session-experiment-device="${escape(device.id)}" ${checked ? 'checked' : ''} ${readOnly || (!device.available && !checked) ? 'disabled' : ''}><span>${escape(device.name)}${device.available ? '' : ' · unavailable (demo)'}</span></label>${checked ? `<button type="button" data-validate-device="${escape(device.id)}" aria-label="Validate ${escape(device.name)}">Validate</button>` : ''}</div>`;
+  return `<div class="experiment-device-row"><label class="experiment-device-option"><input type="checkbox" data-session-experiment-device="${escape(device.id)}" ${checked ? 'checked' : ''} ${(!device.available && !checked) ? 'disabled' : ''}><span>${escape(device.name)}${device.available ? '' : ' · unavailable (demo)'}</span></label>${checked ? `<button type="button" data-validate-device="${escape(device.id)}" aria-label="Validate ${escape(device.name)}">Validate</button>` : ''}</div>`;
 }
 function experimentHistoryMarkup(record) {
   return `<details class="experiment-history"><summary>Results &amp; history (${record.results.length} ${state.connected ? 'scientific results retrieved ·' : 'mock results ·'} ${record.history.length} entries)</summary>${record.results.length ? `<div class="session-output"><h4>Retained mock results</h4><ol>${record.results.map(result => `<li><strong>${escape(result.name)}</strong><span>${escape(result.origin)} · ${escape(result.summary)}</span></li>`).join('')}</ol></div>` : ''}${attemptHistoryMarkup(record)}<ol>${record.history.map(entry => `<li>${escape(entry)}</li>`).join('')}</ol></details>`;
@@ -336,17 +335,18 @@ panel.addEventListener('click', event => {
   const action = event.target.closest('[data-session-action]');
   const navigation = event.target.closest('[data-session-navigate]');
   if (navigation) {
-    if (navigation.dataset.sessionNavigate === 'parameters') selectParameterContext(state, {kind: 'session', origin: 'session'});
     navigate(navigation.dataset.sessionNavigate);
     return;
   }
   if (select) {
     sessionProgress(state).selectedId = select.dataset.sessionStep;
+    state.parameterEstimateOccurrence = select.dataset.sessionStep;
     feedback = '';
     const scroll = panel.querySelector('.session-protocol-list').scrollTop;
     renderSession();
     panel.querySelector('.session-protocol-list').scrollTop = scroll;
     panel.querySelector(`[data-session-step="${CSS.escape(select.dataset.sessionStep)}"]`).focus({ preventScroll: true });
+    state.actions.refreshExpectedSize?.();
   }
   if (action) {
     const selectedId = sessionProgress(state).selectedId;
@@ -377,7 +377,7 @@ panel.addEventListener('click', event => {
         const id = panel.querySelector('#experiment-template-select').value;
         const owner = executionIdentity(state).owner;
         const record = progress.steps[step.id];
-        if (id && sessionStepView(state, step).experiment.workingModified) {
+        if (id) {
           pendingTemplateLoad = { step, record, id, owner };
           templateConfirmation.showModal();
           return;
@@ -418,6 +418,8 @@ document.addEventListener('gui-section-changed', event => {
   if (event.detail === 'session') {
     feedback = ''; renderSession();
     const {step} = selectedStepContext(state);
+    state.parameterEstimateOccurrence = step?.id;
+    state.actions.refreshExpectedSize?.();
     const configuration = step && sessionStepView(state, step).experiment?.configuration;
     if (configuration && !configuration.participants.some(id => deviceExamples[id]?.acquisition)) {
       const additional = panel.querySelector('.experiment-additional-devices');

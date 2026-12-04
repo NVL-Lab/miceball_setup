@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 globalThis.document = {documentElement: {dataset: {runtime: 'connected'}}};
 const {createDemo, selectProtocol, selectTemplate} = await import('../src/miceball_gui/static/protocol-demo.mjs');
 const {applyControllerSnapshot, executionSteps} = await import('../src/miceball_gui/static/session-context.mjs');
-const {prepareExperimentRepeat} = await import('../src/miceball_gui/static/experiment-demo.mjs');
+const {prepareExperimentRepeat, updateExperiment, experimentView} = await import('../src/miceball_gui/static/experiment-demo.mjs');
 
 test('fresh inclusion defaults preserve deliberate exclusions and template choices', () => {
   const state = createDemo();
@@ -12,7 +12,7 @@ test('fresh inclusion defaults preserve deliberate exclusions and template choic
   assert.deepEqual(state.included, ['required', 'optional']);
   state.included = ['required'];
   assert.deepEqual(state.included, ['required']);
-  state.templates = [{id: 't', protocol: 'p', included: [], devices: []}];
+  state.templates = [{id: 't', protocol: 'p', included: [], devices: [], configurations: {}}];
   selectTemplate(state, 't');
   assert.deepEqual(state.included, ['required']);
 });
@@ -70,17 +70,18 @@ for (const scenario of ['failure', 'failure after stop', 'attachment', 'takeover
   applyControllerSnapshot(state, next, {advance: scenario !== 'attachment'});
   assert.equal(progress.selectedId, 'one');
 });
-test('repeat suggestions continue suffixes and avoid Session identity collisions without editing executed snapshots', () => {
+test('repeat suggestions use original names and avoid Session collisions without editing accepted snapshots', () => {
   const state = createDemo();
-  state.controllerSnapshot = {experiments: ['tes1', 'tes1-repeat', 'tes1-repeat-2'].map(experiment_id => ({experiment_id}))};
+  state.controllerSnapshot = {experiments: ['tes1', 'tes1_repeat', 'tes1_repeat_2'].map(experiment_id => ({experiment_id}))};
   const accepted = {experimentId: 'tes1', durationSeconds: 5, participants: [], values: {exact: null}};
-  const record = {status: 'completed', experiment: {working: structuredClone(accepted), startingConfiguration: structuredClone(accepted),
-    editing: false, attempts: [structuredClone(accepted)]}};
+  const record = {status: 'completed', attempts: [{id: 'tes1', configuration: structuredClone(accepted)}]};
   const step = {id: 'one', operation: 'acquisition'};
+  updateExperiment(state, step, record, {...accepted, durationSeconds: 9});
   prepareExperimentRepeat(state, step, record);
-  assert.equal(record.experiment.working.experimentId, 'tes1-repeat-3');
-  assert.deepEqual(record.experiment.attempts[0], accepted);
-  record.experiment.working.experimentId = 'tes1-repeat-3';
+  assert.equal(experimentView(state, step, record).configuration.experimentId, 'tes1_repeat_3');
+  assert.equal(experimentView(state, step, record).configuration.durationSeconds, 9);
+  assert.deepEqual(record.attempts[0].configuration, accepted);
+  state.controllerSnapshot.experiments.push({experiment_id: 'tes1_repeat_3'});
   prepareExperimentRepeat(state, step, record);
-  assert.equal(record.experiment.working.experimentId, 'tes1-repeat-4');
+  assert.equal(experimentView(state, step, record).configuration.experimentId, 'tes1_repeat_4');
 });

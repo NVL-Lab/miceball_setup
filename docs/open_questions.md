@@ -103,6 +103,11 @@ Additional questions:
 Decision 464 adds accepted activity-scoped periodic synchronization; its
 implementation and independent verification are pending. This does not reopen
 completed adaptive estimation or offline reconstruction, or close broader Q006.
+Its accepted minimal-demand clarification prohibits activity-discovery polling.
+The accepted final-in-flight clarification permits retirement at conservative
+local-deadline crossing without bounding acquisition completion latency. Decision
+395 operation-initiation enforcement and truthful late-observation timing remain
+separate pending implementation/verification scopes; broader Q006 remains OPEN.
 
 **Status:** OPEN - minimum distributed synchronization contracts are resolved by
 Decisions 379-381. Decision 379's bounded adaptive-estimation and independent-quality
@@ -212,8 +217,8 @@ values; one current editable procedure/Free Mode configuration is independent of
 immutable Session/Experiment captures. Contextual editable owners and intermediate
 loading are superseded. Existing compatible persistence remains; obsolete development
 catalogs may be explicitly recreated without migration infrastructure. Unsaved edits
-need not survive complete GUI closure. Documentation/source assessment only;
-implementation, independent validation/audit and Q008 closure remain pending.
+need not survive complete GUI closure. Developer implementation and focused checks
+are present; independent validation/audit and Q008 closure remain pending.
 
 **Decision 461 developer implementation; independent verification pending:** Remove the Session-level error
 evidence destination requirement, retaining installed AcquisitionNode failure
@@ -228,7 +233,7 @@ and Session Templates. It preserves stable identities, immutable saved Steps,
 lab/personal template editing rules and accepted execution/history isolation.
 Catalog path, persistence format and configuration interfaces remain implementation
 choices; the accepted durability requirement is no longer an unresolved design
-question. The unified contextual Parameters workspace must reuse supported
+question. The Parameters workspace, as qualified by Decision 465, must reuse supported
 definitions/validation/defaults without inventing unavailable interfaces. These
 additions remain pending implementation, independent validation and audit; Q008
 remains OPEN. See the
@@ -750,8 +755,8 @@ Decision 465 accepts the complete Parameters procedure workspace, adjacent Step
 name/duration, compact device columns, responsive whole-Step packing and explicit
 complete Session Template saving. Current values remain editable during acquisition
 under existing authority; execution captures/history remain immutable. See
-[approved presentation](gui_design_notes.md#decision-465-approved-parameters-workspace-accepted-not-implemented).
-Implementation and independent verification remain pending; no sidebar/unrelated
+[approved presentation](gui_design_notes.md#decision-465-approved-parameters-workspace-developer-implementation).
+Developer implementation is present; independent verification remains pending. No sidebar/unrelated
 tab redesign or connected scientific-operation expansion is authorized. Decision
 464 synchronization and the unresolved preservation-response failure stay separate.
 
@@ -2478,6 +2483,14 @@ Decision 464 qualifies Session-wide periodic assessment with activity-scoped
 measurement and idle-expiry/readiness separation. Architecture is synchronized;
 implementation, validation and audit remain pending. Existing software closure
 evidence and broader Q018 deployment obligations are unchanged.
+The accepted simplified demand contract supersedes the earlier elaborate
+completion-notification proposal. The accepted final-in-flight clarification
+resolves the earlier scope blocker: conservative local-deadline crossing suffices
+for periodic measurement retirement, independently of acquisition completion and
+downstream obligations. Decision 395 separately requires operation-initiation
+deadline enforcement and preservation of valid late observations with truthful
+timestamps. Both corrections remain pending implementation and verification;
+no grace periods, activity polling or completion acknowledgments are authorized.
 
 **Status:** OPEN - Decisions 379-381 resolve the minimum distributed scientific
 synchronization gate for Q022 Slice 2. Decision 379's Q006/Q018 clarification
@@ -3011,6 +3024,13 @@ implementation and independent validation/audit, including idle-to-Experiment
 admission, participant scope, autonomous completion and closeout. It changes no
 synchronization defaults or installer configuration. Q022 remains OPEN; G2 and
 Phase 16 remain CLOSED within their existing validated scopes.
+The minimal-demand clarification retains initial/fresh admission and pending
+publication, forbids activity polling and permits bounded exceptional extra
+measurements. The accepted final-in-flight clarification resolves the former
+completion-latency blocker: retirement uses conservative deadline crossing, not
+completion of acquisition, storage or preservation. Decision 395 operation-level
+enforcement remains separate. Implementation authorization is still required;
+Decision 465's separately coordinated GUI work is unchanged.
 
 **Accepted mounted-storage clarification (2026-11-28):**
 [Decision 459](architecture_decisions.md#decision-459-explicit-acquisitionnode-mounted-storage-uses-standard-startup-mounting)

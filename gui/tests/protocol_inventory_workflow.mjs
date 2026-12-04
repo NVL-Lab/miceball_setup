@@ -5,7 +5,7 @@ const browser = await chromium.launch({headless: true, channel: process.env.LAB_
 const expected = JSON.parse(process.env.MICEBALL_RECONSTRUCTION_PLAN);
 const phase = process.env.MICEBALL_RECONSTRUCTION_PHASE;
 const sent = [], errors = [];
-async function attach(duration = phase === 'repeat' ? '0.1' : '0.2') {
+async function attach(duration = '0.2') {
   const page = await browser.newPage();
   page.on('pageerror', error => errors.push(error.message));
   page.on('websocket', socket => socket.on('framesent', frame => sent.push(JSON.parse(frame.payload))));
@@ -24,10 +24,10 @@ async function attach(duration = phase === 'repeat' ? '0.1' : '0.2') {
   await page.locator('[data-session-step="one"]').click();
   assert.doesNotMatch(await page.locator('.experiment-current-card').textContent(), /\["node","device"\]/);
   await page.locator('[data-session-navigate="parameters"]').click();
-  assert.equal(await page.locator('[data-scientific-output]').count(), 1);
-  assert.equal(await page.locator('[data-scientific-output]').isChecked(), true);
-  assert.equal(await page.locator('[data-scientific-output]').isDisabled(), true);
-  assert.equal(await page.locator('#experiment-duration').inputValue(), duration);
+  assert.equal(await page.locator('[data-parameter-occurrence="one"] [data-scientific-output]').count(), 1);
+  assert.equal(await page.locator('[data-parameter-occurrence="one"] [data-scientific-output]').isChecked(), true);
+  assert.equal(await page.locator('[data-parameter-occurrence="one"] [data-scientific-output]').isDisabled(), true);
+  assert.equal(await page.locator('[data-parameter-occurrence="one"] [data-experiment-duration]').inputValue(), duration);
   return page;
 }
 async function verifyWorkflow() {
@@ -108,14 +108,16 @@ async function verifyWorkflow() {
   assert.equal(await participant.isEnabled(), true);
   if (phase === 'repeat') {
     await page.locator('[data-session-navigate="parameters"]').click();
-    assert.equal(await page.locator('[data-framework-field="experimentId"]').inputValue(), 'first-repeat');
-    await page.locator('#experiment-duration').fill('0.2');
-    await page.locator('[data-framework-field="experimentId"]').fill('repeat');
-    await page.waitForFunction(() => window.model.activeSession.sessionDemo.procedure.steps.one.experiment.working.experimentId === 'repeat');
+    assert.equal(await page.locator('[data-framework-field="experimentId"]').count(), 0);
+    await page.locator('[data-parameter-occurrence="one"] [data-experiment-duration]').fill('0.2');
+    assert.equal(await page.evaluate(async () => {
+      const {experimentView} = await import('/experiment-demo.mjs');
+      return experimentView(window.model, window.model.activeSession.protocols[0].steps[0], {}).configuration.experimentId;
+    }), 'one_repeat');
     await page.locator('[data-section="session"]').click();
     await page.locator('[data-launch-experiment]:enabled').click();
     await page.waitForFunction(() => window.model.controllerSnapshot.status.experiment_lifecycle_evidence
-      .some(e => e.experiment_id === 'repeat' && e.event_type === 'experiment_stop'));
+      .some(e => e.experiment_id === 'one_repeat' && e.event_type === 'experiment_stop'));
     await page.locator('[data-session-step="two"][aria-pressed="true"]').waitFor();
     await page.reload();
     await page.evaluate(async () => {window.model = (await import('/protocol-setup.js')).state;});
@@ -126,12 +128,12 @@ async function verifyWorkflow() {
     await page.locator('[data-session-step="two"]').click();
     await page.locator('[data-session-experiment-device]').check();
     await page.locator('[data-session-navigate="parameters"]').click();
-    assert.equal(await page.locator('[data-scientific-output]').count(), 1);
+    assert.equal(await page.locator('[data-parameter-occurrence="two"] [data-scientific-output]').count(), 1);
     const second = await attach('0.2');
     await second.locator('#take-over').click();
     await second.locator('html[data-control-mode="controlling"]').waitFor();
     await page.locator('html[data-control-mode="view-only"]').waitFor();
-    assert.equal(await page.locator('[data-scientific-output]').isDisabled(), true);
+    assert.equal(await page.locator('[data-parameter-occurrence="one"] [data-scientific-output]').isDisabled(), true);
     await second.close();
   }
   assert.equal(sent.filter(r => r.operation === 'start_launched_experiment').length, phase === 'repeat' ? 1 : 0);

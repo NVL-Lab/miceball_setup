@@ -1,38 +1,40 @@
 import { state } from './protocol-setup.js';
-import { devices, operations } from './protocol-demo.mjs';
-import { deviceExamples, saveExperimentTemplate, experimentStorageEstimate } from './experiment-demo.mjs';
-import { escapeText as escape, executionIdentity, navigate, configurationStringEditor, readConfigurationString } from './gui-presentation.js';
+import { devices } from './protocol-demo.mjs';
+import { deviceExamples, experimentStorageEstimate, saveExperimentTemplate } from './experiment-demo.mjs';
+import { escapeText as escape, executionIdentity, configurationStringEditor, readConfigurationString } from './gui-presentation.js';
 import { configurationNumber, scientificOutputIdentity, configurationStringText, parseConfigurationString } from './configuration-values.mjs';
 import { clone } from './protocol-demo.mjs';
 import { catalogClient, putCatalog, putSynchronization } from './catalog-client.mjs';
-import { resolveParameterContext } from './parameter-context.mjs';
+import {parameterEntries, applicableParameters, updateExperiment} from './experiment-demo.mjs';
+import {procedureConfiguration} from './parameter-workspace.mjs';
+import {executionProtocol} from './session-context.mjs';
+import {catalogId} from './catalog-client.mjs';
 import { parameterIssue, configuredParameterValue } from './parameter-constraints.mjs';
 import { recordInvalidControl, recordActivity, updateActivity } from './activity-history.mjs';
 import { servicesAdministrator, servicesAdministratorName } from './services-view.js';
 import { confirmCatalogRemoval } from './catalog-removal.js';
 
 const panel = document.querySelector('#panel-parameters');
-function removableExperimentTemplate() {
-  const context = resolveParameterContext(state);
-  const input = panel.querySelector('[name="templateName"]');
-  if (!state.connected || !context || context.readOnly || !input) return null;
-  const owner = context.origin === 'session' ? executionIdentity(state).owner : document.querySelector('#experimenter-select').value;
+function removableExperimentTemplate(control) {
+  const context = entryFor(control);
+  const input = (control?.closest('[data-parameter-occurrence]') || panel).querySelector('[name="templateName"]');
+  if (!state.connected || !context || !input) return null;
+  const owner = parameterOwner();
   return state.experimentTemplates.find(item => item.owner === owner && item.operation === context.step.operation && item.name === input.value);
 }
 function updateTemplateRemoval() {
-  const button = panel.querySelector('[data-remove-experiment-template]');
-  if (button) button.disabled = !removableExperimentTemplate();
+  for (const button of panel.querySelectorAll('[data-remove-experiment-template]')) button.disabled = !removableExperimentTemplate(button);
 }
 panel.addEventListener('click', event => {
   if (!event.target.closest('[data-remove-experiment-template]')) return;
-  const target = removableExperimentTemplate();
+  const target = removableExperimentTemplate(event.target);
   if (target) confirmCatalogRemoval('experimentTemplates', target.id, target.owner);
 });
 panel.addEventListener('input', updateTemplateRemoval);
 document.addEventListener('gui-catalog-changed', updateTemplateRemoval);
-panel.addEventListener('invalid', event => recordInvalidControl(event.target.closest('#personal-experiment-template') ? 'save_catalog' : 'validate_parameters', event.target), true);
+panel.addEventListener('invalid', event => recordInvalidControl(event.target.closest('[data-personal-experiment-template]') ? 'save_catalog' : 'validate_parameters', event.target), true);
 panel.addEventListener('focusout', event => {
-  if (event.target.matches('#parameter-fields input, #parameter-fields select, #parameter-fields textarea')) recordInvalidControl('validate_parameters', event.target);
+  if (event.target.matches('[data-parameter-fields] input, [data-parameter-fields] select, [data-parameter-fields] textarea')) recordInvalidControl('validate_parameters', event.target);
 });
 let message = '';
 let synchronizationSection, synchronizationDirty = false, administrativeSection;
@@ -219,52 +221,84 @@ function parameterField(field, value, present, inherited = {available: false}, a
   return `<div class="parameter-override">${control}<div class="parameter-toolbar"><small>${present ? value === null ? 'Adapter-defined empty value requested' : 'Explicit override' : inherited.available ? value === null ? 'Inherited configuration: no value requested' : 'Inherited requested configuration' : escape(inherited.reason || 'Configured value unavailable; no explicit override')}</small>${field.type !== 'number' ? `<button type="button" data-unset-parameter="${escape(field.id)}" title="Remove draft override" aria-label="Remove draft override" ${present ? '' : 'hidden'}>×</button>` : ''}</div></div>`;
 }
 
+function parameterOwner() {
+  return state.activeSession ? executionIdentity(state).owner : document.querySelector('#experimenter-select').value;
+}
+function entryFor(control) {
+  const occurrence = control?.closest('[data-parameter-occurrence]')?.dataset.parameterOccurrence;
+  const entry = occurrence ? parameterEntries(state).find(item => item.step.id === occurrence) : applicableParameters(state);
+  return entry?.configuration ? {...entry, update: patch => updateExperiment(state, entry.step, null, patch)} : null;
+}
+
 export function renderParameters() {
-  const context = resolveParameterContext(state);
-  if (!context) {
-    panel.innerHTML = '<div class="context-empty"><h2 class="visually-hidden" id="heading-parameters">Parameters</h2><p>No supported parameter configuration is available in this context. Select an Experiment operation in Setup or Session. Saved Steps without explicit settings must be copied in Protocol Editor before editing.</p><button type="button" data-return-session>Return</button></div>';
-    renderDeviceValidationSettings();
-    renderSynchronizationSettings();
-    renderAdministrativeSettings();
-    return;
-  }
-  const {step, record} = context;
-  const view = context;
-  const { configuration, readOnly } = view;
-  const participants = devices.filter(device => configuration.participants.includes(device.id));
-  const configurableDevices = devices.filter(device => context.devices.includes(device.id) || configuration.participants.includes(device.id));
-  panel.innerHTML = `<div class="view-heading"><div><p class="prototype-caption">${readOnly ? ['session', 'experiment'].includes(context.kind) ? 'Executed parameters' : 'Saved template' : 'Experiment parameters'}</p><h2 class="visually-hidden" id="heading-parameters">Parameters</h2><h3>${escape(step.name)}</h3></div></div>
-    ${state.connected ? '' : '<p class="view-notice">Illustrative controls only — these are not authoritative SDK parameter definitions. Choose participating devices in Session; configure them here. No device communication or persistence. Template saving is optional.</p>'}
+  const disclosureStates = new Map([...panel.querySelectorAll('[data-disclosure-key]')].map(element => [element.dataset.disclosureKey, element.open]));
+  const entries = parameterEntries(state), protocol = executionProtocol(state);
+  panel.innerHTML = `<div class="view-heading"><div><h2 id="heading-parameters">Parameters</h2>${protocol ? `<p>Protocol: ${escape(protocol.name)}</p>` : ''}</div>${protocol ? '<button type="button" class="dialog-button" data-save-session-template>Save Session Template</button>' : ''}</div>
     <div class="parameter-toolbar"><button type="button" data-parameter-expand>Expand all</button><button type="button" data-parameter-collapse>Collapse all</button></div>
-    <fieldset class="parameter-fields" id="parameter-fields" ${readOnly ? 'disabled' : ''}>
-      <details class="parameter-section" open><summary>Experiment information</summary><div class="parameter-section-body">${state.connected ? `<label>Experiment name (ID)${stringField('data-framework-field="experimentId"', configuration.experimentId)}</label>` : ''}<label>Planned duration (seconds)<input type="number" id="experiment-duration" value="${escape(configuration.durationSeconds ?? '')}" min="1" step="any" required></label><p>${state.connected ? 'Requested autonomous acquisition duration.' : 'Explicit demonstration duration, not a real acquisition deadline.'}</p>${state.connected && !readOnly ? '<div data-expected-size role="status"></div>' : ''}</div></details>
-      ${configurableDevices.map(device => `<details class="parameter-section" open><summary>${escape(device.name)} <small>${state.connected ? 'Declared settings' : 'Illustrative settings'}</small></summary><fieldset class="parameter-section-body">${(deviceExamples[device.id]?.fields || []).map(field => parameterField(field, configuration.values[field.id], Object.hasOwn(configuration.values, field.id), configuredParameterValue(state, device, field, ['session', 'experiment'].includes(context.kind) ? state.activeSession?.sessionId : null))).join('') || '<p>No supported parameter definitions supplied for this device.</p>'}</fieldset></details>`).join('')}
-      ${state.connected ? `<details class="parameter-section scientific-outputs" open><summary>Scientific outputs</summary><div class="parameter-section-body">${configurableDevices.flatMap(device => (device.declaration?.scientific_products || []).map(product => { const output = {source_node_id: device.nodeId, source_device_id: device.deviceId, data_product_id: product.data_product_id}; return `<label class="parameter-checkbox"><input type="checkbox" data-scientific-output="${escape(JSON.stringify(output))}" ${configuration.outputs?.some(item => scientificOutputIdentity(item) === scientificOutputIdentity(output)) ? 'checked' : ''}>${escape(device.name)} / ${escape(product.data_product_id)}</label>`; })).join('') || '<p>No declared scientific products available.</p>'}</div></details>
-      <details class="parameter-section" open><summary>Storage budgets</summary><div class="parameter-section-body"><label>Preservation budget (bytes)<input type="number" min="1" step="1" data-framework-field="preservationBudget" value="${escape(configuration.preservationBudget ?? '')}" required></label>${[...new Set(participants.map(device => device.nodeId))].map(node => `<label>${escape(node)} recording budget (bytes)<input type="number" min="1" step="1" data-recording-budget="${escape(node)}" value="${escape(configuration.recordingBudgets?.[node] ?? '')}" required></label>`).join('')}</div></details>` : ''}
-    </fieldset>
-    <section class="personal-template-area"><h3>Save as personal template <small>Optional</small></h3><p>${state.connected ? "A new name creates an independent template; an existing personal name overwrites only your own template." : "A new name creates an independent Experiment template."} Laboratory templates are never overwritten.</p><form id="personal-experiment-template"><label>Personal template name<input name="templateName" value="${escape(view.bundle?.personalTemplateName || '')}" required ${readOnly ? 'disabled' : ''} placeholder="My baseline configuration"></label><button type="submit" ${readOnly ? 'disabled' : ''}>Save as personal template</button><button type="button" data-remove-experiment-template ${!state.connected || readOnly ? 'hidden' : ''}>Remove</button></form></section>
-    <p id="parameter-feedback" role="status">${escape(message)}</p>`;
-  for (const control of panel.querySelectorAll('[data-string-value]')) {
-    configurationStringEditor(control, control.hasAttribute('data-invalid-string')
-      ? {invalidString: control.value} : control.value ? parseConfigurationString(control.value) : '');
-  }
-  panel.querySelector('[data-framework-field="experimentId"] + [data-string-mode]')?.remove();
+    <div class="parameter-procedure">${entries.map(({step, configuration, devices: pool}, index) => {
+      if (!configuration) return `<section class="parameter-step parameter-step-structural"><h3>${protocol ? `Step ${index + 1} — ` : ''}${escape(step.name)}</h3></section>`;
+      const capabilities = [...step.required, ...step.optional];
+      const configurable = devices.filter(device => (pool.includes(device.id) || configuration.participants.includes(device.id))
+        && (!capabilities.length || device.capabilities.some(capability => capabilities.includes(capability)) || configuration.participants.includes(device.id))
+        && (deviceExamples[device.id]?.fields?.some(field => field.adjustmentScope !== 'administrator') || device.declaration?.scientific_products?.length));
+      const participants = devices.filter(device => configuration.participants.includes(device.id));
+      return `<section class="parameter-step" data-parameter-occurrence="${escape(step.id)}" style="--parameter-columns:${Math.max(1, configurable.length)}">
+        <fieldset class="parameter-fields" data-parameter-fields><div class="parameter-step-heading">${protocol ? `<h3>Step ${index + 1} — ${escape(step.name)}</h3>` : `<label>Experiment name${stringField('data-framework-field="experimentId"', configuration.experimentId)}</label>`}<label>Duration (s)<input type="number" data-experiment-duration value="${escape(configuration.durationSeconds ?? '')}" min="0" step="any" required></label></div>
+        <div class="parameter-device-columns">${configurable.map(device => `<details class="parameter-section parameter-device" data-disclosure-key="${escape(JSON.stringify([step.id, device.id]))}" open><summary>${escape(device.name)}</summary><div class="parameter-section-body">${(deviceExamples[device.id]?.fields || []).map(field => parameterField(field, configuration.values[field.id], Object.hasOwn(configuration.values, field.id), configuredParameterValue(state, device, field, state.activeSession?.sessionId || null))).join('')}${(device.declaration?.scientific_products || []).map(product => {const output = {source_node_id: device.nodeId, source_device_id: device.deviceId, data_product_id: product.data_product_id}; return `<label class="parameter-checkbox"><input type="checkbox" data-scientific-output="${escape(JSON.stringify(output))}" ${configuration.outputs?.some(item => scientificOutputIdentity(item) === scientificOutputIdentity(output)) ? 'checked' : ''}>${escape(product.data_product_id)}</label>`;}).join('')}</div></details>`).join('')}</div>
+        ${state.connected ? `<details class="parameter-section parameter-storage" data-disclosure-key="${escape(JSON.stringify([step.id, 'storage']))}"><summary>Storage budgets</summary><div class="parameter-section-body"><div data-expected-size role="status"></div><label>Preservation budget (bytes)<input type="number" min="0" step="1" data-framework-field="preservationBudget" value="${escape(configuration.preservationBudget ?? '')}"></label>${[...new Set(participants.map(device => device.nodeId))].map(node => `<label>${escape(node)} recording budget (bytes)<input type="number" min="0" step="1" data-recording-budget="${escape(node)}" value="${escape(configuration.recordingBudgets?.[node] ?? '')}"></label>`).join('')}</div></details>` : ''}</fieldset>
+        <details class="personal-template-area" data-disclosure-key="${escape(JSON.stringify([step.id, 'template']))}"><summary>Save personal Experiment Template</summary><form data-personal-experiment-template><label>Personal template name<input name="templateName" required></label><button type="submit">Save</button><button type="button" data-remove-experiment-template ${state.connected ? '' : 'hidden'}>Remove</button></form></details></section>`;
+    }).join('')}</div><p id="parameter-feedback" role="status">${escape(message)}</p>`;
+  for (const control of panel.querySelectorAll('[data-string-value]')) configurationStringEditor(control,
+    control.hasAttribute('data-invalid-string') ? {invalidString: control.value} : control.value ? parseConfigurationString(control.value) : '');
   for (const control of panel.querySelectorAll('[data-example-value]')) {
     const field = Object.values(deviceExamples).flatMap(device => device.fields).find(item => item.id === control.dataset.exampleValue);
-    if (field && Object.hasOwn(configuration.values, field.id)) control.setCustomValidity(parameterIssue(field, configuration.values[field.id]));
+    const configuration = entryFor(control)?.configuration;
+    if (field && configuration && Object.hasOwn(configuration.values, field.id)) control.setCustomValidity(parameterIssue(field, configuration.values[field.id]));
   }
-  renderDeviceValidationSettings();
-  renderSynchronizationSettings();
-  renderAdministrativeSettings();
-  updateTemplateRemoval();
-  if (state.connected && !readOnly) {
-    renderStorageEstimate(configuration);
-    queueMicrotask(() => state.actions.refreshExpectedSize?.());
-  }
+  for (const control of panel.querySelectorAll('[data-experiment-duration]')) control.setCustomValidity(parameterIssue(
+    {type: 'number', label: 'Duration', exclusiveMin: 0}, entryFor(control).configuration.durationSeconds));
+  renderDeviceValidationSettings(); renderSynchronizationSettings(); renderAdministrativeSettings(); updateTemplateRemoval();
+  for (const element of panel.querySelectorAll('[data-disclosure-key]')) if (disclosureStates.has(element.dataset.disclosureKey)) element.open = disclosureStates.get(element.dataset.disclosureKey);
+  for (const entry of entries) if (entry.configuration) renderStorageEstimate(entry.configuration);
+  state.actions.syncControls?.();
+}
+
+function saveSessionTemplate() {
+  const protocol = executionProtocol(state);
+  if (!protocol) return;
+  parameterEntries(state);
+  const configurations = procedureConfiguration(state), revision = catalogClient.snapshot?.revision;
+  const dialog = document.createElement('dialog'); dialog.className = 'catalog-dialog';
+  dialog.innerHTML = '<form><h2>Save Session Template</h2><label>Name<input name="name" required></label><p role="status"></p><div class="catalog-dialog__actions"><button type="button" data-dialog-dismiss>Cancel</button><button type="submit" class="dialog-button">Save</button></div></form>';
+  dialog.querySelector('[data-dialog-dismiss]').onclick = () => dialog.close();
+  dialog.addEventListener('close', () => dialog.remove());
+  dialog.addEventListener('invalid', event => recordInvalidControl('save_catalog', event.target), true);
+  dialog.querySelector('form').onsubmit = async event => {
+    event.preventDefault();
+    const owner = parameterOwner(), name = event.target.elements.name.value.trim();
+    const existing = state.templates.find(item => item.protocol === protocol.id && item.owner === owner && item.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+    const context = state.activeSession || state;
+    const template = {id: existing?.id || catalogId(), projectId: protocol.projectId, protocol: protocol.id,
+      owner, name, description: existing?.description || '', included: clone(context.included), devices: clone(context.selectedDevices), configurations};
+    const button = event.target.querySelector('[type="submit"]'); button.disabled = true;
+    try {
+      if (state.connected) {
+        await putCatalog('templates', template, owner, revision);
+        state.templates = clone(catalogClient.snapshot.catalog.templates);
+      } else if (existing) state.templates[state.templates.indexOf(existing)] = template;
+      else state.templates.push(template);
+      state.actions.recordActivity?.('save_catalog'); dialog.close();
+    } catch (error) {dialog.querySelector('[role="status"]').textContent = error.message; state.actions.recordActivity?.('save_catalog', error.message, error.catalogStatus);}
+    finally {button.disabled = false;}
+  };
+  document.body.append(dialog); dialog.showModal();
 }
 
 export function renderStorageEstimate(configuration) {
-  panel.querySelectorAll('[data-storage-estimate-note], [data-storage-automatic]').forEach(e => e.remove());
+  const entry = parameterEntries(state).find(item => item.configuration === configuration);
+  const card = [...panel.querySelectorAll('[data-parameter-occurrence]')].find(item => item.dataset.parameterOccurrence === entry?.step.id);
+  if (!card) return;
+  card.querySelectorAll('[data-storage-estimate-note], [data-storage-automatic]').forEach(e => e.remove());
   const estimate = experimentStorageEstimate(state, configuration), result = estimate?.result;
   const bytes = value => {
     if (!Number.isSafeInteger(value) || value < 0) return 'Unavailable';
@@ -273,11 +307,11 @@ export function renderStorageEstimate(configuration) {
     while (amount >= 1024 && unit < units.length - 1) { amount /= 1024; unit++; }
     return `${amount.toLocaleString(undefined, {maximumFractionDigits: 2})} ${units[unit]}`;
   };
-  const target = panel.querySelector('[data-expected-size]');
+  const target = card.querySelector('[data-expected-size]');
   const unavailable = result?.expected_bytes == null
     ? result?.recording?.flatMap(r => r.unavailable || []).join('; ') : '';
   if (target) target.textContent = `Expected size: ${estimate?.pending ? 'Calculating…' : bytes(result?.expected_bytes)}${estimate?.error || unavailable ? ` · ${estimate?.error || unavailable}` : ''}`;
-  const inputs = [...panel.querySelectorAll('[data-recording-budget], [data-framework-field="preservationBudget"]')];
+  const inputs = [...card.querySelectorAll('[data-recording-budget], [data-framework-field="preservationBudget"]')];
   for (const input of inputs) {
     input.required = false; input.min = '0';
     const minimum = input.dataset.recordingBudget
@@ -301,8 +335,8 @@ export function renderStorageEstimate(configuration) {
       automatic.type = 'button'; automatic.textContent = 'Calculate value';
       automatic.disabled = minimum == null;
       automatic.onclick = () => {
-        const context = resolveParameterContext(state);
-        if (!context || context.readOnly || document.documentElement.dataset.controlMode !== 'controlling') return;
+        const context = entryFor(input);
+        if (!context || document.documentElement.dataset.controlMode !== 'controlling') return;
         if (input.dataset.recordingBudget) {
           const recordingBudgets = {...configuration.recordingBudgets}; delete recordingBudgets[input.dataset.recordingBudget];
           context.update({recordingBudgets});
@@ -315,15 +349,15 @@ export function renderStorageEstimate(configuration) {
 }
 
 panel.addEventListener('click', event => {
+  if (event.target.closest('[data-save-session-template]')) {saveSessionTemplate(); return;}
   const override = event.target.closest('[data-unset-parameter]');
   if (override) {
-    const context = resolveParameterContext(state);
-    if (!context || context.readOnly) return;
+    const context = entryFor(event.target);
+    if (!context) return;
     const values = {...context.configuration.values};
     delete values[override.dataset.unsetParameter];
     context.update({values}); message = ''; renderParameters(); return;
   }
-  if (event.target.closest('[data-return-session]')) navigate(resolveParameterContext(state)?.origin || state.parameterContext?.origin || 'setup');
   if (event.target.closest('[data-parameter-expand], [data-parameter-collapse]')) {
     const open = !!event.target.closest('[data-parameter-expand]');
     panel.querySelectorAll('.parameter-section').forEach(section => { section.open = open; });
@@ -343,13 +377,12 @@ function updateParameterWorking(event) {
     return;
   }
   if (control.closest('[data-administrative-device]')) return;
-  const view = resolveParameterContext(state);
-  if (!view || view.readOnly) return;
-  if (control.matches('#personal-experiment-template [name="templateName"]')) {
-    if (view.bundle) view.bundle.personalTemplateName = control.value;
+  const view = entryFor(control);
+  if (!view) return;
+  if (control.matches('[data-personal-experiment-template] [name="templateName"]')) {
     return;
   }
-  if (!control.matches('#experiment-duration, [data-example-value], [data-framework-field], [data-recording-budget], [data-scientific-output]')) return;
+  if (!control.matches('[data-experiment-duration], [data-example-value], [data-framework-field], [data-recording-budget], [data-scientific-output]')) return;
   try {
     const definition = control.dataset.exampleValue
       ? Object.values(deviceExamples).flatMap(device => device.fields).find(field => field.id === control.dataset.exampleValue) : null;
@@ -367,12 +400,17 @@ function updateParameterWorking(event) {
       try { numeric = configurationNumber(control.value, integer); }
       catch (error) { numeric = control.value; inputError = error; }
     }
-    if (control.id === 'experiment-duration') view.update({ durationSeconds: numeric });
+    if (control.hasAttribute('data-experiment-duration')) {
+      const issue = parameterIssue({type: 'number', label: 'Duration', exclusiveMin: 0}, numeric);
+      control.setCustomValidity(inputError?.message || issue);
+      if (issue && !inputError) inputError = new Error(issue);
+      view.update({durationSeconds: numeric});
+    }
     else if (control.dataset.frameworkField) view.update({ [control.dataset.frameworkField]: control.type === 'number' ? numeric : stringValue });
     else if (control.dataset.recordingBudget) view.update({ recordingBudgets: { ...view.configuration.recordingBudgets, [control.dataset.recordingBudget]: numeric } });
     else if (control.dataset.scientificOutput) {
       const output = JSON.parse(control.dataset.scientificOutput);
-      const outputs = view.configuration.outputs.filter(item => scientificOutputIdentity(item) !== scientificOutputIdentity(output));
+      const outputs = (view.configuration.outputs || []).filter(item => scientificOutputIdentity(item) !== scientificOutputIdentity(output));
       if (control.checked) outputs.push(output);
       view.update({ outputs });
     }
@@ -397,6 +435,7 @@ function updateParameterWorking(event) {
     }
     message = inputError ? `Invalid configuration value: ${inputError.message}` : '';
     state.actions.syncControls?.();
+    state.parameterEstimateOccurrence = view.step.id;
     state.actions.refreshExpectedSize?.();
     if (control.matches('[data-recording-budget], [data-framework-field="preservationBudget"]')) renderStorageEstimate(view.configuration);
   } catch (error) { message = error.message; state.actions.recordActivity?.('validate_parameters', error.message); }
@@ -405,37 +444,24 @@ function updateParameterWorking(event) {
 panel.addEventListener('input', updateParameterWorking);
 panel.addEventListener('change', event => { if (event.target.type === 'checkbox' || event.target.tagName === 'SELECT') updateParameterWorking(event); });
 panel.addEventListener('submit', async event => {
-  if (event.target.id !== 'personal-experiment-template') return;
+  if (!event.target.matches('[data-personal-experiment-template]')) return;
   event.preventDefault();
-  const invalid = [...panel.querySelectorAll('#parameter-fields input, #parameter-fields select, #parameter-fields textarea')].find(control => !control.checkValidity());
-  if (invalid) { invalid.reportValidity(); return; }
-  const context = resolveParameterContext(state);
-  if (!context || context.readOnly || !context.record) return;
-  const {step, record} = context;
-  const button = event.target.querySelector('button[type="submit"]');
-  button.disabled = true;
+  const context = entryFor(event.target), card = event.target.closest('[data-parameter-occurrence]');
+  const invalid = [...card.querySelectorAll('[data-parameter-fields] input, [data-parameter-fields] select, [data-parameter-fields] textarea')].find(control => !control.checkValidity());
+  if (!context || invalid) {invalid?.reportValidity(); return;}
+  const button = event.target.querySelector('[type="submit"]'); button.disabled = true;
+  const revision = catalogClient.snapshot?.revision;
   try {
-    const owner = context.origin === 'session' ? executionIdentity(state).owner : document.querySelector('#experimenter-select').value;
-    const templateRecord = {status: 'ready', experiment: clone(context.bundle)};
-    let template;
-    if (state.connected) {
-      const working = {connected: true, selectedDevices: state.activeSession?.selectedDevices || state.selectedDevices,
-        experimentTemplates: clone(state.experimentTemplates || [])};
-      template = saveExperimentTemplate(working, step, templateRecord, event.target.elements.templateName.value, owner);
-      await putCatalog('experimentTemplates', template, owner, record.experiment.catalogRevision);
-      record.experiment.catalogRevision = catalogClient.snapshot.revision;
-      state.experimentTemplates = clone(catalogClient.snapshot.catalog.experimentTemplates);
-      // Saving a reusable template never rewrites this attempt's configuration.
-      state.actions.recordActivity?.('save_catalog');
-      message = `Saved personal Experiment template “${template.name}”.`;
-    } else {
-      template = saveExperimentTemplate(state, step, templateRecord, event.target.elements.templateName.value, owner);
-      message = `Saved personal Experiment template “${template.name}” in page memory. No shared template or previous attempt changed.`;
-    }
-  } catch (error) { message = error.message; state.actions.recordActivity?.('save_catalog', error.message, error.catalogStatus); }
-  finally { button.disabled = false; }
+    // Construct the reusable snapshot without temporarily replacing working values.
+    const owner = parameterOwner(), name = event.target.elements.templateName.value.trim();
+    const template = saveExperimentTemplate(state, context.step, null, name, owner);
+    if (state.connected) {await putCatalog('experimentTemplates', template, owner, revision); state.experimentTemplates = clone(catalogClient.snapshot.catalog.experimentTemplates);}
+    message = `Saved personal Experiment Template “${name}”.`; state.actions.recordActivity?.('save_catalog');
+  } catch (error) {message = error.message; state.actions.recordActivity?.('save_catalog', error.message, error.catalogStatus);}
+  finally {button.disabled = false;}
   panel.querySelector('#parameter-feedback').textContent = message;
 });
+
 document.addEventListener('gui-section-changed', event => { if (event.detail === 'parameters') renderParameters(); });
 renderParameters();
 document.addEventListener('gui-administrator-changed', renderParameters);
