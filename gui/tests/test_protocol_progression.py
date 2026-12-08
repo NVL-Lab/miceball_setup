@@ -98,6 +98,18 @@ class ProtocolProgressionTests(unittest.TestCase):
         parameters = {"experiment_id": "free"}
         self.assertEqual(prepare_protocol_action(self.snapshot, [], "start_launched_experiment", parameters), parameters)
 
+    def test_unconfirmed_execution_failure_does_not_fulfill_protocol_step(self):
+        self.execute("one", success=False)
+        self.snapshot["status"]["experiment_lifecycle_evidence"][-1]["details"] = {
+            "reason": "Framework could not establish the Experiment execution outcome",
+            "execution_unconfirmed": True, "cleanup_confirmed": True}
+        projection = self.projection()
+        self.assertFalse(projection["one"]["fulfilled"])
+        self.assertFalse(projection["two"]["eligible"])
+        self.execute("one")
+        self.assertTrue(self.projection()["one"]["fulfilled"])
+        self.assertTrue(self.projection()["two"]["eligible"])
+
     def test_missing_historical_applicability_is_not_replaced_by_invented_approval(self):
         self.execute("one")
         self.execute("two")

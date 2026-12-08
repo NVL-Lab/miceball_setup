@@ -47,42 +47,30 @@ validation/audit. No full framework suite or hardware validation is claimed.
 
 
 
-## Unconfirmed Experiment activation (Decision 466; accepted, not implemented)
+## Unconfirmed Experiment activation (Decision 466; developer implementation, independent verification pending)
 
-`Controller.start_launched_experiment()` currently calls
-`_remember_experiment_deadline()` only after each successful activation response.
-Its common exception path records terminal failure/abort and clears active context,
-including when communication is unconfirmed. `accept_experiment_expiry()` requires
-the missing authorization record; `_reconcile_expiry_if_complete()` also requires
-the matching active Experiment in a running Session. Independent Decision 464
-validation exposed this pre-existing reconciliation limitation, not a demonstrated
-synchronization-demand regression.
+`Controller.start_launched_experiment()` retains each participant's authorized
+mapping/deadline in `_experiment_deadlines` before activation dispatch and validates
+responses and expiry against that same record. Authorization does not confirm
+execution. Missing/invalid confirmation uses Session/Experiment-scoped command
+diagnostics with `outcome="unconfirmed"`; explicit owner rejection remains distinct.
 
-The assessed correction reuses `_experiment_deadlines` to retain the authorized
-mapping/deadline before dispatch and validate subsequent responses and expiry against
-that same record, without treating authorization as an activation confirmation.
-Retain existing unresolved execution context for uncertainty, preserve confirmed
-failures, and reuse per-node proof reconciliation and existing
-`outcome="unconfirmed"` result projection. The accepted final clarification resolves
-cleanup-only explicit Stop/Normal Stop: all affected cleanup confirmed with execution
-still unconfirmed produces `experiment_fail` with an explicit framework outcome-
-establishment reason, not scientific failure. Unconfirmed cleanup retains context.
-Reuse existing scoped command-result diagnostics and canonical evidence for this
-distinction, not an activation-status registry or `_last_result` alone. This is a proposed implementation boundary,
-not implemented behavior. The existing expiry consumer ACKs after valid owner-side
-processing, independently of Ingestor journal acceptance; native unresolved-delivery
-and Release safeguards must remain unchanged. No new state, protocol or GUI ownership
-is established by this assessment; independent verification remains pending.
+`_resolve_experiment_end()` shares terminal classification across activation cleanup,
+explicit Experiment Stop and Normal Stop. Complete validated positive proofs can
+resolve uncertainty before termination; otherwise all affected cleanup must be
+confirmed before unconfirmed execution becomes a framework-level `experiment_fail`.
+Unconfirmed cleanup retains context and overlap restrictions. Existing fatal-action
+accounting and admitted Normal Stop ownership remain authoritative.
 
-The scope also includes `Controller._end_launched_experiment()` and
-`_stop_launched_session()` so cleanup cannot turn unresolved execution into normal
-completion. Successful completion evidence reconciles before terminal resolution;
-valid delayed evidence after termination still validates/caches/ACKs without terminal
-rewrites or interference with a subsequent Experiment. The existing
-`reconcile_launched_experiment_expiry()` return predicate currently uses inactive
-identity, not positive proof completeness; its planned correction must distinguish
-validated successful expiry from merely resolved execution context. Reuse the same
-participant/proof selection in reconciliation and readback, not duplicate tracking.
+Original authorization remains available to validate late evidence without rewriting
+terminal outcomes or affecting the next Experiment. `reconcile_launched_experiment_expiry()`
+reports complete positive-proof coverage, not inactive identity or cleanup alone.
+The existing expiry consumer ACKs after valid processing independently of Ingestor
+durable acceptance; native delivery and Release safeguards are unchanged. No new
+registry, public API, protocol or GUI production change is introduced. Independent
+validation/audit and Decision 464 closure remain pending.
+
+- `tests/test_activity_scoped_synchronization.py:UnconfirmedActivationTests`: Exercises lost activation replies, proof reconciliation, cleanup uncertainty, delayed evidence, scientific failure and preservation/Release over isolated authenticated JetStream with simulated devices.
 
 ## Activity-scoped synchronization (Decision 464; developer implementation, independent verification pending)
 
@@ -905,6 +893,9 @@ Runtime duration extension remains deferred; broader milestones stay open.
 - Controller.reconcile_launched_experiment_expiry(experiment_id, *, expected_session_id=None): Reads missed owner expiry proof, checking the original binding before accepting asynchronous results without replaying acquisition or ending a Session.
 - Controller.get_status(): Also exposes active_experiment_id and canonical experiment_lifecycle_evidence.
 - Controller._reconcile_expiry_if_complete(experiment_id): Records one canonical end only after complete matching node proof and current lifecycle checks.
+- Controller._experiment_expiry_proofs(experiment_id): Selects complete validated positive proof coverage for the accepted Experiment participants.
+- Controller._resolve_experiment_end(experiment_id, *, cleanup_confirmed, event_type="experiment_stop", end_time=None, details=None): Shares proof, fatal-decision and cleanup-based canonical terminal resolution without equating unconfirmed execution with success.
+- Controller._experiment_activation_outcome(experiment_id): Reads activation classification from existing Session/Experiment-scoped command diagnostics rather than parallel state or the last command alone.
 - NatsControllerCommunication.subscribe_experiment_expiry_evidence(session_id, controller): Validates existing subject/body identity and delivers expiry evidence to Controller.
 - NatsAcquisitionNodeCommunication: Also routes check_experiment_capacity/read_experiment_expiry and enforces deadlines within its existing owned G3 task; constructor unchanged.
 - NatsAcquisitionNodeCommunication._publish_acquisition_evidence(): Reuses manifest/runtime publication and cursor ownership inside a deadline-bounded iteration.

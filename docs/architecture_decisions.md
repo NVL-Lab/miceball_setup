@@ -16746,8 +16746,20 @@ reconciliation/history, graphical behavior and directly affected regressions.
 ## Decision 466: Successful authorized Experiment completion establishes execution despite missing activation confirmation
 
 **Status:** Explicitly accepted by the experimenter through LLC; architecture
-synchronized before implementation. Focused assessment only; implementation,
-independent validation, independent audit and closure of this correction are pending.
+synchronized before implementation. Bounded Controller developer implementation
+and focused regression coverage are present; independent validation, independent
+audit and closure of this correction remain pending.
+
+**Developer implementation:** Original participant authorization is retained before
+dispatch in the existing deadline representation. Shared terminal resolution uses
+validated positive proofs, scoped command diagnostics, accepted fatal decisions and
+actual cleanup confirmations across activation cleanup, explicit Experiment Stop
+and Normal Stop. Valid late evidence remains processable without terminal reversal;
+expiry readback confirms positive-proof completeness, not merely an inactive
+Experiment. Native acknowledgment, independent Ingestor preservation and Release
+checks are unchanged. See [code map](code_map.md#unconfirmed-experiment-activation-decision-466-developer-implementation-independent-verification-pending)
+for implementation boundaries; developer checks do not establish deployment or
+independent validation and do not close Decision 464.
 
 Valid evidence that an authorized acquisition successfully finished also
 establishes that it started. Missing activation confirmation does not establish

@@ -1417,10 +1417,14 @@ class Controller:
                     RuntimeError("Remote cleanup is unconfirmed"), details)
             return self._record_successful_command("execute_controller_action_decision", details)
         if any(not o["released"] for o in outcomes):
-            self._mark_session_failed("Distributed runtime cleanup unconfirmed")
-            self._normal_stop_failure_session = session
+            execution_unconfirmed = (self._active_experiment_id is not None
+                and self._experiment_activation_outcome(self._active_experiment_id) == "unconfirmed")
+            if not execution_unconfirmed:
+                self._mark_session_failed("Distributed runtime cleanup unconfirmed")
+                self._normal_stop_failure_session = session
             return self._record_failed_command("stop_session", RuntimeError("Distributed runtime cleanup unconfirmed"),
-                {"session_id": session.session_id, "nodes": outcomes})
+                {"session_id": session.session_id, "nodes": outcomes,
+                 **({"outcome": "unconfirmed"} if execution_unconfirmed else {})})
         if self._active_experiment_id is not None:
             # Nodes already finalized their files; record the Controller-owned Experiment end only.
             end_time = self._current_session_time_s()
@@ -1432,9 +1436,12 @@ class Controller:
                         {"session_id": session.session_id, "nodes": outcomes, "experiment_end_unconfirmed": True})
                 end_time = result.payload["session_time_s"]
             if self._active_experiment_id is not None:
-                session.record_experiment_lifecycle(self._active_experiment_id, "experiment_stop", end_time)
-                self._active_experiment_id = None
-                self._active_experiment_runtime_health_mapping = ()
+                evidence = self._resolve_experiment_end(self._active_experiment_id,
+                    cleanup_confirmed=True, end_time=end_time)
+                if evidence is None:
+                    return self._record_failed_command("stop_session",
+                        RuntimeError("An accepted fatal decision must resolve this Experiment"),
+                        {"session_id": session.session_id, "outcome": "unconfirmed"})
         if session.current_state == SessionState.RUNNING:
             session.stop(reason)
         if any(self._launch_communication.session_acquisition_completion(p, session.session_id) is None
@@ -1618,8 +1625,8 @@ class Controller:
             session.session_id, payload, self._launch_result_window_s)
         if self._session is not session:
             raise RuntimeError("Session binding changed during runtime request")
-        if operation == "read_application_progression":
-            # This read distinguishes owner rejection from unavailable knowledge.
+        if operation in {"read_application_progression", "activate_experiment_runtime"}:
+            # These operations distinguish owner rejection from unavailable knowledge.
             return result
         if result is None or result.success is not True:
             raise RuntimeError(f"{operation} unconfirmed: {result.reason if result else 'missing response'}")
@@ -1669,6 +1676,7 @@ class Controller:
             session = self._require_session(expected_session_id=expected_session_id)
             prepared = []
             canonical_started = False
+            activation_rejected = False
             start_time = None
             try:
                 self._require_launched_workflow()
@@ -1755,12 +1763,26 @@ class Controller:
                 self._active_experiment_id = experiment_id
                 self._active_experiment_runtime_health_mapping = health
                 canonical_started = True
+                for node_id in nodes:
+                    mapping = authorized_mappings[node_id]
+                    deadline = start_time + configuration.duration_s
+                    self._remember_experiment_deadline(node_id, experiment_id, {
+                        "experiment_id": experiment_id, "duration_s": configuration.duration_s,
+                        "experiment_start_session_time_s": start_time, "session_deadline_s": deadline,
+                        "local_deadline_s": mapping["local_time_anchor_s"] + (
+                            deadline - mapping["session_time_anchor_s"]) / mapping["scale"],
+                        "mapping": mapping})
                 # Acquisition context cannot precede the Controller-owned canonical start.
                 for participant in nodes.values():
                     activation = await self._request_launched_runtime(participant, "activate_experiment_runtime",
                         {"context": ActiveExperimentRuntimeContext(experiment_id, start_time, configuration.duration_s).to_dict(),
                          "authorized_mapping": authorized_mappings[participant.component_id],
                          "health_mapping": [item.to_dict() for item in health_by_node.get(participant.component_id, ())]})
+                    if activation is None:
+                        raise RuntimeError("Experiment activation confirmation is unavailable")
+                    if activation.success is not True:
+                        activation_rejected = True
+                        raise RuntimeError(f"Experiment activation rejected: {activation.reason}")
                     if (activation.payload.get("deadline", {}).get("mapping") is None
                             or activation.payload["deadline"]["mapping"] != authorized_mappings.get(participant.component_id)):
                         raise ValueError("Experiment activation conflicts with authorized synchronization mapping")
@@ -1771,32 +1793,41 @@ class Controller:
                 self._reconcile_expiry_if_complete(experiment_id)
                 return self._record_successful_command("start_experiment", evidence.to_dict())
             except BaseException as error:
+                unconfirmed = canonical_started and not activation_rejected and not isinstance(error, asyncio.CancelledError)
+                feedback = {"session_id": session.session_id, "experiment_id": experiment_id,
+                            **({"outcome": "unconfirmed"} if unconfirmed else
+                               {"outcome": "rejected"} if activation_rejected else {})}
+                if not unconfirmed and not isinstance(error, asyncio.CancelledError):
+                    rejection = RuntimeEvidenceMessage(uuid4().hex, session.session_id,
+                        "experiment_start_rejected", self._component_id,
+                        {"experiment_id": experiment_id, "reason": str(error),
+                         "session_time_s": None, "timing_unconfirmed": True}, False)
+                    feedback["rejection_evidence"] = rejection.to_dict()
+                # Retain scoped uncertainty before cleanup yields to evidence callbacks.
+                outcome = self._record_failed_command("start_experiment", error, feedback)
+                cleanup_confirmed = True
                 for participant in prepared:
                     try:
                         cleanup = await self._request_launched_runtime(participant, "finalize_experiment_scientific_outputs",
                                                                       {"experiment_id": experiment_id})
-                        if (start_time is not None and cleanup.payload.get("confirmed") is True
-                                and cleanup.payload.get("experiment_id") == experiment_id):
+                        if (cleanup.payload.get("confirmed") is not True
+                                or cleanup.payload.get("experiment_id") != experiment_id):
+                            raise RuntimeError("Experiment cleanup confirmation is invalid")
+                        if start_time is not None:
                             await self._retire_experiment_measurements(participant.component_id, start_time)
                     except Exception as cleanup_error:
+                        cleanup_confirmed = False
                         self._record_failed_command("finalize_experiment_cleanup", cleanup_error)
                 if canonical_started and self._session is session and self._active_experiment_id == experiment_id:
-                    session.record_experiment_lifecycle(experiment_id,
-                        "experiment_abort" if isinstance(error, asyncio.CancelledError) else "experiment_fail", None,
-                        {"reason": str(error), "cleanup_confirmation": "see participant command outcomes",
-                         "end_time_unconfirmed": True})
-                    self._active_experiment_id = None
-                    self._active_experiment_runtime_health_mapping = ()
+                    self._resolve_experiment_end(experiment_id, cleanup_confirmed=cleanup_confirmed,
+                        event_type=("experiment_stop" if unconfirmed else
+                                    "experiment_abort" if isinstance(error, asyncio.CancelledError) else "experiment_fail"),
+                        details={"reason": str(error), "end_time_unconfirmed": True})
                 if isinstance(error, asyncio.CancelledError):
                     raise
-                rejection = RuntimeEvidenceMessage(uuid4().hex, session.session_id,
-                    "experiment_start_rejected", self._component_id,
-                    {"experiment_id": experiment_id, "reason": str(error),
-                     "session_time_s": None, "timing_unconfirmed": True}, False)
                 session.record_service_readiness((ServiceReadiness(self._component_id,
                     "experiment_preparation", True, False, str(error)),))
-                return self._record_failed_command("start_experiment", error,
-                                                    {"rejection_evidence": rejection.to_dict()})
+                return outcome
 
     def _remember_experiment_deadline(self, node_id, experiment_id, deadline):
         from math import isfinite
@@ -1894,17 +1925,64 @@ class Controller:
         if (self._normal_stop_owns_cleanup(session) or session.current_state != SessionState.RUNNING
                 or self._active_experiment_id != experiment_id):
             return False
+        return self._resolve_experiment_end(experiment_id, cleanup_confirmed=False) is not None
+
+    def _experiment_expiry_proofs(self, experiment_id):
+        """Return only complete, previously validated positive participant proof coverage."""
+        session = self._require_session()
         nodes = ({p.component_id for p in self._experiment_nodes(session, experiment_id)} if self._launch_communication is not None
                  else {self._acquisition_node.node_id})
-        proofs = [self._experiment_expiry_evidence.get((session.session_id, experiment_id, node)) for node in nodes]
-        if not proofs or any(p is None for p in proofs):
-            return False
-        session.record_experiment_lifecycle(experiment_id, "experiment_stop", proofs[0].payload["session_deadline_s"],
-            {"reason": "configured_duration_expired", "expiry_evidence_ids": [p.evidence_id for p in proofs]})
+        proofs = tuple(self._experiment_expiry_evidence.get((session.session_id, experiment_id, node)) for node in nodes)
+        return proofs if proofs and all(p is not None for p in proofs) else ()
+
+    def _resolve_experiment_end(self, experiment_id, *, cleanup_confirmed,
+                                event_type="experiment_stop", end_time=None, details=None):
+        """Resolve proof or confirmed cleanup without treating uncertain execution as success."""
+        session = self._require_session()
+        if self._active_experiment_id != experiment_id:
+            return None
+        activation_outcome = self._experiment_activation_outcome(experiment_id)
+        fatal = next((m for m in self._controller_action_decision_evidence
+                      if m.session_id == session.session_id
+                      and (m.payload.get("experiment_id") == experiment_id
+                           and m.payload.get("controller_decision") == "experiment_fail"
+                           or m.payload.get("experiment_id") in {None, experiment_id}
+                           and m.payload.get("controller_decision") == "session_fail")), None)
+        if (event_type == "experiment_stop" and fatal is not None
+                and (not self._normal_stop_owns_cleanup(session)
+                     or activation_outcome == "unconfirmed")):
+            # Accepted failure can be waiting for this lock or owned by Normal Stop.
+            # Complete cleanup may account the canonical end, never supersede it.
+            if not cleanup_confirmed:
+                return None
+            event_type, details = "experiment_fail", deepcopy(fatal.payload)
+        proofs = self._experiment_expiry_proofs(experiment_id)
+        if event_type == "experiment_stop" and proofs:
+            end_time = proofs[0].payload["session_deadline_s"]
+            details = {"reason": "configured_duration_expired",
+                       "expiry_evidence_ids": [p.evidence_id for p in proofs]}
+        elif not cleanup_confirmed:
+            return None
+        elif event_type == "experiment_stop" and activation_outcome in {"unconfirmed", "rejected"}:
+            unconfirmed = activation_outcome == "unconfirmed"
+            event_type = "experiment_fail"
+            details = {**(details or {}), "reason": (
+                "Framework could not establish the Experiment execution outcome" if unconfirmed
+                else "Experiment activation was rejected by its execution owner"),
+                "execution_unconfirmed": unconfirmed, "cleanup_confirmed": True}
+        evidence = session.record_experiment_lifecycle(experiment_id, event_type, end_time, details)
         self._active_experiment_id = None
         self._active_experiment_runtime_health_mapping = ()
         self._notify_gui_change("state")
-        return True
+        return evidence
+
+    def _experiment_activation_outcome(self, experiment_id):
+        """Read unresolved activation classification from existing scoped command diagnostics."""
+        session = self._require_session()
+        return next((r.details.get("outcome") for r in reversed(self._command_results)
+                     if r.command == "start_experiment" and not r.succeeded and isinstance(r.details, Mapping)
+                     and r.details.get("session_id") == session.session_id
+                     and r.details.get("experiment_id") == experiment_id), None)
 
     @service_operation()
     @_session_command
@@ -1914,6 +1992,8 @@ class Controller:
         session = self._require_session(expected_session_id=expected_session_id)
         self._require_launched_workflow()
         for participant in self._experiment_nodes(session, experiment_id):
+            if (session.session_id, experiment_id, participant.component_id) in self._experiment_expiry_evidence:
+                continue
             result = await self._request_launched_runtime(participant, "read_experiment_expiry",
                                                           {"experiment_id": experiment_id})
             if self._session is not session:
@@ -1922,7 +2002,8 @@ class Controller:
             if message is None:
                 return False
             self.accept_experiment_expiry(RuntimeEvidenceMessage.from_dict(message))
-        return self._active_experiment_id != experiment_id
+        self._reconcile_expiry_if_complete(experiment_id)
+        return bool(self._experiment_expiry_proofs(experiment_id))
 
     @service_operation()
     @_session_command
@@ -1956,19 +2037,23 @@ class Controller:
                     self._active_experiment_runtime_health_mapping = ()
                     self._notify_gui_change("state")
             await self._finalize_launched_experiment_outputs(session, experiment_id)
+            if evidence is None and event_type == "experiment_stop" and self._reconcile_expiry_if_complete(experiment_id):
+                evidence = session.experiment_lifecycle_evidence[-1]
             if evidence is None:
                 clock = await asyncio.wait_for(self._request_launched_runtime(
                     self._synchronization_participant(), "read_session_time", {}), self._launch_result_window_s)
             if session.current_state != SessionState.RUNNING:
                 raise RuntimeError("Session ended during Experiment finalization")
             if evidence is None:
-                evidence = session.record_experiment_lifecycle(experiment_id, event_type,
-                                                               clock.payload["session_time_s"], details)
+                evidence = self._resolve_experiment_end(experiment_id, cleanup_confirmed=True,
+                    event_type=event_type, end_time=clock.payload["session_time_s"], details=details)
+                if evidence is None:
+                    raise RuntimeError("An accepted fatal decision must resolve this Experiment")
             self._active_experiment_id = None
             self._active_experiment_runtime_health_mapping = ()
             return self._record_successful_command(name, evidence.to_dict())
         except Exception as error:
-            return self._record_failed_command(name, error, {"outcome_unconfirmed": True})
+            return self._record_failed_command(name, error, {"outcome": "unconfirmed", "outcome_unconfirmed": True})
 
     async def _finalize_launched_experiment_outputs(self, session, experiment_id):
         """Resume/verify each reserved scientific owner's Experiment finalization."""

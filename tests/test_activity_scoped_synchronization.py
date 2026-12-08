@@ -5,9 +5,10 @@ from dataclasses import replace
 import json
 from pathlib import Path
 from threading import Event, Thread
-from time import monotonic
+from time import monotonic, sleep
 import unittest
 from unittest.mock import AsyncMock, patch
+from nats.js.errors import NotFoundError
 
 from lab_sync_acquisition import (
     AcquisitionNode, DeviceManager, ExperimentConfiguration, NatsAcquisitionNodeCommunication,
@@ -20,7 +21,7 @@ from tests import test_distributed_synchronization as timing
 
 @unittest.skipUnless(NATS_SERVER, "optional local nats-server unavailable")
 class ActivityScopedSynchronizationTests(unittest.IsolatedAsyncioTestCase):
-    async def workflow(self, *, other=False, **settings):
+    async def workflow(self, *, other=False, launch_window_s=2, **settings):
         f = timing.DistributedSynchronizationTests()
         f.addCleanup, f.addAsyncCleanup = self.addCleanup, self.addAsyncCleanup
         await f.asyncSetUp()
@@ -44,6 +45,7 @@ class ActivityScopedSynchronizationTests(unittest.IsolatedAsyncioTestCase):
             f.participants += (RuntimeParticipant("acquisition_node", "other"),)
             boundaries["other"] = boundary
             f.other = node
+            f.other_handler = handler
 
             def cleanup():
                 if node.status()["is_running"]:
@@ -54,6 +56,7 @@ class ActivityScopedSynchronizationTests(unittest.IsolatedAsyncioTestCase):
             self.addCleanup(cleanup)
             launch = f.controller.launch_session
             async def selected(*args, **kwargs):
+                kwargs["result_window_s"] = launch_window_s
                 return await launch({"node": (timing.declaration(),), "other": (declaration,)}, **kwargs)
 
             with patch.object(f.controller, "launch_session", side_effect=selected):
@@ -470,6 +473,326 @@ class ActivityScopedSynchronizationTests(unittest.IsolatedAsyncioTestCase):
             storage_participant=f.participants[2], result_window_s=5)
         self.assertTrue(result.succeeded, result.error)
         self.assertTrue(all(path.read_bytes() == data for path, data in paths))
+
+
+@unittest.skipUnless(NATS_SERVER, "optional local nats-server unavailable")
+class UnconfirmedActivationTests(unittest.IsolatedAsyncioTestCase):
+    until = ActivityScopedSynchronizationTests.until
+    experiment = ActivityScopedSynchronizationTests.experiment
+
+    async def workflow(self, *, sustained=True, **settings):
+        if settings.get("other"):
+            settings["launch_window_s"] = 8
+        f, boundaries, traffic = await ActivityScopedSynchronizationTests.workflow(self, **settings)
+        for handler in (f.transport_handler, *((f.other_handler,) if hasattr(f, "other_handler") else ())):
+            adapter, = handler._acquisition_node._runtime_device_manager.adapters
+            collect = adapter.collect_products
+
+            def simulated_device(products, _collect=collect, **context):
+                sleep(.01)
+                return _collect(products, **context)
+
+            self.enterContext(patch.object(adapter, "collect_products", side_effect=simulated_device))
+            if sustained:
+                await handler.start_acquisition_execution()
+
+            async def cleanup(handler=handler):
+                await handler.stop_acquisition_execution()
+                if handler._publication_task is not None:
+                    handler._publication_task.cancel()
+                    await asyncio.gather(handler._publication_task, return_exceptions=True)
+
+            self.addAsyncCleanup(cleanup)
+        return f, boundaries, traffic
+
+    def lose_activation_reply(self, boundary):
+        publish = boundary.publish_command_result
+
+        async def withheld(result, operation):
+            if operation != "activate_experiment_runtime" or not result.success:
+                await publish(result, operation)
+
+        return patch.object(boundary, "publish_command_result", side_effect=withheld)
+
+    async def test_unconfirmed_execution_with_confirmed_cleanup_allows_next_experiment(self):
+        f, boundaries, _ = await self.workflow(sustained=False)
+        with self.lose_activation_reply(boundaries["node"]):
+            result = await self.experiment(f)
+        self.assertFalse(result.succeeded)
+        self.assertEqual(result.details["outcome"], "unconfirmed")
+        terminal = f.controller.get_status()["experiment_lifecycle_evidence"][-1]
+        self.assertEqual(terminal.event_type, "experiment_fail")
+        self.assertTrue(terminal.details["execution_unconfirmed"])
+        self.assertTrue(terminal.details["cleanup_confirmed"])
+        self.assertIn("Framework", terminal.details["reason"])
+        self.assertFalse(await f.controller.reconcile_launched_experiment_expiry("experiment"))
+        self.assertTrue((await self.experiment(f, name="next")).succeeded)
+        self.assertTrue((await f.controller.stop_launched_experiment("next")).succeeded)
+
+    async def test_unresolved_cleanup_retains_context_until_explicit_stop(self):
+        f, boundaries, _ = await self.workflow(sustained=False)
+        request = f.communication.request_runtime_command
+
+        async def blocked(participant, operation, *args, **kwargs):
+            if operation == "finalize_experiment_scientific_outputs":
+                raise ConnectionError("cleanup delivery unavailable")
+            return await request(participant, operation, *args, **kwargs)
+
+        with self.lose_activation_reply(boundaries["node"]), patch.object(
+                f.communication, "request_runtime_command", side_effect=blocked):
+            self.assertFalse((await self.experiment(f)).succeeded)
+            self.assertEqual(f.controller.get_status()["active_experiment_id"], "experiment")
+            self.assertFalse((await self.experiment(f, name="overlap")).succeeded)
+            self.assertFalse((await f.controller.stop_launched_experiment("experiment")).succeeded)
+        self.assertTrue((await f.controller.stop_launched_experiment("experiment")).succeeded)
+        terminal = f.controller.get_status()["experiment_lifecycle_evidence"][-1]
+        self.assertEqual(terminal.event_type, "experiment_fail")
+        self.assertTrue(terminal.details["execution_unconfirmed"])
+        self.assertTrue((await self.experiment(f, name="next")).succeeded)
+        self.assertTrue((await f.controller.stop_launched_experiment("next")).succeeded)
+
+    async def test_normal_stop_resolves_unknown_execution_as_framework_failure(self):
+        f, boundaries, _ = await self.workflow(sustained=False)
+        request = f.communication.request_runtime_command
+
+        async def blocked(participant, operation, *args, **kwargs):
+            if operation in {"finalize_experiment_scientific_outputs", "stop_runtime"}:
+                raise ConnectionError("cleanup delivery unavailable")
+            return await request(participant, operation, *args, **kwargs)
+
+        with self.lose_activation_reply(boundaries["node"]), patch.object(
+                f.communication, "request_runtime_command", side_effect=blocked):
+            self.assertFalse((await self.experiment(f)).succeeded)
+            self.assertFalse((await f.controller.stop_launched_session()).succeeded)
+            self.assertEqual(f.controller.get_status()["active_experiment_id"], "experiment")
+            self.assertEqual(f.controller.get_status()["session_state"], "running")
+        result = await f.controller.normal_stop_session(communication=f.communication,
+            storage_participant=f.participants[2], result_window_s=5)
+        self.assertTrue(result.succeeded, result.error)
+        terminal = f.controller.get_status()["experiment_lifecycle_evidence"][-1]
+        self.assertEqual(terminal.event_type, "experiment_fail")
+        self.assertTrue(terminal.details["execution_unconfirmed"])
+        self.assertTrue((await f.controller.release_session(communication=f.communication, result_window_s=5)).succeeded)
+
+    async def test_lost_activation_reply_accepts_expiry_and_releases_session(self):
+        f, boundaries, _ = await self.workflow()
+        withheld = asyncio.Event()
+        publish = boundaries["node"].publish_command_result
+        request = f.communication.request_runtime_command
+
+        async def lose_reply(result, operation):
+            if operation == "activate_experiment_runtime" and result.success:
+                withheld.set()
+                return
+            await publish(result, operation)
+
+        async def cleanup_unreachable(participant, operation, *args, **kwargs):
+            if operation == "finalize_experiment_scientific_outputs":
+                raise ConnectionError("Cleanup request did not reach the node")
+            return await request(participant, operation, *args, **kwargs)
+
+        with patch.object(boundaries["node"], "publish_command_result", side_effect=lose_reply), patch.object(
+                f.communication, "request_runtime_command", side_effect=cleanup_unreachable):
+            result = await self.experiment(f, duration=1)
+            self.assertTrue(withheld.is_set())
+            await self.until(lambda: f.node.read_experiment_expiry("experiment") is not None)
+        expiry = f.node.read_experiment_expiry("experiment")
+        self.assertTrue(expiry.payload["finalization_confirmed"])
+        await self.until(lambda: f.ingestor.has_durable_runtime_evidence(expiry))
+        expiry_subscription, = [s for s in f.controller._launch_subscriptions
+            if hasattr(s, "_session_responsibility")
+            and (await s.consumer_info()).config.metadata.get("purpose") == "expiry"]
+        info = await expiry_subscription.consumer_info()
+        events = f.controller.get_status()["experiment_lifecycle_evidence"]
+        print("D466 lost reply:", {"request_succeeded": result.succeeded,
+            "canonical_events": [e.event_type for e in events], "expiry_ack_pending": info.num_ack_pending,
+            "authorization_retained": (f.sid, "experiment", "node") in f.controller._experiment_deadlines}, flush=True)
+        self.assertEqual([e.event_type for e in events], ["experiment_start", "experiment_stop"])
+        await self.until(lambda: "experiment" != f.controller.get_status()["active_experiment_id"])
+        async with asyncio.timeout(5):
+            while (info := await expiry_subscription.consumer_info()).num_ack_pending or info.num_pending:
+                await asyncio.sleep(.01)
+        manifest, = f.node.local_storage_manager.manifests
+        original = Path(manifest.local_storage_path).read_bytes()
+        self.assertTrue(original)
+        stopped = await f.controller.normal_stop_session(communication=f.communication,
+            storage_participant=f.participants[2], result_window_s=5)
+        self.assertTrue(stopped.succeeded, stopped.error)
+        confirmation = f.ingestor._storage_manager.get_persisted_session_preservation_confirmation(f.sid)
+        self.assertIsNotNone(confirmation)
+        self.assertIn(expiry.to_dict(), confirmation["runtime_evidence"])
+        released = await f.controller.release_session(communication=f.communication, result_window_s=5)
+        self.assertTrue(released.succeeded, released.error)
+        js, stream, consumer = expiry_subscription._session_responsibility
+        with self.assertRaises(NotFoundError):
+            await js.consumer_info(stream, consumer)
+        self.assertEqual(Path(manifest.local_storage_path).read_bytes(), original)
+
+    async def test_delayed_expiry_is_acknowledged_without_rewriting_failure_or_next_experiment(self):
+        f, boundaries, _ = await self.workflow()
+        subscription, = [s for s in f.controller._launch_subscriptions
+            if hasattr(s, "_session_responsibility")
+            and (await s.consumer_info()).config.metadata.get("purpose") == "expiry"]
+        receive = subscription._sub._cb
+        request = f.communication.request_runtime_command
+        waiting, release = asyncio.Event(), asyncio.Event()
+        self.addCleanup(release.set)
+
+        async def delayed(message):
+            waiting.set()
+            await release.wait()
+            await receive(message)
+
+        async def blocked(participant, operation, *args, **kwargs):
+            if operation == "finalize_experiment_scientific_outputs":
+                raise ConnectionError("cleanup delivery unavailable")
+            return await request(participant, operation, *args, **kwargs)
+
+        with patch.object(subscription._sub, "_cb", side_effect=delayed):
+            with self.lose_activation_reply(boundaries["node"]), patch.object(
+                    f.communication, "request_runtime_command", side_effect=blocked):
+                result = await self.experiment(f, duration=.3)
+            self.assertFalse(result.succeeded)
+            await asyncio.wait_for(waiting.wait(), 5)
+            result = await f.controller.stop_launched_experiment("experiment")
+            self.assertTrue(result.succeeded, result.error)
+            history = f.controller.get_status()["experiment_lifecycle_evidence"]
+            self.assertEqual(history[-1].event_type, "experiment_fail")
+            self.assertTrue((await self.experiment(f, name="next")).succeeded)
+            release.set()
+            expiry = f.node.read_experiment_expiry("experiment")
+            await self.until(lambda: f.ingestor.has_durable_runtime_evidence(expiry))
+            async with asyncio.timeout(5):
+                while (info := await subscription.consumer_info()).num_pending or info.num_ack_pending:
+                    await asyncio.sleep(.01)
+            self.assertEqual(f.controller.get_status()["active_experiment_id"], "next")
+            self.assertEqual(f.controller.get_status()["experiment_lifecycle_evidence"][:-1], history)
+            self.assertTrue(await f.controller.reconcile_launched_experiment_expiry("experiment"))
+            self.assertFalse(f.controller.accept_experiment_expiry(expiry))
+            for message in (
+                    replace(expiry, session_id="wrong-session"), replace(expiry, source_id="wrong-node"),
+                    replace(expiry, payload={**expiry.payload, "experiment_id": "wrong-experiment"}),
+                    replace(expiry, payload={**expiry.payload, "local_deadline_s": -1}),
+                    replace(expiry, payload={**expiry.payload, "mapping": {}}),
+                    replace(expiry, payload={**expiry.payload, "artifact_manifest_ids": []}),
+                    replace(expiry, evidence_id="conflicting-expiry")):
+                with self.assertRaises((ValueError, RuntimeError)):
+                    f.controller.accept_experiment_expiry(message)
+            self.assertEqual(f.controller.get_status()["active_experiment_id"], "next")
+        result = await f.controller.stop_launched_experiment("next")
+        self.assertTrue(result.succeeded, result.error)
+        stopped = await f.controller.normal_stop_session(communication=f.communication,
+            storage_participant=f.participants[2], result_window_s=5)
+        self.assertTrue(stopped.succeeded, stopped.error)
+        self.assertTrue((await f.controller.release_session(communication=f.communication, result_window_s=5)).succeeded)
+
+    async def test_mixed_activation_requires_all_participant_completion_proofs(self):
+        f, boundaries, _ = await self.workflow(other=True)
+        publish = boundaries["other"].publish_evidence
+        waiting, release = asyncio.Event(), asyncio.Event()
+        self.addCleanup(release.set)
+
+        async def delayed(message):
+            if message.evidence_type == "experiment_duration_expired":
+                waiting.set()
+                await release.wait()
+            await publish(message)
+
+        with self.lose_activation_reply(boundaries["other"]), patch.object(
+                boundaries["other"], "publish_evidence", side_effect=delayed):
+            task = asyncio.create_task(f.controller.start_launched_experiment("both",
+                scientific_outputs=(ScientificOutputSelection("device", "node", "events"),
+                                    ScientificOutputSelection("other-device", "other", "events")),
+                configuration=ExperimentConfiguration(3, {"node": 1000000, "other": 1000000}, 1000000,
+                    participating_devices={"node": ["device"], "other": ["other-device"]}),
+                storage_participant=f.participants[2]))
+            async def finish():
+                release.set()
+                if not task.done():
+                    task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+            self.addAsyncCleanup(finish)
+            try:
+                await asyncio.wait_for(waiting.wait(), 15)
+            except TimeoutError:
+                self.fail(f"No other-node expiry: {task.result() if task.done() else 'activation pending'}")
+            await self.until(lambda: f.node.read_experiment_expiry("both") is not None)
+            await self.until(lambda: (f.sid, "both", "node") in f.controller._experiment_expiry_evidence)
+            self.assertEqual(f.controller.get_status()["active_experiment_id"], "both")
+            self.assertEqual([e.event_type for e in f.controller.get_status()["experiment_lifecycle_evidence"]],
+                             ["experiment_start"])
+            release.set()
+            self.assertFalse((await task).succeeded)
+            self.assertTrue(await f.controller.reconcile_launched_experiment_expiry("both"))
+            events = f.controller.get_status()["experiment_lifecycle_evidence"]
+            self.assertEqual([e.event_type for e in events], ["experiment_start", "experiment_stop"])
+            self.assertEqual(len(events[-1].details["expiry_evidence_ids"]), 2)
+
+    async def test_partial_cleanup_and_completion_do_not_release_execution_context(self):
+        f, boundaries, _ = await self.workflow(other=True, sustained=False)
+        request = f.communication.request_runtime_command
+
+        async def blocked(participant, operation, *args, **kwargs):
+            if participant.component_id == "other" and operation == "finalize_experiment_scientific_outputs":
+                raise ConnectionError("other cleanup unavailable")
+            return await request(participant, operation, *args, **kwargs)
+
+        with self.lose_activation_reply(boundaries["other"]), patch.object(
+                f.communication, "request_runtime_command", side_effect=blocked):
+            result = await f.controller.start_launched_experiment("both",
+                scientific_outputs=(ScientificOutputSelection("device", "node", "events"),),
+                configuration=ExperimentConfiguration(60, {"node": 1000000, "other": 1000000}, 1000000,
+                    participating_devices={"node": ["device"], "other": ["other-device"]}),
+                storage_participant=f.participants[2])
+            self.assertFalse(result.succeeded)
+            self.assertEqual(f.controller.get_status()["active_experiment_id"], "both")
+            self.assertFalse(f.node.experiment_runtime_active)
+            self.assertTrue(f.other.experiment_runtime_active)
+        self.assertTrue((await f.controller.stop_launched_experiment("both")).succeeded)
+        self.assertEqual(f.controller.get_status()["experiment_lifecycle_evidence"][-1].event_type, "experiment_fail")
+
+    async def test_queued_scientific_failure_precedes_successful_expiry(self):
+        f, boundaries, _ = await self.workflow()
+        adapter, = f.node._runtime_device_manager.adapters
+        collect = adapter.collect_products
+        calls = 0
+        request = f.communication.request_runtime_command
+
+        async def queued_proofs(participant, operation, *args, **kwargs):
+            result = await request(participant, operation, *args, **kwargs)
+            if operation == "activate_experiment_runtime":
+                await self.until(lambda: (f.sid, "experiment", "node") in f.controller._experiment_expiry_evidence
+                                 and bool(f.controller.controller_action_decisions))
+                self.assertTrue(f.controller._experiment_operation_lock.locked())
+            return result
+
+        def fails_after_partial_recording(products, **context):
+            nonlocal calls
+            calls += 1
+            if calls >= 3:
+                raise OSError("simulated confirmed collection failure")
+            return collect(products, **context)
+
+        with patch.object(adapter, "collect_products", side_effect=fails_after_partial_recording), self.lose_activation_reply(
+                boundaries["node"]), patch.object(f.communication, "request_runtime_command", side_effect=queued_proofs):
+            result = await self.experiment(f, duration=3)
+        self.assertFalse(result.succeeded)
+        self.assertGreaterEqual(calls, 3)
+        await self.until(lambda: f.controller.get_status()["active_experiment_id"] is None)
+        events = f.controller.get_status()["experiment_lifecycle_evidence"]
+        self.assertEqual([e.event_type for e in events], ["experiment_start", "experiment_fail"])
+        self.assertEqual(events[-1].details["acquisition_health_policy"], "decision_458")
+        self.assertNotIn("execution_unconfirmed", events[-1].details)
+        self.assertEqual(f.controller.get_status()["session_state"], "running")
+        self.assertTrue(f.controller.controller_action_decisions)
+        manifest, = f.node.local_storage_manager.manifests
+        self.assertEqual(len(Path(manifest.local_storage_path).read_text().splitlines()), 2)
+        expiry = f.node.read_experiment_expiry("experiment")
+        self.assertIsNotNone(expiry)
+        self.assertTrue(expiry.payload["finalization_confirmed"])
+        self.assertFalse(f.controller.accept_experiment_expiry(expiry))
+        self.assertEqual(f.controller.get_status()["experiment_lifecycle_evidence"], events)
 
 
 if __name__ == "__main__":
