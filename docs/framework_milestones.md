@@ -1,5 +1,326 @@
 # Framework Milestones
 
+## December 8, 2026 - Consolidated status and next work
+
+**Inspected revision:** `35eb14f0d87548bbe4c9dcd8413a7f4e7a2e96e7`, initially clean.
+ICC authorized evidence synchronization, eligible documentation closure, bounded
+source/reproduction investigations and audit coordination, not production fixes.
+The canonical [December 8 evidence record](validated_workflows.md#december-8-2026---consolidated-icc-and-physical-deployment-evidence)
+preserves supplied software/deployment results and qualifications. This summary
+qualifies older implementation-pending statements; it does not rewrite historical
+validation or create another milestone identifier.
+
+### Closures and audit independence
+
+**M011 is COMPLETE within the demonstrated Jetson-to-Ubuntu retrieval scope:**
+implementation and previously recorded independent software validation/audits
+(W032/W058 and Q034 Slice 2), plus December 8 physical transfer with exact SHA-256
+agreement, satisfy its remaining success-path deployment prerequisite. No new audit
+was performed. Complete Storage GUI, failure/crash coverage and Q034 remain open.
+
+G2, Phase 16, W001-W071's already closed scopes, GUI Unit 1, Decisions 395's bounded
+publication-independence slice, 445-446 and 456-459 retain their existing closures.
+Later defects or additional physical evidence do not reopen these entire scopes.
+Decision 395's distinct operation-initiation deadline correction remains outstanding.
+
+**No independent audit was performed in this implementation context.** This chat
+implemented the relevant changes; source assessment here is not an independent
+audit of them. Decisions 464/466 have principal ICC software validation complete
+but need a separate-context audit and ICC acceptance before closure. No agent or
+new chat was launched. The same independence restriction applies to the implemented
+GUI/Protocol/communication packages whose audit records are absent. No already-
+recorded independent audit is discarded or replaced by this assessment.
+
+### Current obligations and responsible roles
+
+"Not recorded" means evidence is insufficient for closure, not that a reported
+implementation or prior valid result failed. A physical success path is not a
+substitute for independent software validation/audit.
+
+| Item | Implementation / validation / audit status | Specific blocker and next role | Hardware needed for next step? |
+| --- | --- | --- | --- |
+| D464 | Implemented; ICC A 17/17, B 31/31, original C 13/14 plus D466 correction, D 33/33, E 26/26; audit missing | Separate Codex audit of demand/bounds/publication/cleanup and legacy expectations; ICC accept report | No |
+| D466 | Implemented; ICC corrected 232/232; audit missing | Same consolidated independent audit, reporting a separate D466 conclusion | No |
+| D461 / Q031 | Original idle/readiness/takeover/one-hour evidence retained; December 9 live-observation clarification synchronized and bounded developer correction implemented | ICC independently validate live observers, then independent audit; no closure | No |
+| D460 | Implemented; earlier ICC 92/92 and later reconstruction checks retained, inventory correction separately reported | ICC map corrected inventory/empty-selector checks and later progression coverage to the final revision; then separate audit | No |
+| D462 | Local browsing/satisfaction implemented; full independent package evidence not recorded | ICC verify local permission, selection/clear/provenance, cancellation and designated-node scope; separate audit after acceptance | No, disposable node files suffice |
+| D463 | Implemented; retained ICC A 24/24, B 28/28, C 33/33, D01-D17 17/17 before D18 conflict-classification correction; later graphical acceptance reported | ICC supply remaining corrected Block D disposition and final coverage map; separate audit, not another full validation round | No |
+| D465 / Q008/Q030 | Single workspace/schema-2 templates/capture implemented, developer checks; complete independent package validation/audit not recorded | ICC check current edits during running/pending work, template round trip, exact executed snapshot, View Only and repeat names; then separate audit | No |
+| Payload simplification/requester selection | Implemented; retained ICC original 80 successes/one C04 failure and corrected requester 51/51; audit not recorded | Independent audit of representation-sensitive retries, result selection, contradictory outcomes and unchanged owner durability; do not add overlapping counts | No |
+| Q034 / integrated Storage GUI | Audited Slices 1/2 closed; later Store/delete/outcome presentation developer work plus physical successful collection | ICC finish current GUI selection/deletion/cancellation/uncertainty/authorization coverage, then independent audit; automatic physical reconciliation not established | No for software; later real deletion checks only if separately needed |
+| D450 | Registry/binding framework and GUI integration implemented, not all original pending labels current | ICC consolidate registry/discovery/immutable binding/access/deletion/recovery evidence and separate audit; no new registry work merely from stale prose | No |
+| D451-D452 | Administrative sync defaults, persistence and catalogs implemented; independent completion evidence not recorded | ICC supply defaults/update-preservation and uniqueness/removal/history-isolation validation; separate audit | No |
+| D454-D455 / A/B/E/F corrections | Batching classification, persistent administrative device settings and reported launcher/editor corrections implemented; complete independent closure records absent | ICC identify exact accepted validation/audit reports and targets; audit only packages whose independent validation is complete | No |
+| D447-A/B, D442/D444 | Developer implementations recorded; complete independent closure evidence absent | ICC targeted installer storage/GUI and returning-registration/maintenance coverage, then audit; do not rerun D445/D446 | No for primary software checks |
+| D443 | Initial checkpoint implementation supplemented by CLOSED D456-D457 | Old full-prefix/archive and permanent-audit prerequisites are superseded; only guarantees not covered by that accepted bounded closure need ICC assessment | No for software; power-loss remains physical |
+| D453 / Q035 | Graphical installer accepted but intentionally deferred; factory reset not architecturally settled | No implementation now; LLC only when reset/installer work resumes, after stable framework contracts | No current action |
+| D435 / broader Q024 | Compaction candidate deferred (~728 bytes/eligible cancelled attempt); no general bounded maintenance-history guarantee | Establish safe duplicate/recovery boundary before substantial eviction; no new cache/result store | No immediate action |
+| Q001 | Future hardware-anchor schema not settled | LLC if hardware synchronization is requested; not a software CaBMI prerequisite | Yes for eventual hardware validation |
+| Q002 | Current Session Records/preservation implemented; schema evolution/Analysis representation outstanding | ICC/LLC distinguish ordinary representation choices from any missing ownership contract | No |
+| Q006/Q018 | Adaptive/offline bounded software scopes closed; advanced drift/hardware and December 8 estimator observation remain | Existing estimator protection and missing exact history are described in code map; no threshold change; separate D464 audit | No for source/math work |
+| Q007 | General device acceptance/timing qualifications not fully settled | LLC scope future device acceptance; use simulated adapters for Windows development | Eventually, for actual devices |
+| Q009 | Node-specific mappings and multi-node software demonstrated; advanced deployment/hardware timing not complete | Preserve accepted mapping/distribution resolution; physical topology tests only for actual scientific deployment | Not for current software |
+| Q010 | NWB export mapping/implementation deferred | LLC/ICC when export is required; not a prerequisite for current local CaBMI algorithm work | No |
+| Q011 | Bounded acquisition publication independence closed; generic producer crash/unpublished-message recovery not fully settled | ICC/LLC identify producer-specific outstanding guarantees, without reopening accepted native delivery | No for software |
+| Q013 | G4/D458 bounded scopes closed; D466 separate audit pending | Complete D466 audit, not reopen general health architecture | No |
+| Q014 | Envelope/identity and preservation checks implemented; permanent intake auditing removed | Broader domain validation/schema work only; do not recreate retired audit obligations | No |
+| Q015 | Sequential framework orchestration implemented; Validation/Analysis integration and wider scheduling deferred | ICC scope accepted Analysis/Validation implementation; no general scheduler | No |
+| Q016 | Native responsibility-scoped delivery/ACK and deduplication accepted/implemented under D457 | General Controller/application restart/resumption is not established by native ACK; track only concrete remaining recovery semantics with Q024 | No for software |
+| Q017 / Q019 | Former later-collection-versus-Session-outcome question resolved by D303; Q019 CLOSED in W050 and supplemented by W060/D457 | Preserve existing resolution/closure; neither is reopened by December 8 initial collection-response uncertainty | No current action |
+| Q020 | Retrieval/ownership/light-verification software closed; M011 physical success prerequisite now complete | Future format/layout contracts, deeper verification and retention policy remain; software representation for Analysis products is Q027 | No for software design |
+| Q021 | Explicit post-Session collection implemented; runtime transfer scheduling/resume remains future scope | ICC/LLC only when runtime transfer or resumable transport is requested; no new scheduler for current CaBMI work | No current action |
+| Q022 / M015 / G5 | Many closed software slices and real sequential/large-collection evidence; broader closure not established | ICC map dedicated sequential adapter-reuse acceptance/audit and remaining installation/deployment cases; do not infer milestone completion from one successful workflow | Some later deployment cases; not a gate on offline algorithms |
+| Q023 | Source-existence policy beyond direct retrieval intentionally future | No extra pre-probe required by current retrieval; LLC only if new policy is wanted | No current action |
+| Q026-Q028 | Analysis ownership/cancellation/provenance accepted; execution/storage representation not implemented | Impact review for installed local Analysis invocation, cancellation/cleanup, analysis_id products and accepted-result provenance; LLC only for concrete missing contracts | No initially |
+| Q029 | Command authority/browser grants implemented; scientific visualization delivery contract/integration incomplete | Bounded recipient/correlation/visualization scope through LLC/ICC, without routing raw artifacts through Controller | No initially |
+| Q030 | Operational GUI largely implemented, some functional units and D465 verification pending | ICC scope remaining Analysis/connected Device Validation and presentation acceptance separately | No initially |
+| Q032 | Warning association/retrieval/acknowledgment remains broader than lifecycle invalidations | ICC/LLC reconcile exact pending warning requirements; no permanent notification service by default | No |
+| Q033 | Independent Experiment Kill intentionally deferred | No new lifecycle action for this round | No current action |
+| Q025 | Architecturally resolved and individual/progressive maintenance scopes closed | Preserve resolution; later implementation gaps stay in their actual slices | No |
+
+### CaBMI readiness and Christmas development sequence
+
+Decisions 401-405/425, supplemented by 460/462/463/465, already separate local
+scientific execution, Controller coordination, authoritative local scientific
+storage, and optional bounded visualization. Source still exposes Experiment-
+oriented scientific streams/manifests and acquisition dispatch; GUI Analysis is
+not a functioning installed-software executor. A file reference or fulfilled Step
+does not demonstrate Analysis consumption. No invocation API or CaBMI scientific
+parameters are invented by this plan.
+
+1. On Windows, develop application-owned pure scientific calculation using
+   prerecorded/simulated images: ROI extraction integration, baseline fluorescence,
+   explicit neuron selection, cursor simulation and target calibration. Keep inputs
+   unchanged and preserve parameters/provenance/results. Validate deterministic
+   calculation and failures locally, without GUI/network round trips in the loop.
+2. ICC scope the smallest accepted local Analysis vertical slice: installed
+   operation invocation on its designated data node, unique analysis_id, one active
+   Analysis, cancellation/cleanup/readmission, immutable valid products, discarded
+   incomplete outputs and Normal Stop integration. Reuse existing Controller/NATS,
+   storage and evidence mechanisms, not DeviceManager scheduling. Return only
+   genuinely unspecified invocation/ownership requirements to LLC.
+3. Integrate those products and their actual inputs/selection provenance with the
+   existing local scientific persistence/collection and Protocol progression.
+   Add only the required Q029 bounded display contract; visual feedback is optional
+   to time-critical local execution, not a scientific data transport substitute.
+4. Implement and simulate the local closed-loop scientific operation, including
+   data/output validity and failure behavior under the accepted adapter boundary.
+   Scientific rate/latency requirements must come from the experimenter; transport
+   benchmarks do not define them.
+5. Later qualify actual imaging/actuation, Jetson-native dependencies/performance,
+   physical clock assumptions, deployed interruptions and concurrent compute/storage
+   at the laboratory. These cannot be claimed from Windows fixtures.
+
+Finish audit coordination and the D461 contract clarification in parallel; neither
+graphical installation, factory reset, NWB export, broad maintenance-history
+optimization nor unrelated GUI refinements should block standalone scientific work.
+Current external input browsing is local-only under D462; this plan does not add
+cross-node scientific streaming, automatic file staging or a replacement framework.
+
+### GUI and synchronization source assessment
+
+Inspected clean HEAD `35eb14f0d87548bbe4c9dcd8413a7f4e7a2e96e7`; production
+and repository tests were not modified. Reported independent/deployment evidence
+is in [validated workflows](validated_workflows.md#december-8-2026---consolidated-icc-and-physical-deployment-evidence);
+the [status matrix and exact audit handoffs](framework_milestones.md#december-8-2026---consolidated-status-and-next-work)
+distinguish missing gates from completed software scopes.
+
+#### GUI propagation and the View Only contract boundary
+
+The suggested missing autonomous-completion notification is **not confirmed**:
+`Controller._session_command` (controller.py:58-74) notifies after explicit
+activation changes; `accept_experiment_expiry` / `_reconcile_expiry_if_complete`
+delegate to `_resolve_experiment_end` (1938-1977), which records the canonical end,
+clears active context and invokes `_notify_gui_change("state")` after mutation.
+The hook at 3527 calls the installed external receiver observer, independently
+of an explicit GUI request.
+
+`NatsExternalSessionLaunchReceiver.start` installs that observer (1192);
+`_notify_change` (1205-1225) publishes a bounded Core notice to
+`controller_updates.<controller>.<client>` without a state snapshot. Backend
+`controller_change` (backend.py:116-139) validates the notice and forwards it to
+each connected socket with its own browser control projection. `transport`
+(144-166) establishes/flushed subscription before readback. There is no queue group
+selecting only one browser. A failed socket send can interrupt that callback's
+remaining loop; this is a source-visible risk, not established as this incident's
+cause. Multiple independently configured backend client IDs were not reproduced.
+
+The **confirmed divergence** is connected.js:828: `if
+(!serviceActions.isControlling()) return;`. Both View Only browsers receive the
+notice but intentionally do not request updated general state. `refresh` (224
+onward) otherwise calls authoritative `read_controller_state`, applies the snapshot,
+clears the estimate after confirmed completion and reconstructs progression.
+`refreshing`/`refreshAgain` coalesce concurrent reads; no lost-render race was
+established in this investigation. WebSocket connection/reconnection (814-816,
+837) and backend SDK restoration (backend.py:107-114) trigger existing readback,
+including View Only, explaining why later connection recovery can restore state.
+They do not create live monitoring between reconnects.
+
+This behavior matches **recorded** D461 at architecture_decisions.md:16259-16261,
+which explicitly forbids general notice-triggered View Only retrieval. ICC's
+December 8 desired live, event-driven observation differs from that clause.
+At that assessment, explicit acceptance/synchronization was required rather than
+silently weakening the recorded contract. The December 9 accepted Decision 461
+clarification now settles that boundary; the frontend correction remains planned,
+not implemented or verified. No notification-omission fix or polling is justified.
+
+A focused external harness exercised actual Controller, authenticated disposable
+JetStream, simulated camera acquisition, production backend and two actual headless
+Edge pages using production frontend modules, continuously rather than separated
+IPython cells. Canonical start/stop sequences 13/14 were recorded for a six-second
+Experiment. Both pages received the state notice, neither controlled. Page 1,
+reloaded while active, still retained active identity/start-only history after
+canonical expiry; page 2 retained no Experiment history. Page 1 sent one boot/reload
+state request; page 2 sent none during the observed interval. No browser script
+errors occurred. This reproduces the divergence at the frontend guard, not a
+missing Controller publication. The first launch was blocked by an absent bundled
+Chromium executable; installed Edge supplied the actual-browser run without
+installation. The final runner teardown stalled and its command wrapper was
+interrupted after observations; this is **not a clean automated test PASS** or an
+independent audit. No probe browser/broker child processes remained at inspection.
+Temporary harnesses are outside the repository; existing fixture setup/helpers
+were reused, but no existing developer test methods were invoked.
+
+If live observer readback is accepted, the minimum scope is reuse of this existing
+notice/readback/coalescing/reconnect path for observers while retaining control-
+only readiness cycles, commands and continuations. Overhead is one existing small
+Core invalidation plus coalesced authoritative reads per interested browser on
+relevant changes, not periodic idle polling. Verify shared-backend two-browser
+activation/completion, takeover, reconnect and notice-during-read races, idle
+silence and authority refusal; no new notification service/cache is indicated.
+
+Collection completion is not an equivalent expiry path: external `_execute`
+(nats_communication.py:1280-1315) emits an operation notice when its retained
+external outcome is established. An unavailable remote collection reply may first
+establish an uncertain result. `_reconcile_collection_outcome` (1548 onward) later
+uses exact durable StorageManager outcome readback when `read_operation_outcome`
+requests it (1345-1353); connected pending-outcome reconciliation is control-
+scoped, and Storage refresh separately reads saved owner state. No push from the
+remote transfer's eventual physical completion is established here. The observed
+eventual archived GUI outcome may have followed either path; no broad StorageManager
+defect or automatic reconciliation pass is inferred.
+
+#### Synchronization rejection after inactivity
+
+`assess_cross_clock_exchanges` (synchronization.py:354-474) distinguishes a valid
+new measurement from refinement of the existing joint affine offset/rate polygon.
+At 415, `_constrain_clock_estimate` intersects the new interval with the propagated
+old polygon. Empty intersection and no qualifying independent pending point produce
+`isolated_or_unconfirmed_change` (417-429); the old fit/mapping is retained. Current
+quality includes the rejected observation rather than hiding it (446-465).
+Mapping replacement requires accepted refinement (440); low uncertainty alone
+cannot renew an old mapping. Age must also be below max_mapping_age_s (451).
+
+Using the supplied sequence-2 mapping/uncertainty/rate bounds and all three actual
+sequence-3 exchanges, a standalone read-only numerical probe called production
+`clock_exchange_interval`, `project_clock_interval` and the polygon intersection.
+With 1 ns resolution for each clock, the new interval at local 1214094.735136473 is
+`[696.1521137539279, 696.1546393489217]` Session seconds. An **outer rectangle**
+containing the previous fit projects no wider than
+`[696.1429822326471, 696.1473609257476]`. Even this relaxed historical superset
+is disjoint by at least **4.752828 ms**. Its intersection is empty for assumed
+clock resolutions of zero, 1 ns and 1 microsecond. At 1 ns the reproduced applied
+uncertainty is **0.009467769724324171 s**, exactly the reported value. The required
+rate even from the highest possible old offset is at least **1.0000564738**,
+outside the retained upper rate **1.0000326484**, although inside the configured
+global `[0.999, 1.001]` envelope. RTTs are 2.766428, 2.522366 and 2.799795 ms.
+
+The old mapping is approximately **199.499680 s** old against max age 20 s, giving
+zero remaining validity despite uncertainty below 0.5 s. The narrowed historical
+fit explains rejection; configured broad future drift bounds do not automatically
+replace an inconsistent historical estimate. This is consistent with D379's
+accepted isolated-anomaly resistance and independent sustained-change evidence,
+not demonstrated D464 demand-retirement failure. The estimator methods are
+unchanged by commit 2c94f07: its synchronization.py diff adds only the private
+deadline-bound helper and numerical imports. Inactivity permits a longer gap in
+observations and can expose the existing estimator behavior; it does not add a
+new rejection predicate. Scientific failure cleanup retires matching measurement
+demand but does not alter the estimator's polygon or pending observations.
+
+This is not exact full-state replay: sequence-1/2 raw exchanges, actual clock
+resolutions, joint polygon vertices and pending-estimate state were not supplied.
+The 1 ns choice is an explicit sensitivity assumption (its match is corroboration,
+not newly observed metadata). The outer-bound argument proves inconsistency
+without inventing earlier measurements; it does not prove hardware rate, clock
+continuity or cause of a clock change. The camera fault is not established as causal.
+
+Existing explicit fresh assessment/resynchronize can obtain another independent
+batch; 418-426 already permit supported sustained-change refinement. The actual
+next batch and its outcome were not supplied, so recovery on this deployment is
+unverified. No automatic retry, reset, widening or estimator change is justified
+by these observations. A requirement that one inconsistent fresh batch must admit
+acquisition would need LLC reconciliation with D379. This observation does not
+itself prevent independent closure of the bounded D464 demand implementation;
+the outstanding independent audit must examine that conclusion.
+
+#### Reported D464 legacy failures, not passing regression evidence
+
+The retained developer report identifies twelve selected failures: four
+LocalActivationFailureTests plus one participation test lacked confirmed Controller
+claim setup; two preflight plus three sustained tests failed mandatory Ingestor
+readiness initialization. These ten are missing intended regression coverage,
+with representative unchanged-baseline reproductions already recorded, not ten
+new D464 defects. They were not rerun or repaired here. The buffered-remapping
+test (test_distributed_synchronization.py:633-653) demands acceptance after a forced
+node-only clock jump; baseline adaptive protection rejects it. The rejected-Stop
+test (910 onward) expects periodic idle work and treats a transient read as reserving
+a durable conflicting Stop identity; those expectations are superseded by D464 and
+D457 respectively. No confirmed new D464 production regression follows from this
+source review. A separate auditor must retain these limitations rather than count
+unreached assertions as passes. D465's distinct five baseline model failures remain
+separate from this twelve-test inventory.
+
+### Exact bounded audit and correction handoffs
+
+**Independent audit handoff - D464/D466:** Use a separate Codex context that did not
+implement these changes. Read AGENTS.md, architecture_chat_workflow.md, D395,
+379-381, 456-457, 464 and 466, this evidence record and implementation reports.
+Verify HEAD and working tree; audit `35eb14f0d87548bbe4c9dcd8413a7f4e7a2e96e7`
+(or explicitly identify later deltas) against the pre-D464 implementation, reporting
+separate D464 and D466 conclusions. Examine participant demand and bound units,
+outward rounding and configured assumptions; original mapping/deadline retention;
+fresh admission and rejection versus uncertainty; complete positive proof coverage;
+fatal precedence, all three cleanup entry points and partial multi-node cleanup;
+late/duplicate/invalid evidence, immutable terminal outcomes and next-Experiment
+isolation; independent preservation, native ACK, Normal Stop/Release and consumer
+retirement. Review the twelve reported legacy failures against their actual setup/
+expectation boundaries; do not repair tests to obtain a pass. Treat the December 8
+estimator rejection as recorded evidence: determine whether it contradicts demand
+scope, not automatically a demand defect. Reuse accepted ICC evidence without
+repeating its successful suites; execute only targeted independent checks needed
+for substantive questions. No live deployment, agents, edits, commits or closure.
+Return severity/file/line/reproduction evidence, PASS/FAIL/INCONCLUSIVE per invariant,
+limitations and closure recommendation to ICC. ICC acceptance must precede closure.
+
+**Other independent audit handoff:** ICC first identifies the independently validated
+final targets for payload/result-selection, D460/D462/D463 and any completed
+Storage/GUI package. A different context audits each coherent shared boundary,
+including exact/conflicting retries, current ownership, reconstruction/takeover,
+saved versus live parameters, file-access/provenance and immutable scientific
+history. Preserve original failed checks and corrected diagnostics. Packages with
+only developer evidence require targeted ICC validation first, not a premature
+audit or another generic suite. Do not rerun closed D445/D446/D456-D459 scopes
+without concrete impact.
+
+**D461 handoff to ICC (December 9 implementation update):** The explicitly accepted
+clarification is synchronized and the bounded frontend correction is developer
+implemented. See the [developer report](gui_design_notes.md#decision-461-live-passive-observation-developer-implementation),
+including the obsolete-selector regression limitation. Independently verify one controlling and at least two actual
+View Only browsers, takeover/revocation, authoritative completion, reconnect,
+coalesced in-flight readback, event-driven outcomes and zero idle observer polling.
+Control-only readiness and continuations remain fenced. No Controller notification
+fix, collection architecture change or new monitoring mechanism is justified.
+
+**Estimator disposition handoff:** No production defect or threshold correction
+is established. Existing explicit reassessment/resynchronize can gather the
+independent evidence required by the accepted sustained-change contract; actual
+next-batch recovery is not established by the supplied sequence. If the desired
+contract is that one fresh but historically inconsistent batch must authorize
+acquisition, LLC must reconcile that with D379's isolated-anomaly resistance.
+Do not add retries, discard history or widen thresholds in a correction without
+accepted scope. Exact historical replay needs the prior polygon/pending state or
+original earlier exchanges and clock-resolution metadata, not new live tests.
+
 **Decision 459 software slice CLOSED (November 29, 2026):** Implementation, ICC
 independent validation and Codex independent re-audit PASS at
 `6dba3af1e79857cbd2cb0bbdad1276742702e183`, after the configured-root/installer and
@@ -396,7 +717,10 @@ remain future architecture work. Existing Evidence Archive behavior is unchanged
 
 # M011 - Phase 14 / Slice 23 StorageManager Artifact Retrieval
 
-**Status:** Open - pending real Jetson/SSH-SFTP deployment validation
+**Status:** COMPLETE within the demonstrated remote-retrieval scope, December 8,
+2026. Existing software validation/audits plus the reported physical Jetson-to-Ubuntu
+transfer and matching original/collected SHA-256 satisfy the remaining success-path
+deployment prerequisite; see the [closure evidence and limits](validated_workflows.md#m011-bounded-physical-retrieval-closure).
 
 ## Goal
 
@@ -407,12 +731,13 @@ independent attempts, temporary-file promotion, and per-artifact/aggregate outco
 
 ## Implementation progress
 
-SSH/SFTP pull retrieval, deployment-local endpoint configuration, and explicit
-Controller collection are implemented with mock-backed automated tests. W032
-records software retrieval/handoff regression coverage and independent manual
-IPython validation of the Slice 24 collection/verification path. M011 remains
-open pending deployment validation against the real Jetson/SSH-SFTP environment;
-software validation does not establish real SSH/SFTP deployment behavior.
+SSH/SFTP pull retrieval, deployment-local endpoint configuration and explicit
+Controller collection have existing software validation/audit evidence in
+W032/W058 and Q034 Slice 2. The prior pending physical boundary was exercised on
+December 8: a 2,623,821,688-byte finalized artifact was collected without changing
+the original and with exact SHA-256 agreement. The initial missing response remained
+truthfully unconfirmed while transfer continued. This is not full Storage GUI,
+exhaustive SSH-failure or restart qualification; Q022/Q034/G5/M015 remain separate.
 
 ## Boundaries
 
@@ -420,9 +745,10 @@ Authoritative local files remain unchanged. Artifact bytes do not pass through
 NATS or Ingestor. No retry/replay, resumable transfer, checksum verification,
 cleanup/retention policy, restart recovery, or export is included. Decision 303
 prevents later global processing failure from retroactively changing a completed
-Session. Required pre-completion persistence remains unchanged; Q019's final
-archive consumption coordination remains open. No real SSH/SFTP deployment
-validation is claimed.
+Session. Required pre-completion persistence remains unchanged. The older Q019
+consumption-coordination blocker is resolved within its W050/W060 software scope.
+The reported December 8 success path does not validate all failure, crash or
+resumable-transfer behavior. No new audit was performed for this documentation closure.
 
 ---
 

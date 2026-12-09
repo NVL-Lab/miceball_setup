@@ -316,7 +316,7 @@ async function refresh() {
     // Apply confirmed ownership before any awaited reconciliation/inventory work.
     controls();
     let completedNavigation = null;
-    await reconcilePending();
+    await reconcilePending(true);
     // A completed outcome may arrive between two state reads. Wait for matching
     // authoritative state instead of losing the navigation on that interleaving.
     for (const entry of outcomes.filter(entry => entry.navigationPending && serviceActions.isControlling())) {
@@ -349,8 +349,7 @@ async function refresh() {
   }
   finally {
     refreshing = false; controls(); schedulePending();
-    if (refreshAgain && socket?.readyState === WebSocket.OPEN
-        && (serviceActions.isControlling() || connection !== socket || !confirmed)) {
+    if (refreshAgain && socket?.readyState === WebSocket.OPEN) {
       refreshAgain = false; queueMicrotask(refresh);
     } else refreshAgain = false;
   }
@@ -376,19 +375,27 @@ async function readExperimentClock(snapshot) {
   } catch (error) { state.experimentClock = null; }
   finally { clockRequest = null; }
 }
-let pendingRead = false;
+let pendingRead = null;
 const pendingOutcomes = () => outcomes.filter(entry => entry.controllerCommand && entry.request_id && entry.instance_id === current()?.instance_id && ['pending', 'uncertain'].includes(entry.status));
-async function reconcilePending() {
-  if (pendingRead || !serviceActions.isControlling()) return false;
+async function reconcilePending(observe = false) {
+  // A notice arriving during a control-generation change must reconcile after
+  // the older read, not inherit its discarded result or start concurrent reads.
+  if (pendingRead) {
+    if (!observe) return false;
+    await pendingRead;
+  }
+  if (!confirmed || !observe && !serviceActions.isControlling()) return false;
   const connection = socket, instance = current().instance_id, generation = current().control.generation;
+  const controlling = serviceActions.isControlling();
   const applicable = () => confirmed && socket === connection && current()?.instance_id === instance
-    && current()?.control?.controlling && current().control.generation === generation;
-  pendingRead = true;
+    && (observe || serviceActions.isControlling()) && current().control.generation === generation;
+  let finish;
+  pendingRead = new Promise(resolve => { finish = resolve; });
   let resolved = false;
   try {
     for (const entry of pendingOutcomes()) {
       if (!applicable()) break;
-      entry.reconcileUntil ??= performance.now() + 30000;
+      if (controlling) entry.reconcileUntil ??= performance.now() + 30000;
       const result = requireResult(await request('read_operation_outcome', {target_request_id: entry.request_id, instance_id: entry.instance_id}));
       if (!applicable()) break;
       if (entry.operation === 'collect_saved_session_artifacts_remote') {
@@ -414,10 +421,11 @@ async function reconcilePending() {
         error: result.result ? result.result.error || '' : result.status === 'unknown'
           ? 'No matching outcome is available from the current Controller.' : entry.error});
       resolved ||= !['pending', 'uncertain'].includes(entry.status);
-      if (entry.status === 'succeeded' && ['launch_session', 'start_launched_experiment'].includes(entry.operation)) entry.navigationPending = true;
+      if (controlling && serviceActions.isControlling() && entry.status === 'succeeded'
+          && ['launch_session', 'start_launched_experiment'].includes(entry.operation)) entry.navigationPending = true;
     }
   } catch (error) { /* Unconfirmed outcomes remain available for later explicit reconciliation. */ }
-  finally { pendingRead = false; schedulePending(); }
+  finally { pendingRead = null; finish(); schedulePending(); }
   return resolved;
 }
 function schedulePending() {
@@ -825,10 +833,7 @@ function connect() {
         $('#connection-state').textContent = `${snapshot.controller_id} · ${control.controlling ? 'Controlling' : 'View Only · last-known state'}`;
         if (gained) readinessAfterTakeover = true;
       }
-      if (!serviceActions.isControlling()) return;
-      if (notice.kind === 'operation' && pendingOutcomes().some(entry => entry.request_id === notice.request_id)) {
-        reconcilePending().then(resolved => { if (resolved && serviceActions.isControlling()) refresh(); });
-      } else refresh();
+      refresh();
       return;
     }
     const pending = waiting.get(message.id);

@@ -1,5 +1,12 @@
 # Open Architectural Questions
 
+**December 8, 2026 consolidation:** The [current status matrix](framework_milestones.md#december-8-2026---consolidated-status-and-next-work)
+and [evidence record](validated_workflows.md#december-8-2026---consolidated-icc-and-physical-deployment-evidence)
+qualify older pending labels. D464 principal ICC software validation and D466
+corrected 232/232 validation are complete; their independent audit is outstanding.
+M011's bounded physical retrieval prerequisite is complete, not broad Q022/Q034/G5
+closure. G2 and Phase 16 remain CLOSED. No new architectural decision is recorded.
+
 **Current-status qualification (November 23, 2026):** Phase 16 operational
 software scope is CLOSED; Q022, Q024, M015 and broader G5 remain OPEN. The Q025
 update and roadmap below reflect this status; older slice-closure statements retain
@@ -101,7 +108,10 @@ Additional questions:
 ## Q006: What is the detailed drift and timing-uncertainty representation?
 
 Decision 464 adds accepted activity-scoped periodic synchronization; its bounded
-developer implementation is present, with independent verification pending. This does not reopen
+implementation and principal ICC validation are present, with separate audit
+pending. The December 8 valid-measurement rejection is explained by inconsistent
+historical fit and an expired applied mapping, not established demand-retirement
+failure; see the code-map investigation and exact-replay limitations. This does not reopen
 completed adaptive estimation or offline reconstruction, or close broader Q006.
 Its accepted minimal-demand clarification prohibits activity-discovery polling.
 The accepted final-in-flight clarification permits retirement at conservative
@@ -868,9 +878,21 @@ streaming, and a generic workflow engine remain outside the initial accepted sco
 
 ## Q031: How is GUI service-status freshness established?
 
+**December 8 disposition:** ICC idle/readiness/takeover and one-hour software
+evidence are recorded. The two-browser reproduction locates stale View Only state
+at connected.js's controlling-only notice readback guard; autonomous Controller
+completion does notify after mutation. Recorded D461 explicitly suppresses that
+readback, whereas the newly requested live observer behavior requires it. The
+explicitly accepted Decision 461 December 9 clarification now qualifies that clause;
+ICC subsequently authorized the bounded frontend correction, now developer
+implemented. Independent validation and audit remain pending. Do not add polling.
+Q031/D461 remain open for this boundary and remaining independent verification,
+not for redoing successful idle measurements.
+
 **Accepted qualification (Decision 461; developer implementation, independent verification pending):** Configurable
 readiness defaults to 60 seconds. View Only retrieves authoritative Controller
-state once at connection, displays it as last known and permits explicit reads,
+state at connection, displays it as last known and permits explicit reads and,
+under the December 9 clarification, bounded relevant-notice-triggered reads,
 but performs no automatic Controller polling, periodic readiness checks or
 scientific/lifecycle operations. Successful takeover obtains fresh state/readiness;
 control loss stops controlling-GUI periodic communication. Existing safety and
@@ -878,13 +900,17 @@ immediate operational checks remain authoritative. No shared monitoring cache or
 multi-client polling coordination is authorized. The final accepted Decision 461
 clarification authorizes transient Core NATS Controller invalidations, existing
 WebSocket delivery and selective authoritative readback. The same readiness cycle
-recovers missed notifications; bounded pending-operation reconciliation is not a
+recovers missed notifications for the controlling GUI only. Observers may remain
+stale after missed notices until another relevant notice, reconnect or explicit
+refresh. Event-triggered outcome readback is independent of control; scheduled
+reconciliation/continuations remain control-only. Bounded reconciliation is not a
 general monitoring timer. Q031/Q032 and broader verification obligations remain open.
 
-**Status:** OPEN for implementation and validation; architecture RESOLVED by
+**Status:** OPEN for remaining integration/verification; the existing service-
+freshness architecture is RESOLVED by
 [Decision 441](architecture_decisions.md#decision-441-gui-service-status-freshness-reuses-authoritative-readiness-evidence-without-new-monitoring-authority),
 supplementing Decisions 284, 328, 414 and 425. Unit 1 remains CLOSED within its
-accepted software scope; Unit 2 is not implemented, validated or audited here.
+accepted software scope; Unit 2 is implemented but not independently closed here.
 
 Installed membership remains visible even offline, using node-owned declarations
 without a GUI registry. Controller confirms launch readiness independently;
@@ -1374,11 +1400,13 @@ Architectural discussion must address:
   framework evolves; whether the mechanism belongs in an administrative CLI,
   installer maintenance interface or another dedicated interface.
 
-Historical accumulation and excessive historical delivery/recovery remain under
-LLC discussion, with implementation corrections awaiting instructions. Clean
-startup and short healthy idle windows were demonstrated, not long-duration
-stability. Q022 and broader recovery/deployment work remain OPEN; Decision 453
-implementation remains deferred. G2 and Phase 16 remain CLOSED.
+Historical delivery/temporary-recovery accumulation is qualified by implemented,
+independently validated and audited D456-D457; it is not an unresolved prerequisite
+for inventing a reset mechanism. December 8 adds a continuous one-hour Windows
+idle observation, not physical long-duration certification. Q022 and broader
+recovery/deployment work remain OPEN; Decision 453 remains intentionally deferred.
+G2 and Phase 16 remain CLOSED. Q035's destructive reset semantics still require
+their own architectural discussion and acceptance.
 
 ---
 
@@ -1534,7 +1562,8 @@ The bounded Controller authorization-retention/reconciliation correction now reu
 existing deadline/proof and scoped diagnostic mechanisms; preserve confirmed failure,
 participant completion, cleanup uncertainty, durable evidence and Release checks.
 This does not expand or reopen Q013's prior G4 software closure or change Decision
-458's completed software scope; Decision 466 independently awaits validation/audit.
+458's completed software scope; Decision 466 passed corrected ICC validation
+232/232 and awaits separate audit, not another full ICC validation round.
 
 **Accepted final clarification (Decision 466):** The cleanup-only question is now
 settled. Unconfirmed execution with confirmed cleanup of all affected participants
@@ -2337,6 +2366,12 @@ G4-A, G4 and Q013 remain OPEN.
 
 ## Q014: What is the receiver-side Ingestor validation model?
 
+**Resolved/superseded sub-scope:** Decisions 456-457 remove permanent intake
+auditing and historical broker verification; their bounded software scope is
+closed. Earlier ingest-audit questions below are historical, not authorization
+to recreate an audit subsystem. Broader domain validation and schema obligations
+remain open independently of those retired mechanisms.
+
 ### Why this matters
 
 Sender-side robustness now preserves evidence before handoff, while Decisions 219-231 assign Ingestor runtime evidence intake, intake validation, ingest audit, temporary runtime retention, and persistent runtime-evidence compilation. The detailed receiver-side validation model remains separate. The Ingestor may eventually need to detect malformed envelopes or messages, missing timing, duplicated evidence presentation, or incomplete sessions.
@@ -2501,8 +2536,8 @@ They do not decide Controller restart or repeated-action execution, so Q016 rema
 ## Q018: Synchronization observation, drift estimation, and mapping refinement model
 
 Decision 464 qualifies Session-wide periodic assessment with activity-scoped
-measurement and idle-expiry/readiness separation. Bounded developer implementation
-is present; independent validation and audit remain pending. Existing software closure
+measurement and idle-expiry/readiness separation. Bounded implementation and
+principal ICC validation are present; separate audit remains pending. Existing software closure
 evidence and broader Q018 deployment obligations are unchanged.
 The accepted simplified demand contract supersedes the earlier elaborate
 completion-notification proposal. The accepted final-in-flight clarification
@@ -2510,7 +2545,8 @@ resolves the earlier scope blocker: conservative local-deadline crossing suffice
 for periodic measurement retirement, independently of acquisition completion and
 downstream obligations. Decision 395 separately requires operation-initiation
 deadline enforcement and preservation of valid late observations with truthful
-timestamps. Decision 395 implementation and both independent verification scopes remain pending;
+timestamps. Decision 395 operation-level implementation and verification remain
+pending; Decision 464 awaits separate audit after the recorded ICC validation;
 no grace periods, activity polling or completion acknowledgments are authorized.
 
 **Status:** OPEN - Decisions 379-381 resolve the minimum distributed scientific
@@ -2976,8 +3012,10 @@ Controller initiation and StorageManager retrieval ownership are settled by
 Decision 240; Slice 22 implements information handoff only, not byte collection.
 Decisions 248-260 define the single-file global copy, manifest-identity destination,
 successful transfer/closure/promotion, and unchanged local ownership. Implementation
-has software coverage in W032; real Jetson/SSH-SFTP deployment validation remains
-pending (M011 open). These ownership and v1 success questions are no longer open.
+has software validation/audit coverage in W032/W058 and Q034 Slice 2; the December 8
+physical Jetson-to-Ubuntu collection and matching SHA-256 complete M011's bounded
+success-path prerequisite. These ownership and v1 success questions are no longer
+open; extended formats, deeper verification and broader policies below remain.
 Decisions 261-270 settle StorageManager light-verification ownership and the first
 contract for the current LocalStorageManager HDF5 layout. This architecture is
 implemented and software-validated (M012 complete, W032); it does not redefine
@@ -2992,7 +3030,9 @@ Decisions 431 and 434 accept explicit deletion of original AcquisitionNode
 scientific artifacts selected by Experiment or entire Session,
 with LocalStorageManager execution and separate conditional post-collection versus
 manual paths. StorageManager still cannot delete transfer sources. Exact identity,
-authorization, local safety and durable-outcome contracts remain Q034; this does
+authorization, local safety and durable-outcome architecture is settled in Decisions
+432-434, with Q034 Slices 1/2 software CLOSED; remaining GUI/integration verification
+stays in Q034. This does
 not authorize deletion of global copies or permanent archives, or automatic cleanup.
 What further retention or deletion policies separate local and global copies?
 What future cleanup policy applies to local and global copies?
@@ -3048,12 +3088,13 @@ implementation and regression checks do not independently validate it. Decision 
 unclosed; synchronization-demand behavior and the separate preservation-response
 failure are not reclassified as the cause of this Controller limitation.
 Decision 466's accepted final clarification resolves cleanup-only termination and
-post-terminal evidence handling. The Controller correction awaits independent
-validation and audit; Decision 464 is not closed.
+post-terminal evidence handling. The Controller correction passed ICC corrected
+232/232 checks and awaits separate audit; Decision 464 is not closed.
 
-Decision 464's accepted activity-scoped synchronization correction has bounded
-developer implementation and awaits independent validation/audit, including idle-to-Experiment
-admission, participant scope, autonomous completion and closeout. It changes no
+Decision 464's accepted activity-scoped synchronization correction has implementation
+and principal independent software validation covering idle-to-Experiment admission,
+participant scope, autonomous completion and closeout; audit remains pending.
+The after-idle estimator rejection is separately documented. It changes no
 synchronization defaults or installer configuration. Q022 remains OPEN; G2 and
 Phase 16 remain CLOSED within their existing validated scopes.
 The minimal-demand clarification retains initial/fresh admission and pending

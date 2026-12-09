@@ -1,5 +1,14 @@
 # Installation And Deployment
 
+**December 8, 2026 reported deployment evidence:** Ubuntu/Jetson at
+`35eb14f0d87548bbe4c9dcd8413a7f4e7a2e96e7` exercised sequential Sessions,
+autonomous scientific finalization, large remote collection with matching SHA-256
+and native stream retirement. See the [exact evidence and qualifications](validated_workflows.md#december-8-2026---consolidated-icc-and-physical-deployment-evidence).
+This is not an instruction to restart/reset the operational deployment. The
+physical one-hour idle run was not performed; the separate one-hour ICC run was on
+Windows. GUI live View Only expectations and the after-idle estimator rejection
+remain recorded issues, not authorization for polling or threshold changes.
+
 **Communication payload correction (implementation; independent verification pending):**
 Owner-verified preservation/closeout confirmations and current synchronization status
 no longer return complete scientific histories. Saved-Session lists use summaries;

@@ -1,5 +1,13 @@
 # Code Map
 
+## December 8 source investigations (not independent audits)
+
+See the [consolidated source assessment, findings and limits](framework_milestones.md#gui-and-synchronization-source-assessment)
+for Controller notification, backend/browser readback, estimator rejection and
+legacy-test findings at `35eb14f0d87548bbe4c9dcd8413a7f4e7a2e96e7`.
+No production functions or tests changed during that assessment; reported evidence
+and independent audit obligations remain separately attributed.
+
 ## Parameters ownership correction (Decision 465; developer implementation)
 
 One root-owned `state.parameterWorkspace` contains current per-occurrence
@@ -68,11 +76,18 @@ reports complete positive-proof coverage, not inactive identity or cleanup alone
 The existing expiry consumer ACKs after valid processing independently of Ingestor
 durable acceptance; native delivery and Release safeguards are unchanged. No new
 registry, public API, protocol or GUI production change is introduced. Independent
-validation/audit and Decision 464 closure remain pending.
+ICC corrected validation passed 232/232 checks as reported December 8; separate
+audit and Decision 464/466 closure remain pending. See the consolidated evidence
+record; developer counts are not added to independent counts.
 
 - `tests/test_activity_scoped_synchronization.py:UnconfirmedActivationTests`: Exercises lost activation replies, proof reconciliation, cleanup uncertainty, delayed evidence, scientific failure and preservation/Release over isolated authenticated JetStream with simulated devices.
 
 ## Activity-scoped synchronization (Decision 464; developer implementation, independent verification pending)
+
+ICC principal independent software validation is now recorded in the December 8
+evidence section (including original C 13/14 and its D466 correction). Separate
+audit remains pending; physical clock assumptions and the estimator rejection
+above are not automatically qualified by configured-envelope checks.
 
 `NatsSynchronizationManagerCommunication` reuses its existing timing task for
 bounded participant measurement intervals and independent pending publication.
@@ -243,11 +258,17 @@ interfaces. Q034 remains open pending independent verification and deployment.
 ## GUI communication/destination correction (Decision 461; developer work, independent verification pending)
 
 Accepted behavior: controlling-GUI readiness defaults to 60 seconds; View Only has
-one initial authoritative read and explicit user reads, without automatic polling
+connection readback, explicit user reads and (December 9 clarification and bounded
+developer correction) relevant-notice readback, without automatic polling
 or service checks; takeover refreshes state/readiness and control loss stops
 controlling periodic communication. Remove Session-level error-destination input
 while retaining node installation destinations, writability checks and existing
 failure preservation. No independent validation/audit or closure is claimed.
+
+The [December 9 focused assessment](gui_design_notes.md#decision-461-live-passive-observation-assessment-december-9-2026)
+identifies the corrected frontend notice, queued-readback and outcome-display
+guards. Existing backend forwarding/read authority is sufficient. Developer
+verification does not replace pending ICC validation and independent audit.
 
 - `Controller._notify_gui_change`: Signals an established authoritative change to the existing external receiver without retaining notification history.
 - `NatsExternalSessionLaunchReceiver._notify_change`: Publishes minimal transient invalidations on Core NATS `controller_updates.<controller>.<client>`.
@@ -256,12 +277,13 @@ failure preservation. No independent validation/audit or closure is claimed.
 - `backend.transport` / `subscribe_changes`: Establish the existing connection and a single transient subscription before authoritative browser readback, retrying failed subscription establishment on later requests.
 - `NatsCommunicationBoundary._resume_acquisition_publication`: Preserves existing acquisition publication wakeup and optionally informs the GUI backend of SDK reconnection.
 - `connected.refresh`: Reconstructs authoritative state on connection, explicit reads, relevant notifications and the controlling readiness cycle, preserving selective Protocol retrieval.
-- `connected.reconcilePending` / `schedulePending`: Reconcile specific outstanding outcomes within a bounded window, stopping on resolution or control loss.
+- `connected.reconcilePending` / `schedulePending`: Serialize event-triggered read-only outcomes for either control mode while retaining control-only bounded scheduling and navigation intent.
 - `connected.pendingOutcomes`: Selects unresolved current-instance requests from existing Activity History without creating a second outcome store.
 - `serviceActions.isControlling` / `reconcile`: Gate automatic Services work by current control and reuse authoritative refresh in the existing readiness cycle.
 - `connected.readExperimentClock` / `changedExperiment`: Obtain a Session-time snapshot for a new/reconnected active Experiment estimate.
 - `scientific-views.renderExperimentClock`: Interpolates estimated elapsed/remaining time locally without scientific transitions or network requests.
 - `services-view.scheduleServicesRefresh` / `startServicesRefresh`: Maintain the single configurable controlling readiness/reconciliation schedule, defaulting to 60 seconds.
+- `LiveObservationTests.test_observers_follow_lifecycle_without_control_or_idle_requests`: Exercises actual browsers, isolated authenticated NATS and production owners for passive observation, authority, coalescing, idle communication and lifecycle independence.
 - `SessionConfig.error_evidence_location`: Optional historical roundtrip field; new Sessions need no destination and omit the absent field.
 
 ## Active Protocol reconstruction (Decision 460; implementation, independent verification pending)
@@ -3465,7 +3487,12 @@ two-stage persistence and durable handoff integration; those changes are not
 implemented. Slice 27 adds known-Session restart reconstruction without modifying
 this compiler; diagnostics compilation and application-wide restart remain deferred.
 
-## Phase 14 / Slice 23 Integration - Pending Real Deployment Validation
+## Phase 14 / Slice 23 Integration - Bounded Retrieval Complete
+
+M011's pending physical success-path prerequisite was met by the reported December 8
+Jetson-to-Ubuntu transfer with exact SHA-256 agreement. Existing W032/W058/Q034
+software validation and audits retain their scopes; see
+[bounded closure](validated_workflows.md#m011-bounded-physical-retrieval-closure).
 
 - Controller.collect_session_artifacts(): Explicitly initiates collection after the Session ends, compiles the existing handoff, and returns aggregate results in ControllerCommandResult.details without changing Session lifecycle or persistent Session products.
 - Controller.collect_session_artifacts_with_evidence(): Requires a stopping Session and stopped acquisition runtime, guards active collection/publication against overlapping collection or finalization, and releases the guard on success, failure, or cancellation without translating evidence or changing lifecycle.
@@ -3478,8 +3505,8 @@ Paramiko uses trusted known-hosts and explicit keys or existing agent/local keys
 No endpoint configuration is added to portable evidence. External manifests are
 consumed as supplied; no new external acquisition/registration workflow is introduced.
 Promotion requires hard-link support in the global destination filesystem; lack of
-support is a retrieval failure, not an overwrite fallback. M011 remains open
-pending real Jetson/SSH-SFTP deployment validation; W032 records software coverage.
+support is a retrieval failure, not an overwrite fallback. This closure does not
+establish complete Q034/Storage GUI, interruption or crash-recovery validation.
 
 ## Phase 14 / Slice 24 Responsibility - Completed
 

@@ -7174,6 +7174,205 @@ G2 and Phase 16 retain their previously closed scopes; Decision 453 remains defe
 
 ---
 
+# December 8, 2026 - Consolidated ICC and physical deployment evidence
+
+**Attribution and scope:** Recorded from ICC's December 8 consolidation handoff,
+not newly performed independent validation or audit by the documenting Codex chat.
+Physical deployment and the inspected clean checkout were
+`35eb14f0d87548bbe4c9dcd8413a7f4e7a2e96e7`. Separate ICC software results below
+retain their own reported scopes; no unreported audit target is inferred.
+No deployment changes, service restarts or new scientific hardware tests accompanied
+this record. See the [current status and audit handoffs](framework_milestones.md#december-8-2026---consolidated-status-and-next-work).
+
+## Decisions 464 and 466 - Independent software evidence, audit outstanding
+
+Decision 464 ICC results: Block A **17/17 PASS**, B **31/31 PASS**, original C
+**13/14 PASS**, D **33/33 PASS**, E **26/26 PASS**. The original C failure exposed
+the Controller's lost-activation-confirmation defect; Decision 466 corrected it
+and ICC independently revalidated the affected boundary. Do not retrospectively
+replace original C with an unqualified green result or add overlapping checks.
+
+Coverage includes idle suspension, fresh preactivation synchronization, alternating
+and simultaneous participants, autonomous and confirmed early demand retirement,
+conservative per-node bounds, pending evidence publication independent of demand,
+exact-content recovery, scientific preservation, Normal Stop and Release.
+Mathematical bounds establish correctness under configured clock assumptions,
+not that deployed hardware satisfies those assumptions. Physical observations
+separately found no periodic cross-clock measurement traffic over **30-second and
+90-second idle windows**, fresh preactivation synchronization and active assessments.
+The subsequent estimator rejection is recorded below; it is not evidence that
+measurement-demand retirement failed.
+
+Decision 466 ICC validation: **232/232 corrected checks PASS**. Covered original
+authorization before dispatch; actual execution despite lost activation response;
+confirmed rejection and scientific failure; confirmed versus unresolved cleanup;
+next-Experiment admission; partial multi-node activation/cleanup; delayed, duplicate
+and invalid expiry; immutable terminal outcomes; subsequent-Experiment isolation;
+readable scientific artifacts; Normal Stop, Release and Session consumer retirement.
+
+Preserve the distinct diagnostic history: some ICC assertions inspected the wrong
+evidence location or sampled demand before its conservative bound; a delayed-
+publication diagnostic was interrupted and then reproduced correctly. Those are
+diagnostic corrections, not production fixes. Empty prepared scientific artifacts
+after confirmed activation rejection are not successful acquisition. The original
+production defect remains part of the evidence history. Complete independent audit
+of Decisions 464/466 is still outstanding; neither is closed by this record.
+
+## Decision 461 - Idle stability and remaining browser observation issue
+
+ICC independently established removal of unconditional two-second general state
+polling, passive View Only idle behavior, configurable approximately 60-second
+controlling-GUI readiness retrieval, browser takeover/revocation, browser-independent
+completion and authoritative reconnection readback. In a six-service configuration,
+approximately seven requests and seven replies per minute belonged to the authorized
+controlling readiness cycle, not the former general polling.
+
+One-hour continuous Windows ICC run: Session `ee40abf144564236a592738cd41c450e`,
+running without an active Experiment, both browsers intended to be View Only,
+3,600 seconds and thirteen five-minute checkpoints: **13/13 PASS**.
+
+| Stream | Initial sequence | Final sequence | Retained messages |
+| --- | ---: | ---: | ---: |
+| KV_AUTHORITY | 1 | 1 | 1 |
+| LAB_COMMANDS | 1022 | 1022 | 0 |
+| LAB_COMMAND_RESULTS | 1023 | 1023 | 0 |
+| LAB_EVIDENCE | 310 | 310 | 0 |
+
+No new durable publications, observed recurring application requests, demand,
+pending/ACK-pending/redelivered messages, consumer growth or diagnostic errors;
+observer reconnect counter stayed at eight. Shared Python resident memory decreased
+68.54 to 21.52 MiB, potentially due to OS working-set trimming: not proof of absence
+of leaks. Application observation excluded diagnostic JetStream API and inbox
+traffic, so this is not every broker message. ICC retains
+`icc_idle_1h_20261208_140600.json`; this documentation task did not inspect that file.
+
+Same Session subsequently executed `icc461_after_one_hour_idle`: start
+12669.546999999962 s, completion 12699.546999999962 s, duration 30 s, conservative
+bound 12699.623914652144 s. Activation, participant demand, autonomous completion
+and retirement succeeded without restart. Actual frontend observation was not
+performed for that Experiment. Windows resets between interactive IPython cells
+and their possible event-loop-suspension explanation remain unproven causally.
+
+Later `icc461_final_gui_check` canonically started at 31185.671999999962 s
+(sequence 22) and stopped at 31215.671999999962 s (sequence 23,
+`configured_duration_expired`). Active identity and demand cleared. After continuous
+execution, one browser still showed Running at estimated 133.5 s; another showed
+the previous completed Experiment. A further 60-second diagnostic found no active
+Experiment or demand and no observer-reconnect increase beyond ten. Decision 461
+remains open. The source/actual-browser investigation and the conflict between
+the newly desired live View Only behavior and recorded Decision 461 are in the
+[code map](code_map.md#december-8-source-investigations-not-independent-audits).
+
+**December 9 architecture-only follow-up:** The experimenter explicitly accepted
+Decision 461's live passive observation clarification, qualifying the historical
+initial/explicit-only and no-general-notice-readback restrictions. The
+[focused source assessment](gui_design_notes.md#decision-461-live-passive-observation-assessment-december-9-2026)
+proposes bounded frontend reconciliation, not polling. No correction has been
+implemented or newly validated here. All December 8 evidence, including the
+one-hour idle success, stale-observer reproduction and incomplete browser-harness
+teardown, retains its original scope; this clarification is not a new test result.
+
+**Subsequent December 9 developer correction:** ICC authorized frontend observer
+notice/readback, queued follow-up and outcome-display corrections. The
+[developer report](gui_design_notes.md#decision-461-live-passive-observation-developer-implementation)
+records actual-browser and selected regression evidence separately from independent
+validation, including a preexisting obsolete-selector blocker. The correction is
+not independently validated/audited or closed here. The December 8 one-hour result
+is retained historical evidence, not a new run at the corrected working tree.
+
+## Physical Ubuntu-Jetson deployment
+
+Ubuntu hosted NATS, Controller, SynchronizationManager, Ingestor, StorageManager and
+GUI; Jetson hosted AcquisitionNode with USB camera and local scientific storage.
+Collected copies were on Ubuntu. No production code or synchronization settings
+changed during this deployment round. Services were left available to other users.
+
+| Stream | Initial sequence | Final sequence | Final retained messages |
+| --- | ---: | ---: | ---: |
+| KV_CONTROLLER_AUTHORITY | 1 | 1 | 1 |
+| LAB_COMMANDS | 16 | 730 | 0 |
+| LAB_COMMAND_RESULTS | 16 | 731 | 0 |
+| LAB_EVIDENCE | 18 | 322 | 0 |
+
+The three application streams advanced by **1,733 durable publications**. All
+16 consumers had zero pending, ACK-pending and redelivered messages at final
+inspection; no residual consumer growth and 162 retained broker bytes. This followed
+multiple Sessions, successful/unsuccessful attempts, node shutdown/restart,
+preservation and remote collection. It supports Decisions 456/457 in this physical
+deployment, not every retention-limit configuration or server-version compatibility.
+No physical one-hour idle run was performed; the one-hour run above was Windows ICC.
+
+Session `f6e5d33f2f1e41fd8aedbf8b600413d3`, Experiment `test2`, finalized manifest
+`bcf470a4cce549c38b052a3730a3fcd8`, storage ID
+`e366ad7c1bda48a1beaa8f11a850c36b`: two-minute autonomous acquisition produced
+2,845 persisted `uint8` frames, shape `(2845, 480, 640, 3)`, continuous frame indices,
+finite strictly increasing timestamps, readable sampled images and confirmed expiry.
+The problematic USB camera caused degradation: this is finalization/preservation
+evidence, not a sustained acquisition performance benchmark.
+
+One **2,623,821,688-byte HDF5 artifact** was collected Jetson-to-Ubuntu, retaining
+the original. Original and collected SHA-256 both were
+`e61da98f059e16748c68eeff5a9a3a93100b2d356616cf9399d929a0f7ed3655`.
+The GUI initially reported an unavailable StorageManager response/unconfirmed
+outcome. Transfer continued without a manual collection retry and subsequently
+showed archived successful collection, one reported/verified artifact and originals
+preserved. Automatic versus refresh-triggered GUI reconciliation was not established.
+Initial confirmation uncertainty is not transfer failure. This supports M011's
+bounded physical retrieval closure below, not complete Q034 or Storage GUI closure.
+
+The camera also failed standalone: OpenCV opened it but returned zero successful
+frames while the kernel reported USB errors/reset. After physical reconnection,
+without software/configuration changes, standalone acquisition returned 3,574 frames
+over 120 seconds at approximately 30 Hz, zero failed reads and no intervals over
+50 ms. Three subsequent short framework recordings achieved approximately 30 Hz,
+continuous indices, increasing timestamps and no synchronization-degraded frames.
+No camera correction, recovery policy or acquisition redesign follows from this
+temporary-device evidence.
+
+## CaBMI transport feasibility, not scientific requirements
+
+Earlier sequential four-byte request/reply benchmark: 1,000 measured exchanges per
+condition after warmup. These are retained measurements, not newly executed checks.
+
+| Condition | Mean RTT ms | Median ms | P95 ms | P99 ms | Maximum ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ubuntu local | 0.104 | 0.097 | 0.151 | 0.267 | 0.456 |
+| Ubuntu-Jetson idle | 0.955 | 0.934 | 1.151 | 1.267 | 1.365 |
+| Ubuntu-Jetson acquiring | 1.061 | 1.023 | 1.389 | 1.510 | 1.969 |
+
+December 8 standalone Core NATS Jetson-to-Ubuntu synthetic throughput: approximately
+ten seconds per workload; all 1,400 publications were received.
+
+| Metric | A | B | C |
+| --- | ---: | ---: | ---: |
+| Payload bytes | 4096 | 65536 | 262144 |
+| Target Hz | 100 | 30 | 10 |
+| Published / received | 1000 / 1000 | 300 / 300 | 100 / 100 |
+| Measured Hz | 99.987365 | 30.000760 | 9.999878 |
+| Nominal payload MB/s | 0.4096 | 1.96608 | 2.62144 |
+| P50 arrival interval ms | 10.233738 | 33.337314 | 100.066077 |
+| P95 ms | 10.521378 | 33.729975 | 100.862043 |
+| P99 ms | 10.626249 | 33.878181 | 100.941056 |
+| Maximum ms | 10.942601 | 34.244072 | 101.003190 |
+
+These provisional workloads support bounded visualization/coordination feasibility,
+not accepted CaBMI rates, maximum throughput, one-way latency, sequence-level or
+independent payload integrity, actual algorithm performance, concurrent acquisition/
+compute/storage/visualization performance, or closed-loop deadlines. Q026-Q029 and
+scientific CaBMI integration are not closed by these benchmarks.
+
+## M011 bounded physical retrieval closure
+
+**Previously OPEN solely for real Jetson/SSH-SFTP deployment validation; now
+COMPLETE within the demonstrated retrieval scope.** Existing implemented retrieval,
+independent software validation and audit evidence remain in W032/W058 and Q034
+Slice 2. The December 8 actual Jetson-to-Ubuntu transfer and exact full-file hash
+agreement satisfy the outstanding physical success-path prerequisite. No new audit
+is claimed and no new milestone/workflow identifier is introduced. This does not
+certify exhaustive SSH failures, interrupted transfer, crash recovery, automatic
+GUI reconciliation, arbitrary payload performance, or complete Q022/Q034/G5/M015.
+The earlier M011-pending statements remain historical at their recorded dates.
+
 # Future Workflows
 
 The following workflows are expected to be added as the framework evolves.

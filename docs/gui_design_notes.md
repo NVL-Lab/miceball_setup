@@ -174,14 +174,164 @@ this does not hide old Session originals from the common list or delete history.
 No live byte/rate/ETA values are invented. Independent validation/audit remain pending.
 
 **Decision 461 developer work; independent verification pending:** Default controlling-GUI readiness is
-60 seconds. View Only is passive after its initial authoritative read, with only
-explicit user reads; takeover refreshes state/readiness and loss of control stops
+60 seconds. View Only is passive: initial/explicit reads and, under the accepted
+December 9 clarification (implementation pending), bounded relevant-notice reads;
+takeover refreshes state/readiness and loss of control stops
 controlling periodic communication. Session-level error-destination input is
 removed without replacing installed node destinations or weakening failure
 preservation. Existing source behavior and historical verification remain separate.
 The final accepted clarification authorizes transient Core NATS invalidations,
 existing WebSocket delivery and selective authoritative retrieval, not persistent
 notification history. Estimated Experiment time is presentation only.
+
+## Decision 461 live passive observation assessment (December 9, 2026)
+
+Documentation/source assessment only at `35eb14f0d87548bbe4c9dcd8413a7f4e7a2e96e7`.
+No production/test changes or new runtime verification. The accepted clarification
+does not close Q031 or replace the December 8 evidence and teardown limitation.
+
+| Existing boundary | Confirmed behavior and proposed scope |
+| --- | --- |
+| `connected.js:814-831`, connection/notices | Initial and restored connections already read state. Notice handling rejects other Controller/instance identities, projects newer control, then suppresses observer readback at 828. Permit relevant read-only reconciliation for both modes, retaining context/relevance checks. |
+| `connected.js:224-355`, `refresh` | Serializes reads and selectively restores Protocol, clock, inventory and Activity History. The final queued-follow-up guard at 352-355 drops a notice received during an observer read. Reuse `refreshAgain` coalescing for that bounded follow-up, not a timer or new cache. |
+| `connected.js:380-434`, outcomes | `reconcilePending` currently requires control for reads and result application, while also setting navigation intent. Separate event-triggered read-only reconciliation from control-only scheduling/navigation; retain exact operation/Session/owner validation and connection/instance/generation fencing. Keep `schedulePending` control-only. |
+| `connected-storage.js:283-290`, outcome projection | Activity updates already deduplicate outcome signatures. A control guard also blocks read-only history refresh after a resolved local collection outcome. Include this narrow display guard, retain loading/collection/signature suppression and every transfer/deletion authority check. No new collection outcome notification or producer change. |
+| `connected.js:285-288,435-468,483-620,644-745` | Retain controlling automatic readiness, command authorization, launch/start and Stop/Release continuation fences, expected-size/action admission and scientific execution checks. Event readback must not resume these chains. |
+| `services-view.js:292-306,434-444` | Retain the single controlling readiness interval (default 60 seconds), double ownership checks and existing explicit check behavior; no observer schedule. |
+| `session-context.mjs:86-98` | Retain same-generation, previous-and-current-control gating for automatic Protocol completion navigation; authoritative presentation itself remains read-only. |
+| `backend.py:24-25,116-166`; `Controller.browser_control` | Existing read operations and all-browser notice forwarding already support observation. Subscribe/flush precedes authoritative reads. No backend, Controller, NATS or service change is justified. |
+
+Minimum proposed production scope: the existing `connected.js` reconciliation
+paths and the resolved-outcome display guard in `connected-storage.js`. Reuse
+existing snapshots, pending Activity History, single-flight flags and signatures;
+do not add persistent state, transport messages, helpers with parallel ownership
+or new public interfaces. Keep mutation/continuation checks at their independent
+execution boundaries. Wrong-instance notices remain ignored; relevant notices
+coalesce during an in-flight read. Existing code does not establish a permanent
+notice-ID deduplication cache; do not promise one or add one. Selective retrieval
+and unchanged authoritative state must not issue follow-up commands.
+
+Communication impact: one bounded state/outcome reconciliation per relevant event
+or coalesced burst per observer, with existing context-dependent supplemental reads
+(Protocol, clock, inventory/destinations). No fixed byte count follows from source;
+payload and context vary. Idle observers add zero recurring application reads;
+controller readiness and immediate operational checks remain unchanged. Lost
+transient notices remain an accepted stale-presentation limitation, not a reason
+for periodic observer recovery. Local clock interpolation never proves completion.
+
+Focused developer verification after authorization must use production frontend
+modules in actual browsers, real isolated NATS/Controller/backend and simulated
+scientific input: one controlling browser plus at least two observers. Extend the
+existing `test_connected_browser.py`/`.mjs` infrastructure with a focused workflow;
+avoid rerunning unrelated presentation checks. Cover launch, activation, autonomous
+completion, subsequent Experiment, explicit Stop/failure, termination/Release,
+duplicate/coalesced notices, stale/unrelated identity, a notice during pending
+readback, takeover/revocation, reconnect and an unavailable read. Assert displayed
+authoritative transitions and request counts, not merely socket receipt. Verify
+no observer command/continuation/readiness/synchronization demand, including a
+pending operation resolving after revocation. Observe idle long enough to cross
+the configured readiness interval without automatically repeating the one-hour run.
+
+Extend `test_connected_storage.mjs` only for event-driven outcome/history updates
+after control loss, no transfer/deletion replay and retained signature suppression.
+Existing backend notification/reconnection and takeover tests remain valid:
+`test_transient_notifications_follow_authoritative_changes_not_reads`,
+`test_sdk_reconnection_notifies_existing_browser_without_monitoring`, and
+`test_concurrent_takeovers_fence_new_work_and_explicit_view_only_relinquishes`.
+Inspection found no explicit automated assertion requiring observers to ignore
+general notices; that behavior lacks coverage rather than providing a passing
+regression. Existing View Only mutation-refusal tests must remain unchanged.
+
+No architectural blocker was demonstrated. At this assessment boundary ICC scope
+review was required; authorization was subsequently supplied for the developer
+implementation below. Collection observations do not justify StorageManager changes;
+D464/466 audit, estimator recovery, D465, Q034 and CaBMI remain separate packages.
+
+## Decision 461 live passive observation developer implementation
+
+December 9 bounded correction, starting at
+`35eb14f0d87548bbe4c9dcd8413a7f4e7a2e96e7`, preserving the eight preexisting
+documentation modifications. Only `connected.js` and `connected-storage.js`
+production code changed; no public interface changed.
+
+The existing notice handler retains Controller/instance checks and uses the same
+single-flight state refresh for either control mode. A notice during observer
+readback now retains the existing coalesced follow-up. `reconcilePending(observe)`
+uses its existing in-flight state as a completion promise so event readback waits
+for an older generation's read before reconciling current outcomes. Exact result
+correlation and connection/instance/generation fences remain. Observer reads do
+not arm outcome timers or successful-command navigation. Scheduled reconciliation,
+readiness and launch/start/Stop/Release continuations remain control-only.
+
+Storage's existing outcome-signature transition may refresh read-only history
+after control loss; transfer, deletion, selection and confirmation guards remain
+unchanged. The special notice-to-outcome branch is consolidated into the existing
+refresh/reconcile path, not a second observer mechanism. No framework/backend,
+NATS, persistence, scientific runtime or synchronization change was necessary.
+
+Focused developer verification uses `gui/tests/test_live_observation.py`/`.mjs`
+with production frontend, backend, Controller and real isolated authenticated
+JetStream, simulated camera input and actual headless Edge browsers. It checks
+one controlling browser and two observers, launch/start, repeated autonomous
+Experiments, explicit Stop, scientific failure, Normal Stop and automatic Release;
+same-browser reconnect after an interrupted read, all-GUI absence during autonomous
+completion, held-response/coalesced notice races and a pending launch outcome
+crossing revocation. The latter changes only local uncertainty of an actual
+accepted request; authority and its retrieved outcome remain genuine.
+
+Idle measurement is continuous for 11.5 seconds with the supported readiness
+setting at five seconds (default field separately checked as 60). Both observers,
+including the revoked controller, send zero application requests. The controller
+performs two readiness cycles: ten service reads, two state reads and two timing
+readbacks. `LAB_COMMANDS`, `LAB_COMMAND_RESULTS`, `LAB_EVIDENCE` sequences and the
+seven retained timing-evidence items remain unchanged during that interval.
+This is not another one-hour test or a claim about arbitrary deployed workloads.
+A duplicate burst during a held read produces one current read plus exactly one
+follow-up; wrong Controller/instance notices produce no readback. Whole-workflow
+request totals include deliberate test wire commands and bounded outcome waits,
+not just automatic GUI communication.
+
+The selected Storage browser regression covers `observer-recovered`, `recovered`,
+`mismatched`, `view-only`, `delete-view-only` and `pending`: six scenarios passed
+using existing controlled responses, including post-revocation correlated outcome
+and deduplicated history refresh without another transfer/deletion. This is not
+physical collection validation. Three existing real-backend regressions passed:
+notification emission versus reads, SDK reconnection and concurrent takeover.
+Final actual-browser workflow: one test method PASS in 73.954 seconds with clean
+unittest teardown and no closing-transport exception. Storage: one method PASS
+containing the six selected scenarios. Existing backend regressions: three methods
+PASS. No skips in these executions; repeated developmental runs are not additional
+independent coverage.
+
+Commands (with `PYTHONPATH=src;gui/src`, installed Playwright module and
+`LAB_SYNC_BROWSER_CHANNEL=msedge`):
+
+```text
+python -B -m unittest gui.tests.test_live_observation.LiveObservationTests -v
+python -B -m unittest gui.tests.test_connected_storage.ConnectedStorageTests -v
+python -B -m unittest gui.tests.test_backend.GUIIntegrationTests.test_transient_notifications_follow_authoritative_changes_not_reads gui.tests.test_backend.GUIIntegrationTests.test_sdk_reconnection_notifies_existing_browser_without_monitoring gui.tests.test_backend.GUIIntegrationTests.test_concurrent_takeovers_fence_new_work_and_explicit_view_only_relinquishes -v
+```
+
+Set `MICEBALL_STORAGE_SCENARIOS=observer-recovered,recovered,mismatched,view-only,delete-view-only,pending`
+for the selected Storage run. Environment: Windows, Python 3.12.14, nats-py 2.16.0,
+NATS Server 2.14.3. No hardware/deployed transport validation or independent audit.
+
+The existing missed-notification orchestration regression was attempted but blocked
+by obsolete `[data-setup-parameters]` at `test_session_preparation.mjs:101`; that
+selector is also absent from the baseline production frontend. It is missing
+regression evidence, not a pass, and was not repaired in this scope. New browser
+harness assertions were corrected during development; initial sandbox attempts
+were interrupted, not passed. An initial module invocation also discovered an
+imported fixture class; it was stopped and the import changed to module form to
+prevent unintended test discovery. Earlier browser closure with outstanding replies
+logged backend closing-transport errors; the final harness waits for read replies
+before closure, without changing excluded backend handling. Pre-correction source
+reproduced the stale observer Session snapshot before the production fix.
+
+ICC independent validation and independent audit remain pending. Missed transient
+notices may still leave observers stale until another relevant notice, reconnect or
+explicit refresh. No polling or new recovery mechanism was introduced; D461/Q031
+are not closed by this developer work.
 
 ## Connected preparation and autonomous completion corrections (developer implementation)
 

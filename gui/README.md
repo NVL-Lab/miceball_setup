@@ -123,8 +123,8 @@ source is simulated. Controlled browser scenarios separately exercise uncertain,
 failed, disconnected and View Only presentation paths.
 
 **Decision 461 developer work; independent verification pending:** Readiness defaults to 60 seconds for
-the controlling GUI. View Only performs one connection read plus explicit user
-reads, not automatic polling/readiness checks; takeover requires fresh state and
+the controlling GUI. View Only performs connection and explicit user reads plus
+bounded relevant-notice readback, not automatic polling/readiness checks; takeover requires fresh state and
 readiness, and control loss ends controlling periodic communication. Session-level
 error-destination input is removed, preserving installed node destinations
 and GUI-independent failure preservation. Transient Core NATS notifications on
@@ -132,7 +132,15 @@ and GUI-independent failure preservation. Transient Core NATS notifications on
 generation/holder and applicable request/operation identities, not state snapshots.
 The backend subscribes before initial readback and forwards over the existing
 WebSocket. Controlling browsers reconcile on notices and the readiness cycle;
-View Only receives control invalidations but performs no automatic general reads.
+The original implementation suppressed observer notice readback, as reproduced
+on December 8. **Accepted December 9 Decision 461 clarification, developer
+correction implemented:** both modes make bounded read-only retrievals on relevant
+existing notices. Existing single-flight refresh coalesces follow-ups, and outcome
+reads remain separate from control-only scheduling and continuations.
+Readback cannot resume operations, acquire control or create synchronization demand.
+Missed transient notices may leave observers stale until a relevant notice,
+reconnection or explicit refresh. See the
+[focused assessment](../docs/gui_design_notes.md#decision-461-live-passive-observation-assessment-december-9-2026).
 Specific pending outcomes have bounded targeted reconciliation. Experiment time
 is a locally interpolated estimate, never completion authority. No independent
 validation, audit, deployment performance or closure is claimed.

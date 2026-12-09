@@ -12658,7 +12658,9 @@ not implement control authority or authorize a new lifecycle authority.
 
 **Qualified by Decision 461:** The configurable default is now 60 seconds, not the
 historical 10 seconds below; only the controlling GUI initiates periodic checks.
-View Only is passive except for connection readback and explicit user reads.
+View Only is passive: connection readback, explicit user reads and bounded
+notice-triggered readback under Decision 461's December 9 clarification are allowed;
+periodic observer checks remain prohibited.
 
 **Subsequently supplemented by Decision 425:** Services belongs to the accepted
 six-tab web GUI. Its refresh, independent startup and readiness guarantees below
@@ -13306,7 +13308,8 @@ including Decisions 313, 322, 365, 382 and 407-408.
 ### Browser control identity and authoritative reconnection
 
 **Subsequently qualified by Decision 461:** View Only connections retrieve state
-once, present last-known information and permit explicit reads without automatic
+on connection, present last-known information and permit explicit reads plus
+bounded notice-triggered readback under its December 9 clarification, without automatic
 Controller polling/readiness checks. Successful takeover requires fresh state and
 readiness checks; loss of control ends controlling-GUI periodic communication.
 
@@ -14730,7 +14733,10 @@ Precise file management remains an implementation choice; no migration is author
 current operational recovery state, not complete lifetime history. Permanent
 intake auditing is eliminated; completed-operation recovery detail must be eligible
 for retirement once applicable obligations are resolved. Checkpoint validity,
-safe recovery and necessary integrity checks remain; implementation is pending.
+safe recovery and necessary integrity checks remain. That amendment's bounded
+checkpoint/recovery implementation and independent validation/audit are now CLOSED
+under Decisions 456-457; the earlier pending wording is superseded, not a request
+to repeat full-prefix verification or to qualify physical power-loss recovery.
 
 This records the explicitly user-accepted LLC checkpoint clarification. It
 supplements Decisions 276-280 and 390, preserving Decisions 349, 354, 393, 437 and
@@ -15186,8 +15192,10 @@ or closure is established by this documentation synchronization.
 
 ## Decision 450: StorageManager owns approved Session scientific artifact destinations
 
-**Status:** Accepted; Package A framework implementation present, independent
-validation/audit and Package B GUI implementation pending.
+**Status:** Accepted; framework destination registry/binding and connected GUI
+integration are implemented. Complete independent validation/audit and closure
+remain pending; the December 8 successful collection does not certify every
+destination management, historical access or deletion path.
 
 This records the explicitly user-accepted LLC Session Scientific Storage
 Destinations handoff. It supplements Decisions 250, 298, 376-377, 394, 424,
@@ -15498,8 +15506,9 @@ baselines are unchanged; no graphical installer or NATS provisioning is implemen
 
 ## Decision 454: Device-specific technical batching settings are administrator-adjustable
 
-**Status:** Accepted; documentation synchronized, implementation and independent
-verification pending.
+**Status:** Accepted; adapter classification, administrator editing/readback and
+ordinary-override refusal are implemented, supplemented by Decision 455's durable
+owner update path. Complete independent verification and closure remain pending.
 
 This records the explicitly user-approved LLC clarification of Decisions 370,
 449 and 451. `frames_per_collect` is a device-specific technical parameter for
@@ -16203,9 +16212,64 @@ remain pending; no deployment verification is claimed.
 
 **Status:** Accepted; developer implementation present, independent validation and audit pending.
 
+**December 8 evidence/status update:** ICC idle/readiness/takeover and one-hour
+continuous software observations and post-idle acquisition are recorded in
+[validated workflows](validated_workflows.md#december-8-2026---consolidated-icc-and-physical-deployment-evidence).
+This is partial independent verification, not closure. The desired live View Only
+observation described in the December 8 handoff conflicts with the explicit
+no-general-notice-readback clause below. Source and actual-browser investigation
+locate the suppression in the frontend control guard, not an omitted autonomous
+Controller notification. This historical contract conflict was subsequently resolved
+by the explicitly accepted December 9 clarification below; corrective implementation
+and its independent verification remain pending.
+
 This records the explicitly user-accepted GUI communication and error-destination
 clarification. It qualifies Decisions 084, 090, 414, 426 and 441 without changing
 historical implementation/validation records or reopening Decisions 456-457/460.
+
+### Accepted live passive observation clarification (December 9, 2026)
+
+**Identifier: Decision 461, December 9 live passive observation clarification.**
+The experimenter explicitly accepted this qualification. View Only restricts
+control authority, not authoritative observation. Both controlling and View Only
+browsers may perform bounded, selective, read-only authoritative retrieval on
+relevant existing Controller notices, independently of control ownership.
+
+This supersedes the initial/explicit-reads-only restriction and the historical
+"View Only does not automatically retrieve on general notices" clause below.
+It also qualifies stopping targeted reconciliation on control loss: control-only
+scheduled reconciliation and continuations stop; event-triggered read-only outcome
+retrieval remains permitted. Earlier implementation/validation records retain
+their original scope, including the one-hour idle success and the stale-observer
+browser reproduction whose teardown did not complete cleanly.
+
+Reuse existing notice kinds, context identities, relevance checks, selective
+retrieval and coalescing for Session launch/lifecycle, Experiment activation,
+autonomous completion, explicit Stop/failure, control changes, relevant warnings,
+pending external operation outcomes (including collection where already supported),
+preservation, termination and Release. No separate observer taxonomy is authorized.
+
+Readback must not acquire/renew control, initiate lifecycle/scientific work, resume
+control-dependent continuations, assess readiness requiring control or create
+synchronization demand. Preserve the controlling readiness cycle (configurable,
+default 60 seconds), required immediate checks and local estimated clocks; only
+Controller confirmation establishes completion. Scientific execution, finalization
+and preservation remain independent of GUI presence or readback success.
+
+Preserve subscription-before-initial/restoration-readback ordering. Lost transient
+notices may leave an observer stale until another relevant notice, reconnection or
+explicit refresh; detected communication loss must remain last-known/unconfirmed.
+No observer polling, monitoring timer, shared cache, new protocol/service, durable
+notice history or GUI acknowledgment is authorized. Event-triggered traffic may
+scale with observer count. Collection observation is not evidence of a confirmed
+StorageManager defect and does not authorize collection architecture changes.
+
+**Implementation status (December 9):** ICC authorized the bounded frontend
+correction. Existing notice/refresh coalescing and read-only outcome reconciliation
+now support observers; periodic readiness, mutation and continuation fences remain
+control-dependent. Developer verification is recorded in the
+[implementation report](gui_design_notes.md#decision-461-live-passive-observation-developer-implementation).
+ICC independent validation and independent audit remain pending; no closure.
 
 ### Readiness and View Only
 
@@ -16214,9 +16278,9 @@ experimenter configurability, required immediate operational checks, Controller
 admission and service-owned readiness/safety responsibilities.
 
 A View Only GUI is a passive observer, not an independent monitoring client.
-Retrieve authoritative Controller state once upon connection and present it
+Retrieve authoritative Controller state upon connection and present it
 truthfully as last-known information. Permit explicit user-requested read-only
-retrieval. Do not automatically poll Controller state, periodically check service
+retrieval and the December 9 notice-triggered reads above. Do not automatically poll Controller state, periodically check service
 readiness or initiate scientific/lifecycle operations. Successful takeover must
 retrieve fresh authoritative Controller state and perform readiness checks. A GUI
 that loses control must cease controlling-GUI periodic communication.
@@ -16256,7 +16320,8 @@ The backend subscribes through existing NATS and forwards asynchronous updates o
 the existing WebSocket, reusing authoritative retrieval. Remove unconditional
 two-second Controller polling entirely. The controlling GUI retrieves on relevant
 notifications and uses its single configurable readiness cycle (default 60 seconds)
-for readiness and occasional reconciliation of missed transient changes. View Only
+for readiness and occasional reconciliation of missed transient changes.
+**Historical restriction, superseded by the December 9 clarification:** View Only
 does not automatically retrieve on general notices; passive control notices may
 establish/invalidate its own ownership without triggering general readback.
 Takeover retrieves fresh state/readiness; revocation stops periodic work, targeted
@@ -16501,7 +16566,17 @@ Analysis remains deferred. Independent validation, audit and closure are pending
 
 **Status:** Accepted; architecture synchronized before implementation. Bounded
 developer implementation and focused developer verification are present;
-independent ICC validation, independent Codex audit and closure remain pending.
+principal independent ICC software validation is complete as reported December 8;
+independent Codex audit and closure remain pending.
+
+ICC A 17/17, B 31/31, original C 13/14 with its defect subsequently corrected and
+revalidated under Decision 466, D 33/33 and E 26/26 are recorded separately in
+[validated workflows](validated_workflows.md#december-8-2026---consolidated-icc-and-physical-deployment-evidence).
+Do not rewrite original Block C or treat mathematical configured-envelope tests
+as hardware-clock qualification. Physical idle suspension/active assessment evidence
+is recorded there too. The separate valid-measurement/expired-mapping estimator
+rejection is investigated in the code map; no demand-retirement defect or estimator
+correction is established by it. The independent audit must examine this distinction.
 
 This records the explicitly user-accepted LLC activity-scoping clarification.
 It narrowly qualifies Decisions 156, 171, 379 and 381 wherever periodic reporting,
@@ -16747,8 +16822,11 @@ reconciliation/history, graphical behavior and directly affected regressions.
 
 **Status:** Explicitly accepted by the experimenter through LLC; architecture
 synchronized before implementation. Bounded Controller developer implementation
-and focused regression coverage are present; independent validation, independent
-audit and closure of this correction remain pending.
+and focused regression coverage are present; ICC independent corrected validation
+passed 232/232 checks as reported December 8. Independent audit and closure remain
+pending. The [consolidated evidence record](validated_workflows.md#december-8-2026---consolidated-icc-and-physical-deployment-evidence)
+preserves original failures, interrupted diagnostics and corrected assertions as
+distinct from the actual production correction; no overlapping count is aggregated.
 
 **Developer implementation:** Original participant authorization is retained before
 dispatch in the existing deadline representation. Shared terminal resolution uses

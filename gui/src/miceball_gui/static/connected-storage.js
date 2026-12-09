@@ -285,7 +285,7 @@ export function installConnectedStorage(operations) {
     const signature = JSON.stringify([...results].map(([id, entry]) => [id, entry.status, entry.result?.outcome?.details?.collection_outcome?.archival_confirmed]));
     if (signature !== outcomeSignature) {
       outcomeSignature = signature;
-      if (!collecting && !loading && adapter.canControl() && [...results.values()].some(entry => ['succeeded', 'failed'].includes(entry.status)
+      if (!collecting && !loading && [...results.values()].some(entry => ['succeeded', 'failed'].includes(entry.status)
           || entry.result?.outcome?.details?.collection_outcome?.archival_confirmed === true))
         refreshConnectedStorage(false);
     }
