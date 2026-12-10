@@ -1,5 +1,22 @@
 # Open Architectural Questions
 
+**December 10, 2026 authorized closure:** D461/D464/D466 and the current
+D443/D456-D457 checkpoint scope are CLOSED within their validated software scopes.
+See the [canonical evidence, audit provenance and limitations](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
+The dated current statuses below supersede earlier open/pending discussion without
+removing historical question records or enlarging any validation scope.
+
+**Inventory:** 30 question records retained; 27 previously active minus one full
+resolution (Q033), six bounded closures (Q006/Q009/Q016/Q018/Q020/Q031) and one
+superseded resolution (Q023) = **19 active**. Q013/Q019/Q025 were already closed
+or resolved, not newly counted. Active: Q001, Q002, Q007, Q008, Q010, Q011, Q014,
+Q015, Q021, Q022, Q024, Q026, Q027, Q028, Q029, Q030, Q032, Q034 and Q035.
+Physical qualification formerly noted under Q006/Q009/Q018 remains Q022 work;
+general recovery remains Q024 and complete GUI Unit 2 remains Unit 2/Q030 work.
+M015 remains incomplete; bounded G5 closure does not close Q022 or Q034.
+
+**Historical consolidation checkpoints (superseded only where closed above):**
+
 **December 8, 2026 consolidation:** The [current status matrix](framework_milestones.md#december-8-2026---consolidated-status-and-next-work)
 and [evidence record](validated_workflows.md#december-8-2026---consolidated-icc-and-physical-deployment-evidence)
 qualify older pending labels. D464 principal ICC software validation and D466
@@ -16,7 +33,8 @@ This document tracks unresolved architectural questions.
 
 A question remains open until an explicit architectural decision has been accepted and recorded in `architecture_decisions.md`.
 
-Resolved questions should be removed from this file and recorded in `architecture_decisions.md`.
+Resolved question records are retained here for traceability, with their accepted
+decision references and explicitly bounded current status.
 
 ---
 
@@ -107,6 +125,12 @@ Additional questions:
 
 ## Q006: What is the detailed drift and timing-uncertainty representation?
 
+**Status:** CLOSED within current drift/uncertainty, adaptive-estimation and offline software/model scope; physical qualification remains Q022 and hardware anchors Q001
+(December 10, 2026). See [closure evidence and limitations](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
+Earlier open/pending wording below is retained as historical discussion, not a
+current requirement to repeat completed software verification.
+
+**Historical assessment (before this closure):**
 Decision 464 adds accepted activity-scoped periodic synchronization; its bounded
 implementation and principal ICC validation are present, with separate audit
 pending. The December 8 valid-measurement rejection is explained by inconsistent
@@ -878,6 +902,12 @@ streaming, and a generic workflow engine remain outside the initial accepted sco
 
 ## Q031: How is GUI service-status freshness established?
 
+**Status:** CLOSED within D441/D461 freshness and live passive observation; full Unit 2 diagnostics/current-instance readback and maintenance/recovery verification remain Unit 2/Q030
+(December 10, 2026). See [closure evidence and limitations](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
+Earlier open/pending wording below is retained as historical discussion, not a
+current requirement to repeat completed software verification.
+
+**Historical assessment (before this closure):**
 **December 8 disposition:** ICC idle/readiness/takeover and one-hour software
 evidence are recorded. The two-browser reproduction locates stale View Only state
 at connected.js's controlling-only notice readback guard; autonomous Controller
@@ -968,9 +998,10 @@ Q030 retains presentation and Q024 service-owned recovery work.
 
 ## Q033: Is independent Experiment Kill required, and what would it mean?
 
-**Status:** OPEN / deferred beyond initial GUI scope. Decision 425 resolves the
-initial requirement: independent Experiment Kill is not required. This is not
-authorization for a new command, nor implementation or milestone closure.
+**Status:** RESOLVED (December 10, 2026). Decision 425 settles the initial
+requirement: independent Experiment Kill is not required. Any future addition
+requires separately accepted scope; it is not a current outstanding requirement.
+See [closure evidence and limitations](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
 
 Decision 415 preserves existing Session Kill under Decisions 360/365 and ordinary
 Experiment Stop, which preserves available data and allows another Experiment
@@ -1433,6 +1464,11 @@ hardware Synchronization Anchor format has not yet been defined.
 ---
 
 ## Q009: Multi-Node Acquisition
+
+**Status:** CLOSED within current multi-node mapping distribution, timing provenance and participant software/model scope; wider physical topology qualification remains Q022
+(December 10, 2026). See [closure evidence and limitations](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
+Earlier open/pending wording below is retained as historical discussion, not a
+current requirement to repeat completed software verification.
 
 ### Why this matters
 
@@ -2504,6 +2540,12 @@ the other orchestration questions below remain deferred.
 
 ## Q016: How is distributed Health Interpretation Evidence consumption recovered and deduplicated?
 
+**Status:** CLOSED within native responsibility-scoped health delivery, acknowledgment, deduplication and action correlation; general Controller/Session restoration remains Q024/D391
+(December 10, 2026). See [closure evidence and limitations](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
+Earlier open/pending wording below is retained as historical discussion, not a
+current requirement to repeat completed software verification.
+
+**Historical assessment (before this closure):**
 **Accepted qualification (Decision 457):** Required service delivery interests are
 durable and responsibility-scoped; temporary disconnection is not consumer
 retirement. Native delivery with safe ACK boundaries replaces historical Controller
@@ -2535,6 +2577,12 @@ They do not decide Controller restart or repeated-action execution, so Q016 rema
 
 ## Q018: Synchronization observation, drift estimation, and mapping refinement model
 
+**Status:** CLOSED within current synchronization observation, drift, uncertainty, refinement and offline software/model scope; physical qualification remains Q022
+(December 10, 2026). See [closure evidence and limitations](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
+Earlier open/pending wording below is retained as historical discussion, not a
+current requirement to repeat completed software verification.
+
+**Historical assessment (before this closure):**
 Decision 464 qualifies Session-wide periodic assessment with activity-scoped
 measurement and idle-expiry/readiness separation. Bounded implementation and
 principal ICC validation are present; separate audit remains pending. Existing software closure
@@ -3003,6 +3051,13 @@ Consolidated Q019 completion is recorded in W050 without closing broader milesto
 
 
 Q020: What is the global finalized scientific-data collection model?
+
+**Status:** CLOSED within v1 finalized-product handoff, direct retrieval, light verification and collection-evidence ownership; Analysis persistence remains Q027 and integrated Storage GUI remains Q034
+(December 10, 2026). See [closure evidence and limitations](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
+Earlier open/pending wording below is retained as historical discussion, not a
+current requirement to repeat completed software verification.
+
+**Historical assessment (before this closure):**
 Why this matters
 
 After local scientific records are finalized, the framework must define how finalized artifacts become globally managed copies while preserving the ownership boundaries established for LocalStorageManager.
@@ -4034,7 +4089,9 @@ exact formats remain implementation choices. No lifecycle API is introduced.
 
 ## Q023: When, where, and by whom should artifact source existence be verified?
 
-**Status:** OPEN / FUTURE
+**Status:** RESOLVED / superseded for current direct-retrieval source checks
+(December 10, 2026). Optional future pre-probes are not an active requirement.
+See [closure evidence and limitations](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
 
 ### Why this matters
 
@@ -4141,7 +4198,13 @@ is accepted in Decisions 339-348; supported cases have automated implementation
 coverage and are complete with independent manual validation and final independent
 re-audit PASS after correction, documented in W039. Q024 remains OPEN.
 
-### Verified recovery checkpoints: architecture settled, independent verification pending
+### Verified recovery checkpoints: CLOSED within the D456-D457-qualified scope
+
+Decision 443 is aligned with the existing independently validated/audited D456-D457
+checkpoint closure; see the [canonical closure record](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
+No new standalone verification or physical power-loss qualification is asserted.
+The original checkpoint description below is qualified by the current accepted
+bounded-recovery contract, not a reason to reopen closed verification.
 
 Decision 443 accepts Ingestor-owned operational recovery checkpoints after
 successful authoritative archival or successful Session completion with applicable
@@ -4156,8 +4219,9 @@ not checkpoint state; no historical deletion or periodic checkpointing is added.
 
 The previously identified checkpoint/prefix-verification architectural question is
 RESOLVED by Decision 443. The working-tree implementation adds atomic operational
-snapshots, verified-boundary suffix recovery and ordinary archival-prefix reuse;
-independent validation and audit remain pending. No deployment result is claimed. This does not
+snapshots, verified-boundary suffix recovery and ordinary archival-prefix reuse.
+Its D456-D457-qualified implementation is independently validated/audited and
+CLOSED as recorded above. No additional deployment result is claimed. This does not
 reopen completed Packages 1/2, close broader Q024, or resolve Q022's separate
 catastrophic-history-loss limitation.
 

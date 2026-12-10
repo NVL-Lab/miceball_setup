@@ -1,5 +1,14 @@
 # Code Map
 
+## December 10, 2026 closure status
+
+D461/D464/D466 are CLOSED within their validated and audited software scopes;
+D443 is aligned with the existing D456-D457-qualified checkpoint closure. See the
+[canonical evidence and limitations](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
+Earlier developer-stage verification-pending labels for these items are historical.
+No functions, public APIs or architecture changed in this documentation closure.
+This does not close D465, GUI Unit 2, Q022/Q024/Q030/Q034 or M015.
+
 ## December 8 source investigations (not independent audits)
 
 See the [consolidated source assessment, findings and limits](framework_milestones.md#gui-and-synchronization-source-assessment)
@@ -76,8 +85,9 @@ reports complete positive-proof coverage, not inactive identity or cleanup alone
 The existing expiry consumer ACKs after valid processing independently of Ingestor
 durable acceptance; native delivery and Release safeguards are unchanged. No new
 registry, public API, protocol or GUI production change is introduced. Independent
-ICC corrected validation passed 232/232 checks as reported December 8; separate
-audit and Decision 464/466 closure remain pending. See the consolidated evidence
+ICC corrected validation passed 232/232 checks as reported December 8; subsequent
+accepted audit and bounded Decision 464/466 closure are recorded in the December 10
+closure section. See the consolidated evidence
 record; developer counts are not added to independent counts.
 
 - `tests/test_activity_scoped_synchronization.py:UnconfirmedActivationTests`: Exercises lost activation replies, proof reconciliation, cleanup uncertainty, delayed evidence, scientific failure and preservation/Release over isolated authenticated JetStream with simulated devices.
@@ -85,8 +95,8 @@ record; developer counts are not added to independent counts.
 ## Activity-scoped synchronization (Decision 464; developer implementation, independent verification pending)
 
 ICC principal independent software validation is now recorded in the December 8
-evidence section (including original C 13/14 and its D466 correction). Separate
-audit remains pending; physical clock assumptions and the estimator rejection
+evidence section (including original C 13/14 and its D466 correction). The accepted
+audit and bounded closure are recorded above; physical clock assumptions and the estimator rejection
 above are not automatically qualified by configured-envelope checks.
 
 `NatsSynchronizationManagerCommunication` reuses its existing timing task for
@@ -263,12 +273,13 @@ developer correction) relevant-notice readback, without automatic polling
 or service checks; takeover refreshes state/readiness and control loss stops
 controlling periodic communication. Remove Session-level error-destination input
 while retaining node installation destinations, writability checks and existing
-failure preservation. No independent validation/audit or closure is claimed.
+failure preservation. Independent validation, accepted audit and bounded closure
+are recorded in the December 10 canonical evidence section above.
 
 The [December 9 focused assessment](gui_design_notes.md#decision-461-live-passive-observation-assessment-december-9-2026)
 identifies the corrected frontend notice, queued-readback and outcome-display
 guards. Existing backend forwarding/read authority is sufficient. Developer
-verification does not replace pending ICC validation and independent audit.
+verification did not replace the subsequent ICC validation and accepted audit.
 
 - `Controller._notify_gui_change`: Signals an established authoritative change to the existing external receiver without retaining notification history.
 - `NatsExternalSessionLaunchReceiver._notify_change`: Publishes minimal transient invalidations on Core NATS `controller_updates.<controller>.<client>`.
@@ -2587,15 +2598,15 @@ the historical FAILED-only expectations in the preceding Alternative B report.
 
 ## src/lab_sync_acquisition/ingestor.py
 
-**Decision 443 implementation, independent verification pending:** Ingestor writes
+**Decision 443 implementation, CLOSED within the D456-D457-qualified scope:** Ingestor writes
 an atomic operational `.checkpoint.json` sidecar after confirmed framework archival,
 Session closeout archival or successful finalized Session completion. Normal
 recovery restores verified snapshot state and replays the suffix; ordinary
 framework continuation may reuse checkpoint-covered products. Explicit journal
 verification and archive-confirmation calls retain physical integrity checks.
 The snapshot retains current deduplication, finality, authority and outstanding-write
-proofs, not permanent intake auditing or copies of archive products. No independent validation or closure is
-claimed.
+proofs, not permanent intake auditing or copies of archive products. Existing
+D456-D457 validation/audit support this closure; no new standalone verification is claimed.
 
 - InMemoryIngestor._require_checkpoint_boundary(journal, checkpoint): Checks exact journal identity, safe ancestry, complete offset and a bounded boundary-content anchor without reading the historical prefix.
 - InMemoryIngestor._load_recovery_checkpoint(): Validates snapshot integrity, scope, recovery-state coverage and qualifying durable completion, falling back to ordinary journal recovery when invalid.

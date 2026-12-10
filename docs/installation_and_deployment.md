@@ -1,5 +1,18 @@
 # Installation And Deployment
 
+**December 10, 2026 bounded closure:** D461/D464/D466 are CLOSED within their
+validated/audited software scopes; G5 is CLOSED only for demonstrated single-camera
+PC/Jetson distributed integration. See the
+[canonical evidence, audit provenance and limitations](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
+Earlier G5 and live-observer pending labels are historical. Q022 remains OPEN for
+broader deployment qualification, and M015 remains incomplete for independent
+retained-adapter isolation/failed-cleanup reuse coverage and scoped audit.
+No services, configuration or existing installations were changed for this closure.
+Missed transient notices can leave observers stale until another relevant notice,
+reconnect or explicit refresh; no observer polling is authorized. The after-idle
+protective estimator rejection and original Windows/IPython resets are qualified
+observations, not established production defects or grounds to reopen these decisions.
+
 **December 8, 2026 reported deployment evidence:** Ubuntu/Jetson at
 `35eb14f0d87548bbe4c9dcd8413a7f4e7a2e96e7` exercised sequential Sessions,
 autonomous scientific finalization, large remote collection with matching SHA-256
@@ -389,8 +402,8 @@ configuration and credentials outside Git.
   calls may be local; external callers use NATS.
 - SynchronizationManager is a distinct independently launched service.
 - The existing service CLI manages service process lifetimes. The separate GUI
-  is intended to operate Sessions/Experiments through the running Controller;
-  GUI-to-Controller integration is not yet implemented or validated.
+  operates Sessions/Experiments through the running Controller; Unit 1 is CLOSED
+  within its validated software scope. This does not close all GUI integration.
 - Do not create another Controller to operate an existing Controller. This guide
   neither prohibits future multiple-Controller deployments nor establishes them
   as currently supported or validated.
@@ -406,9 +419,11 @@ G2, G3 and G4-A/B/C are CLOSED within their validated software scopes. Q013's G4
 software scope is CLOSED. Phase 16 operational software scope is CLOSED using
 W035-W038; Q022, Q024 and M015 remain OPEN. The November 23, 2026 Ubuntu-Jetson
 report establishes bounded real-camera acquisition/readable HDF5 and sequential
-Session execution, not complete G5 or historical-collection validation. G5 remains
-incomplete. Historical findings and counts remain in [validated workflows](validated_workflows.md#november-23-2026-ubuntu-jetson-acquisition-and-sequential-execution)
-and [open-question tracking](open_questions.md); they are not physical passes.
+Session execution. Subsequent December 8 retrieval/hash evidence supports the
+December 10 bounded G5 closure above, not exhaustive historical collection or
+deployment qualification. Historical findings and counts remain in
+[validated workflows](validated_workflows.md#november-23-2026-ubuntu-jetson-acquisition-and-sequential-execution)
+and [open-question tracking](open_questions.md), within their original scopes.
 
 ## 2. Prerequisites And Platforms
 
@@ -1272,7 +1287,9 @@ preparation restrictions. Retire dependent work before expecting storage to stop
 
 For retained startup or dependency-confirmation failures, keep the terminal and
 capture both peer logs, exact instance/attempt/command identities and result fields.
-Startup registration does not automatically retry. If local retirement completed
+Decision 444 reuses serialized registration on returning-dependency announcements
+and existing explicit readiness checks, not unconditional retry polling; its broader
+verification status is unchanged. If local retirement completed
 but delivery remains unconfirmed, Ctrl+C retries the launcher's retained completion,
 not a fresh physical Stop. Archived evidence alone does not prove requester receipt.
 Do not use `taskkill` as framework recovery or reset journals, archives, configuration
@@ -1286,9 +1303,10 @@ The [November 24, 2026 reset record](deployment_test_reset.md) documents the
 observed historical-delivery/accumulation symptoms, the authorized destructive
 Ubuntu/Jetson test reset, required safety precautions and authority-store
 reinitialization. It is not production recovery or an implemented factory reset.
-The precise historical-processing cause and architectural corrections remain under
-LLC discussion; short healthy operation after reset does not establish long-term
-stability. Future reset architecture remains unresolved in
+The original reset did not establish a precise cause. Subsequent Decisions 456-457
+settled and closed their bounded retention/recovery software corrections; short
+healthy operation after reset alone did not establish long-term stability.
+Future reset architecture remains unresolved in
 [Q035](open_questions.md#q035-framework-factory-reset-and-clean-deployment-reinitialization).
 
 ### Validated Ubuntu GUI Launch
@@ -1827,7 +1845,8 @@ and preserves collection outcomes. Permanent archive closure is another explicit
 operation. Supported remote APIs include `collect_saved_session_artifacts_remote()`
 and `close_saved_session_archive_remote()`. Q034 Slice 2 adds Controller-mediated
 `read_storage_sessions()`, `read_storage_session()` and `delete_original_artifacts()`;
-implementation is pending independent validation/audit. Collection and Storage
+its bounded backend Slices 1/2 are CLOSED within their recorded scope, while the
+integrated Storage GUI and broader Q034 remain open. Collection and Storage
 requests require explicit `experimenter_name` and boolean `administrator_mode`.
 The accepted Session owner is `session_parameters["experimenter"]`; unknown or
 ambiguous owners require cooperative administrator mode, never inferred identity.

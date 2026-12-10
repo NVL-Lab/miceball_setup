@@ -1,5 +1,14 @@
 # Miceball GUI
 
+## Bounded observation closure (December 10, 2026)
+
+Decision 461 is CLOSED within its independently validated/audited software scope,
+including event-triggered passive readback and controlling readiness cadence.
+See the [evidence and limitations](../docs/validated_workflows.md#december-10-2026---consolidated-bounded-closure).
+Earlier D461 developer-stage pending labels are historical, not current blockers.
+This does not establish complete GUI Unit 2, Activity History extension or general
+deployment qualification; D465 and other packages retain their existing status.
+
 ## Ordered Protocol applicability (Decision 463; developer implementation)
 
 The application backend enforces included Step order for execution, recording
@@ -122,7 +131,7 @@ durable owner readback and disposable scientific files; only the remote SFTP
 source is simulated. Controlled browser scenarios separately exercise uncertain,
 failed, disconnected and View Only presentation paths.
 
-**Decision 461 developer work; independent verification pending:** Readiness defaults to 60 seconds for
+**Decision 461 implemented and CLOSED within bounded software scope:** Readiness defaults to 60 seconds for
 the controlling GUI. View Only performs connection and explicit user reads plus
 bounded relevant-notice readback, not automatic polling/readiness checks; takeover requires fresh state and
 readiness, and control loss ends controlling periodic communication. Session-level

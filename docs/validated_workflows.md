@@ -7373,6 +7373,126 @@ certify exhaustive SSH failures, interrupted transfer, crash recovery, automatic
 GUI reconciliation, arbitrary payload performance, or complete Q022/Q034/G5/M015.
 The earlier M011-pending statements remain historical at their recorded dates.
 
+# December 10, 2026 - Consolidated bounded closure
+
+**ICC-authorized documentation closure at baseline
+`522436fbff889377ad88aaded7108e024cb93575`.** This records accepted verification
+reports, not a new validation campaign or audit. Historical records above retain
+their dates, revisions, failures and scope; this dated record supersedes their
+current-facing pending labels only for the items below.
+
+## Closure scope
+
+| Item | Final disposition and boundary |
+| --- | --- |
+| D461 | CLOSED: passive authoritative observation, controlling configurable readiness cadence and installation-owned failure destinations, including the accepted December 9 observer clarification. Not complete GUI Unit 2. |
+| D464 | CLOSED: activity-scoped periodic synchronization, conservative demand bounds, publication recovery and idle behavior within verified software scope. No activity polling or physical clock qualification. |
+| D466 | CLOSED: retained original authorization and positive completion proofs despite missing activation confirmation; cleanup uncertainty and late-evidence handling remain distinct. |
+| D443 | CLOSED within its D456-D457-qualified checkpoint scope, aligned with the existing closure at `6d304ba7ab3efa8f5df9d23d5e6aad623dc92318`. No new standalone checkpoint audit or power-loss validation is asserted. |
+| Q033 | RESOLVED: Decision 425 does not require independent Experiment Kill in the initial GUI. |
+| Q006 / Q018 | CLOSED within current drift, uncertainty, observation, adaptive-estimation and offline software/model scope (D379-D381, D464 and D466). Earlier closures at `321009d64043cf9e14d7400341197f22c970fb57` and `e192ebf454b40276381365f6c3e37218eadbd321` retain their scope. Hardware anchors remain Q001; physical deployment qualification remains Q022. |
+| Q009 | CLOSED within node-specific mapping distribution, timing provenance and participant software/model scope (W056, D379-D381, D464 and D466), not every physical topology or multi-Controller deployment. |
+| Q016 | CLOSED for responsibility-scoped native health delivery, acknowledgment, deduplication and action correlation (D422/436/456-D457, W050/W060 and D466). General Controller/Session restoration remains Q024/D391; no restart-authorized scientific replay. |
+| Q020 | CLOSED for v1 finalized-product handoff, direct retrieval, light verification and collection-evidence ownership (D240/248-D274/303, M010-M013, W032/W033/W058, Q034 Slices 1/2 and M011). Additional formats/deeper verification are future extensions; accepted Analysis persistence remains Q027 and integrated Storage GUI remains Q034. |
+| Q031 | CLOSED for D441/D461 service-status freshness and passive observation. Full Unit 2 diagnostic/current-instance readback and maintenance/recovery verification remain under Unit 2/Q030. Missed notices can leave observers stale until another relevant notice, reconnection or explicit refresh. |
+| Q023 | RESOLVED/superseded for current direct-retrieval source checks (D251/303/431-D434/450). Local finalization, discovery, present reachability and global verification remain distinct. Optional future pre-probes are not an active requirement. |
+| G5 | CLOSED only for demonstrated single-camera PC/Jetson distributed integration: original Windows-Jetson launch/acquire/Stop/collect/verify/Release, November 23 Ubuntu-Jetson camera/sequential execution, and December 8 physical retrieval/hash evidence at `35eb14f0d87548bbe4c9dcd8413a7f4e7a2e96e7`. This is not physical qualification of baseline `522436f` or arbitrary deployments. |
+
+The D443 alignment preserves checkpoint-before-journal replacement, necessary
+current recovery state, suffix recovery and removal of redundant historical-prefix
+startup/archive work, as covered by the existing D456-D457 audit B-G and final
+overall PASS. It does not reinstate permanent intake auditing or full-prefix checks.
+
+## Independent validation and audit evidence
+
+**D464:** ICC A 17/17, B 31/31, original C **13/14**, D 33/33 and E 26/26.
+The original authorization-retention defect is retained, corrected through D466,
+not retrospectively marked PASS. **D466:** corrected independent validation
+**232/232** (A 15, B 33, C 52, D 54, E 78). All required participants need valid
+completion proofs. Uncertainty with confirmed cleanup yields framework
+`experiment_fail`, not invented scientific failure; unresolved cleanup retains
+execution context. Late valid proof is processable/acknowledgeable without reversing
+terminal outcomes or interfering with another Experiment. Wrong evidence location,
+premature demand sampling, interrupted delayed-publication diagnostics and corrected
+assertions remain diagnostic history, not additional production defects or checks.
+
+**D461 independent ICC evidence:** retain the original idle/readiness/takeover,
+autonomous completion and one-hour 13/13 checkpoint observations. The stale View
+Only browser reproduction exposed the frontend guard; its interrupted teardown
+remains disclosed. Following the accepted clarification, **17/17** independent
+lifecycle/artifact checks passed with two actual observing Chrome GUIs and a
+diagnostic controlling WebSocket, not three actual browser roles. Five-minute and
+additional three-minute stream/timing stability are not per-browser request counts.
+An explicit 90-second Experiment stopped at 15.829 seconds (notice sequences 13/14);
+scientific failure used sequences 15/16. Normal Stop confirmed preservation,
+acquisition intake, configuration, terminal and cleanup obligations. Returned
+`controller_evidence_confirmed` and `archive_closed` remained false: successful
+Release through its own guards is not complete archival closure.
+
+Artifact hashes were captured **after Normal Stop and before Release**, unchanged
+after Release; this does not prove byte identity across Normal Stop itself.
+The explicit-Stop artifact had 2,963 uint16 frames, shape `(2963, 2, 4, 3)`, SHA-256
+`61ccc04d70fff98dae88d53f9393409fc6b64388b2eeba9a5bdd9cd5370495ce`;
+the failed artifact had 7,599 frames, SHA-256
+`1e514d22cc9c1ec5bdd8e8165f3103dbf100b1b715ce0f536002c0b32e298a66`.
+A wrong-manager AttributeError was a diagnostic error, corrected by filesystem
+readback. A denied wildcard subscription and empty counters were not traffic proof.
+
+**Subsequent automated browser re-verification, not independent ICC validation:**
+three actual headless Edge browsers (one controlling, two observing), default
+60-second cadence. In 130.008 seconds, the controller made 10 service, two state
+and two timing reads; observers made zero. In 65 seconds after takeover, the new
+controller made five service, one state and one timing read; revoked/other observers
+made zero. Durable sequences stayed `40/40/5`, timing 2, in the first idle window
+and `43/43/5`, timing 2, in the second. Same-browser reconnect did not acquire
+control; forced SDK reconnect preserved legitimate takeover. Monitor/history
+Stop, autonomous completion and failure observations passed; Activity History
+coverage was local GUI Stop and configured-expiry projection, not a general history
+extension. Follow-up **30/30 assertions**, 12 visible captures and clean teardown
+in 83.021 seconds passed. The initial long probe failed a wrongly selected
+Experiment-history assertion after both idle windows passed; those windows were
+not rerun. Environment: Python 3.12.14, nats-py 2.16.0, NATS 2.14.3,
+Edge 158.0.4370.61.
+
+**Accepted consolidated technical audit:** D461, D464 and D466 PASS, no confirmed
+P0-P3 findings or required production correction. Provenance: a distinct read-only
+audit stage in the implementation-author chat, expressly directed by the user and
+accepted by ICC, **not a separate-author/context audit**. Seven targeted methods
+passed, no skips, 131.965 seconds: activity bound projection/late work, delayed
+exchange without another read, pending publication recovery after retirement,
+all-participant completion proofs, partial cleanup retaining context, delayed expiry
+without terminal reversal/next-Experiment interference, and queued scientific failure
+preceding successful expiry. Injected RuntimeError/DurablePublicationError logs were
+expected failure-path evidence, not failed methods. **600/600** independent
+80-digit Decimal vectors crossing before/after anchors passed. These counts are
+separate from ICC validation, not aggregate independent coverage or universal
+mathematical/hardware proof. No new audit was performed for documentation closure.
+
+## Limitations and remaining work
+
+Physical hardware timing, arbitrary topologies, deployed interruptions, abrupt
+remote crashes, recovery after removal of persistent finalization faults and older
+deployed broker compatibility remain outside this closure's established scope.
+No physical one-hour run or new hardware campaign is asserted. The protective
+estimator rejection after idle and expired mapping lacks exact historical estimator
+state for replay; it is not a confirmed production defect or a guarantee that the
+next measurement batch will pass. Original Windows/IPython 10053/10054 resets were
+not reproduced/attributed. A standalone IPython 9.14.0 autoawait pulse diagnostic
+(7, unchanged during 300 ms between cells, then 14 on next await) demonstrates a
+scheduling mechanism only; initial diagnostic cleanup errors were corrected without
+production changes. These matters do not reopen D461/D464/D466. Activity History's
+desired extension remains a separate D448 clarification.
+
+All **30** question records remain. From **27** active, one architectural resolution
+(Q033), six bounded closures (Q006/Q009/Q016/Q018/Q020/Q031), and one superseded
+resolution (Q023) leave **19 active**. Q013, Q019 and Q025 were already closed or
+resolved and are not counted anew. M001-M014 remain complete. **M015 is the sole
+incomplete named milestone, including G5**: independent retained-adapter
+configuration-isolation and failed-cleanup reuse coverage, followed by scoped audit;
+no repeat of the whole lifecycle campaign is required. Future Phases 17/18 remain
+planning placeholders. Q022, Q024, Q030/Unit 2, Q034 and other active questions
+retain their outstanding work; graphical installer D453 deferral is unchanged.
+
 # Future Workflows
 
 The following workflows are expected to be added as the framework evolves.

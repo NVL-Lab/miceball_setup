@@ -14721,7 +14721,10 @@ existing open/pending scope; no deployment-readiness or closure claim is made.
 
 ## Decision 443: Verified Ingestor checkpoints accelerate operational recovery without replacing permanent history
 
-**Status:** Accepted
+**Status:** Accepted; implemented, independently validated and audited; CLOSED
+within the existing D456-D457-qualified checkpoint recovery scope. ICC authorized documentation closure on
+December 10, 2026; see [closure evidence and limitations](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
+This aligns existing checkpoint closure; no new standalone verification is claimed.
 
 **Final accepted supplement (Decision 457):** Reuse qualifying checkpoint creation
 boundaries for crash-safe retirement/compaction of obsolete journal information
@@ -16210,7 +16213,10 @@ remain pending; no deployment verification is claimed.
 
 ## Decision 461: Passive GUI observation, configurable 60-second readiness and installation-owned failure destinations
 
-**Status:** Accepted; developer implementation present, independent validation and audit pending.
+**Status:** Accepted; implemented, independently validated and audited; CLOSED
+within the bounded software scope. ICC authorized documentation closure on
+December 10, 2026; see [closure evidence and limitations](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
+Earlier pending labels below describe historical verification stages, not current status.
 
 **December 8 evidence/status update:** ICC idle/readiness/takeover and one-hour
 continuous software observations and post-idle acquisition are recorded in
@@ -16220,8 +16226,8 @@ observation described in the December 8 handoff conflicts with the explicit
 no-general-notice-readback clause below. Source and actual-browser investigation
 locate the suppression in the frontend control guard, not an omitted autonomous
 Controller notification. This historical contract conflict was subsequently resolved
-by the explicitly accepted December 9 clarification below; corrective implementation
-and its independent verification remain pending.
+by the explicitly accepted December 9 clarification below. Correction, independent
+verification and the accepted audit are complete within the bounded closure above.
 
 This records the explicitly user-accepted GUI communication and error-destination
 clarification. It qualifies Decisions 084, 090, 414, 426 and 441 without changing
@@ -16269,7 +16275,8 @@ correction. Existing notice/refresh coalescing and read-only outcome reconciliat
 now support observers; periodic readiness, mutation and continuation fences remain
 control-dependent. Developer verification is recorded in the
 [implementation report](gui_design_notes.md#decision-461-live-passive-observation-developer-implementation).
-ICC independent validation and independent audit remain pending; no closure.
+Subsequent ICC independent validation and accepted audit passed; see the dated
+bounded closure above. This paragraph preserves the developer-stage provenance.
 
 ### Readiness and View Only
 
@@ -16351,8 +16358,8 @@ publication, canonical outcomes and preservation as distinct GUI-independent
 responsibilities. The communication contract is settled. Developer implementation
 uses `controller_updates.<controller>.<client>` Core invalidations and existing
 WebSocket/readback interfaces, one controlling readiness cycle and bounded pending
-outcome reconciliation. Independent validation and audit remain pending; this is
-not documentation closure or a deployed performance claim.
+outcome reconciliation. Subsequent independent validation and accepted audit are
+recorded in the bounded closure above, not a general deployed performance claim.
 
 **Historical implementation assessment before the final clarification:**
 The then-current browser started 10-second service checks and unconditional
@@ -16564,10 +16571,10 @@ Analysis remains deferred. Independent validation, audit and closure are pending
 
 ## Decision 464: Periodic AcquisitionNode synchronization follows timing-dependent activity
 
-**Status:** Accepted; architecture synchronized before implementation. Bounded
-developer implementation and focused developer verification are present;
-principal independent ICC software validation is complete as reported December 8;
-independent Codex audit and closure remain pending.
+**Status:** Accepted; implemented, independently validated and audited; CLOSED
+within the bounded software scope. ICC authorized documentation closure on
+December 10, 2026; see [closure evidence and limitations](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
+Earlier pending labels below describe historical verification stages, not current status.
 
 ICC A 17/17, B 31/31, original C 13/14 with its defect subsequently corrected and
 revalidated under Decision 466, D 33/33 and E 26/26 are recorded separately in
@@ -16576,7 +16583,8 @@ Do not rewrite original Block C or treat mathematical configured-envelope tests
 as hardware-clock qualification. Physical idle suspension/active assessment evidence
 is recorded there too. The separate valid-measurement/expired-mapping estimator
 rejection is investigated in the code map; no demand-retirement defect or estimator
-correction is established by it. The independent audit must examine this distinction.
+correction is established by it. The accepted audit examined this distinction;
+the closure record preserves its limitations.
 
 This records the explicitly user-accepted LLC activity-scoping clarification.
 It narrowly qualifies Decisions 156, 171, 379 and 381 wherever periodic reporting,
@@ -16820,13 +16828,10 @@ reconciliation/history, graphical behavior and directly affected regressions.
 
 ## Decision 466: Successful authorized Experiment completion establishes execution despite missing activation confirmation
 
-**Status:** Explicitly accepted by the experimenter through LLC; architecture
-synchronized before implementation. Bounded Controller developer implementation
-and focused regression coverage are present; ICC independent corrected validation
-passed 232/232 checks as reported December 8. Independent audit and closure remain
-pending. The [consolidated evidence record](validated_workflows.md#december-8-2026---consolidated-icc-and-physical-deployment-evidence)
-preserves original failures, interrupted diagnostics and corrected assertions as
-distinct from the actual production correction; no overlapping count is aggregated.
+**Status:** Accepted; implemented, independently validated and audited; CLOSED
+within the bounded software scope. ICC authorized documentation closure on
+December 10, 2026; see [closure evidence and limitations](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
+Earlier pending labels below describe historical verification stages, not current status.
 
 **Developer implementation:** Original participant authorization is retained before
 dispatch in the existing deadline representation. Shared terminal resolution uses
@@ -16836,8 +16841,8 @@ and Normal Stop. Valid late evidence remains processable without terminal revers
 expiry readback confirms positive-proof completeness, not merely an inactive
 Experiment. Native acknowledgment, independent Ingestor preservation and Release
 checks are unchanged. See [code map](code_map.md#unconfirmed-experiment-activation-decision-466-developer-implementation-independent-verification-pending)
-for implementation boundaries; developer checks do not establish deployment or
-independent validation and do not close Decision 464.
+for implementation boundaries. Developer checks alone did not establish independent
+validation or close Decision 464; subsequent accepted evidence is recorded above.
 
 Valid evidence that an authorized acquisition successfully finished also
 establishes that it started. Missing activation confirmation does not establish

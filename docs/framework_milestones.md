@@ -1,5 +1,26 @@
 # Framework Milestones
 
+## December 10, 2026 - Authorized bounded closure
+
+D461, D464 and D466 are implemented, independently validated/audited and CLOSED
+within their bounded software scopes; D443 aligns with the existing qualified
+D456-D457 checkpoint closure. Q033 is RESOLVED; Q006/Q009/Q016/Q018/Q020/Q031
+are bounded CLOSED; Q023 is resolved/superseded for current direct retrieval.
+G5 is CLOSED within demonstrated single-camera PC/Jetson integration, not general
+hardware or deployment qualification. See the [canonical evidence and audit provenance](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
+
+M001-M014 remain complete. **M015 is the only incomplete numbered M-series
+milestone and the only incomplete named milestone including G5.** Its remaining
+requirement is independent retained-adapter configuration-isolation and failed-cleanup
+reuse coverage, followed by scoped audit, not another entire lifecycle campaign.
+Phases 17/18 remain future planning placeholders. Q022/Q024/Q030/Unit 2/Q034 and
+other active questions retain their outstanding scopes; 30 question records remain,
+19 active. The December 8 matrix below is historical except as qualified by this
+closure; its unrelated implementation/verification tasks are not silently closed.
+The accepted technical audit was a distinct read-only stage in the implementation-
+author chat at the user's direction and accepted by ICC, not a separate-author
+context. Its earlier separate-context requirement is not the provenance claimed.
+
 ## December 8, 2026 - Consolidated status and next work
 
 **Inspected revision:** `35eb14f0d87548bbe4c9dcd8413a7f4e7a2e96e7`, initially clean.
@@ -23,7 +44,9 @@ publication-independence slice, 445-446 and 456-459 retain their existing closur
 Later defects or additional physical evidence do not reopen these entire scopes.
 Decision 395's distinct operation-initiation deadline correction remains outstanding.
 
-**No independent audit was performed in this implementation context.** This chat
+**Historical December 8 assessment, subsequently qualified by the December 10
+accepted audit provenance above:** No independent audit had yet been performed
+in this implementation context. This chat
 implemented the relevant changes; source assessment here is not an independent
 audit of them. Decisions 464/466 have principal ICC software validation complete
 but need a separate-context audit and ICC acceptance before closure. No agent or
@@ -39,9 +62,9 @@ substitute for independent software validation/audit.
 
 | Item | Implementation / validation / audit status | Specific blocker and next role | Hardware needed for next step? |
 | --- | --- | --- | --- |
-| D464 | Implemented; ICC A 17/17, B 31/31, original C 13/14 plus D466 correction, D 33/33, E 26/26; audit missing | Separate Codex audit of demand/bounds/publication/cleanup and legacy expectations; ICC accept report | No |
-| D466 | Implemented; ICC corrected 232/232; audit missing | Same consolidated independent audit, reporting a separate D466 conclusion | No |
-| D461 / Q031 | Original idle/readiness/takeover/one-hour evidence retained; December 9 live-observation clarification synchronized and bounded developer correction implemented | ICC independently validate live observers, then independent audit; no closure | No |
+| D464 | CLOSED within bounded activity-scoped synchronization software scope; original C 13/14 retained, D466 correction and accepted audit PASS | Physical qualification remains Q022; no new implementation | No |
+| D466 | CLOSED; corrected ICC 232/232 and accepted consolidated audit PASS | Preserve proof completeness, cleanup uncertainty and late-evidence safeguards | No |
+| D461 / Q031 | CLOSED within passive observation/freshness scope, including December 9 clarification | Unit 2 diagnostics/current-instance and maintenance/recovery verification remain Q030; not whole Unit 2 closure | No |
 | D460 | Implemented; earlier ICC 92/92 and later reconstruction checks retained, inventory correction separately reported | ICC map corrected inventory/empty-selector checks and later progression coverage to the final revision; then separate audit | No |
 | D462 | Local browsing/satisfaction implemented; full independent package evidence not recorded | ICC verify local permission, selection/clear/provenance, cancellation and designated-node scope; separate audit after acceptance | No, disposable node files suffice |
 | D463 | Implemented; retained ICC A 24/24, B 28/28, C 33/33, D01-D17 17/17 before D18 conflict-classification correction; later graphical acceptance reported | ICC supply remaining corrected Block D disposition and final coverage map; separate audit, not another full validation round | No |
@@ -52,30 +75,30 @@ substitute for independent software validation/audit.
 | D451-D452 | Administrative sync defaults, persistence and catalogs implemented; independent completion evidence not recorded | ICC supply defaults/update-preservation and uniqueness/removal/history-isolation validation; separate audit | No |
 | D454-D455 / A/B/E/F corrections | Batching classification, persistent administrative device settings and reported launcher/editor corrections implemented; complete independent closure records absent | ICC identify exact accepted validation/audit reports and targets; audit only packages whose independent validation is complete | No |
 | D447-A/B, D442/D444 | Developer implementations recorded; complete independent closure evidence absent | ICC targeted installer storage/GUI and returning-registration/maintenance coverage, then audit; do not rerun D445/D446 | No for primary software checks |
-| D443 | Initial checkpoint implementation supplemented by CLOSED D456-D457 | Old full-prefix/archive and permanent-audit prerequisites are superseded; only guarantees not covered by that accepted bounded closure need ICC assessment | No for software; power-loss remains physical |
+| D443 | CLOSED within D456-D457-qualified checkpoint recovery scope | Align existing evidence, no new standalone audit or physical power-loss claim | No |
 | D453 / Q035 | Graphical installer accepted but intentionally deferred; factory reset not architecturally settled | No implementation now; LLC only when reset/installer work resumes, after stable framework contracts | No current action |
 | D435 / broader Q024 | Compaction candidate deferred (~728 bytes/eligible cancelled attempt); no general bounded maintenance-history guarantee | Establish safe duplicate/recovery boundary before substantial eviction; no new cache/result store | No immediate action |
 | Q001 | Future hardware-anchor schema not settled | LLC if hardware synchronization is requested; not a software CaBMI prerequisite | Yes for eventual hardware validation |
 | Q002 | Current Session Records/preservation implemented; schema evolution/Analysis representation outstanding | ICC/LLC distinguish ordinary representation choices from any missing ownership contract | No |
-| Q006/Q018 | Adaptive/offline bounded software scopes closed; advanced drift/hardware and December 8 estimator observation remain | Existing estimator protection and missing exact history are described in code map; no threshold change; separate D464 audit | No for source/math work |
+| Q006/Q018 | CLOSED within current drift/uncertainty/adaptive/offline software/model scope | Physical qualification remains Q022; hardware anchors Q001; idle estimator observation is not a confirmed defect | No current software action |
 | Q007 | General device acceptance/timing qualifications not fully settled | LLC scope future device acceptance; use simulated adapters for Windows development | Eventually, for actual devices |
-| Q009 | Node-specific mappings and multi-node software demonstrated; advanced deployment/hardware timing not complete | Preserve accepted mapping/distribution resolution; physical topology tests only for actual scientific deployment | Not for current software |
+| Q009 | CLOSED within mapping distribution, timing provenance and multi-node participant software/model scope | Physical topology qualification remains Q022 | Not for closed software |
 | Q010 | NWB export mapping/implementation deferred | LLC/ICC when export is required; not a prerequisite for current local CaBMI algorithm work | No |
 | Q011 | Bounded acquisition publication independence closed; generic producer crash/unpublished-message recovery not fully settled | ICC/LLC identify producer-specific outstanding guarantees, without reopening accepted native delivery | No for software |
-| Q013 | G4/D458 bounded scopes closed; D466 separate audit pending | Complete D466 audit, not reopen general health architecture | No |
+| Q013 | G4/D458 bounded scopes remain CLOSED; D466 now CLOSED within its scope | No reopening of general health architecture | No |
 | Q014 | Envelope/identity and preservation checks implemented; permanent intake auditing removed | Broader domain validation/schema work only; do not recreate retired audit obligations | No |
 | Q015 | Sequential framework orchestration implemented; Validation/Analysis integration and wider scheduling deferred | ICC scope accepted Analysis/Validation implementation; no general scheduler | No |
-| Q016 | Native responsibility-scoped delivery/ACK and deduplication accepted/implemented under D457 | General Controller/application restart/resumption is not established by native ACK; track only concrete remaining recovery semantics with Q024 | No for software |
+| Q016 | CLOSED for native responsibility-scoped health delivery/ACK/deduplication/action correlation | General Controller/Session restoration remains Q024/D391 | No current software action |
 | Q017 / Q019 | Former later-collection-versus-Session-outcome question resolved by D303; Q019 CLOSED in W050 and supplemented by W060/D457 | Preserve existing resolution/closure; neither is reopened by December 8 initial collection-response uncertainty | No current action |
-| Q020 | Retrieval/ownership/light-verification software closed; M011 physical success prerequisite now complete | Future format/layout contracts, deeper verification and retention policy remain; software representation for Analysis products is Q027 | No for software design |
+| Q020 | CLOSED for v1 finalized-product handoff/retrieval/light verification/collection evidence ownership; M011 complete | Additional formats/deeper verification are extensions; Analysis persistence Q027; integrated GUI Q034 remains open | No current closed-scope action |
 | Q021 | Explicit post-Session collection implemented; runtime transfer scheduling/resume remains future scope | ICC/LLC only when runtime transfer or resumable transport is requested; no new scheduler for current CaBMI work | No current action |
 | Q022 / M015 / G5 | Many closed software slices and real sequential/large-collection evidence; broader closure not established | ICC map dedicated sequential adapter-reuse acceptance/audit and remaining installation/deployment cases; do not infer milestone completion from one successful workflow | Some later deployment cases; not a gate on offline algorithms |
-| Q023 | Source-existence policy beyond direct retrieval intentionally future | No extra pre-probe required by current retrieval; LLC only if new policy is wanted | No current action |
+| Q023 | RESOLVED/superseded for current direct-retrieval source checks | Optional pre-probes require separately accepted scope, not current implementation | No |
 | Q026-Q028 | Analysis ownership/cancellation/provenance accepted; execution/storage representation not implemented | Impact review for installed local Analysis invocation, cancellation/cleanup, analysis_id products and accepted-result provenance; LLC only for concrete missing contracts | No initially |
 | Q029 | Command authority/browser grants implemented; scientific visualization delivery contract/integration incomplete | Bounded recipient/correlation/visualization scope through LLC/ICC, without routing raw artifacts through Controller | No initially |
 | Q030 | Operational GUI largely implemented, some functional units and D465 verification pending | ICC scope remaining Analysis/connected Device Validation and presentation acceptance separately | No initially |
 | Q032 | Warning association/retrieval/acknowledgment remains broader than lifecycle invalidations | ICC/LLC reconcile exact pending warning requirements; no permanent notification service by default | No |
-| Q033 | Independent Experiment Kill intentionally deferred | No new lifecycle action for this round | No current action |
+| Q033 | RESOLVED architecturally by D425; no independent Experiment Kill required for initial GUI | Any future addition needs separately accepted scope | No |
 | Q025 | Architecturally resolved and individual/progressive maintenance scopes closed | Preserve resolution; later implementation gaps stay in their actual slices | No |
 
 ### CaBMI readiness and Christmas development sequence
@@ -272,7 +295,8 @@ separate from this twelve-test inventory.
 
 ### Exact bounded audit and correction handoffs
 
-**Independent audit handoff - D464/D466:** Use a separate Codex context that did not
+**Historical audit handoff - D464/D466 (completed under the explicitly accepted
+provenance recorded above):** Use a separate Codex context that did not
 implement these changes. Read AGENTS.md, architecture_chat_workflow.md, D395,
 379-381, 456-457, 464 and 466, this evidence record and implementation reports.
 Verify HEAD and working tree; audit `35eb14f0d87548bbe4c9dcd8413a7f4e7a2e96e7`
@@ -302,7 +326,8 @@ only developer evidence require targeted ICC validation first, not a premature
 audit or another generic suite. Do not rerun closed D445/D446/D456-D459 scopes
 without concrete impact.
 
-**D461 handoff to ICC (December 9 implementation update):** The explicitly accepted
+**Historical D461 handoff to ICC (December 9 implementation update; subsequent
+validation, audit and bounded closure recorded above):** The explicitly accepted
 clarification is synchronized and the bounded frontend correction is developer
 implemented. See the [developer report](gui_design_notes.md#decision-461-live-passive-observation-developer-implementation),
 including the obsolete-selector regression limitation. Independently verify one controlling and at least two actual
@@ -948,7 +973,11 @@ reconstruction beyond the existing handoff semantics.
 
 # M015 - Phase 15 / Slice 28 Controller-owned Session Launch and Runtime Assembly
 
-**Status:** OPEN - sequential DeviceAdapter reuse implemented; dedicated independent validation and audit closure pending. Reported Ubuntu-Jetson launch/acquisition and sequential execution were added on November 23, 2026; see the G5 record below.
+**Status:** OPEN - sequential DeviceAdapter reuse implemented. Remaining:
+independent retained-adapter configuration-isolation and failed-cleanup reuse
+coverage, followed by scoped audit. Do not repeat the entire lifecycle campaign.
+Reported Ubuntu-Jetson sequential execution remains bounded evidence, not this
+missing coverage; see G5 below.
 
 ## Goal
 
@@ -2267,7 +2296,13 @@ Q024, M015 and Phase 16 remain open; G5 is not started by this closure.
 
 ## G5 First Real-Hardware Integration Evidence
 
-**Status:** OPEN - first successful deployment workflow recorded, not G5 closure.
+**Status:** CLOSED (December 10, 2026) within the demonstrated single-camera
+PC/Jetson distributed integration scope accepted by ICC. See the
+[closure evidence and limitations](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
+General hardware qualification, arbitrary topologies, physical timing,
+interruption/crash recovery and complete restoration remain outside this closure.
+
+**Historical pre-closure deployment report:**
 **November 23, 2026 update:** Real camera acquisition and readable HDF5 on the
 Ubuntu storage computer, followed by another successful Session/Experiment, are
 now reported. This is a completed bounded acquisition/sequential-execution

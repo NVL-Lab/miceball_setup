@@ -1,5 +1,15 @@
 # Future GUI Design Notes
 
+## December 10, 2026 bounded observation closure
+
+D461, including the accepted live passive observation clarification, is CLOSED
+within independently validated/audited software scope. See the
+[canonical evidence and disclosed audit provenance](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
+Its developer-stage pending labels below are historical. This does not close all
+GUI Unit 2 or the separate D448 Activity History extension, and does not turn
+Release into complete archival closure. D465 and unrelated GUI work retain their
+existing verification status.
+
 ## Decision 465 approved Parameters workspace (developer implementation)
 
 Developer implementation follows Decision 465; independent validation and audit
@@ -328,10 +338,12 @@ logged backend closing-transport errors; the final harness waits for read replie
 before closure, without changing excluded backend handling. Pre-correction source
 reproduced the stale observer Session snapshot before the production fix.
 
-ICC independent validation and independent audit remain pending. Missed transient
+Subsequent ICC independent validation, accepted audit and bounded closure are
+recorded in the December 10 canonical evidence section. Missed transient
 notices may still leave observers stale until another relevant notice, reconnect or
 explicit refresh. No polling or new recovery mechanism was introduced; D461/Q031
-are not closed by this developer work.
+were not closed by developer work alone; their subsequent bounded closure does
+not imply complete GUI Unit 2 verification.
 
 ## Connected preparation and autonomous completion corrections (developer implementation)
 
