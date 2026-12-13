@@ -16982,6 +16982,13 @@ explicit simulated collaborators exercise the framework paths. Independent
 validation/audit and all physical qualification remain pending. See the
 [current interfaces and limitations](code_map.md#decision-467-developer-interfaces-and-verification).
 
+**Bounded correction status:** The independent audit at `81a2a31` returned FAIL
+with two P2 findings concerning mode selection and inherited scientific provenance.
+Developer corrections also record known recipient SDK connection transitions using
+existing scientific streams. See the [correction history and verification limits](code_map.md#bounded-audit-corrections-at-baseline-81a2a31-developer-stage).
+Accepted architecture is unchanged; correction validation, independent re-audit and
+closure remain pending. The prior ICC campaigns are retained, not newly executed.
+
 ### Scope and independent device identities
 
 The initial objective is distributed closed-loop Experiments with synchronized,

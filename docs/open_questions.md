@@ -829,6 +829,11 @@ interruption/restoration and scientific interpretation information, reusing exis
 connection/event information where sufficient. Do not add a monitoring service,
 comprehensive notification subsystem or unconditional heartbeat. Full warning and
 Administrator GUI controls are not prerequisites for initial CaBMI execution.
+The bounded audit correction now records known recipient SDK connection changes
+in existing scientific streams, alongside channel expectations and receipt/execution
+records. This establishes only observed broker-connection state, not peer
+reachability or a failure inferred from reward absence. Developer verification
+is present; focused independent validation and re-audit remain pending.
 This is deferred accepted work under Q030, not a new unresolved architecture
 question or a closure of the broader GUI scope. See
 [Decision 467](architecture_decisions.md#decision-467-minimum-distributed-cabmi-execution-preserves-independent-devices-bounded-closed-loop-communication-and-native-scientific-files).

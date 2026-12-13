@@ -9,6 +9,58 @@ external integration limitations follow here.
 
 ### Decision 467 developer interfaces and verification
 
+#### Bounded audit corrections at baseline 81a2a31 (developer stage)
+
+The original independent audit at `81a2a31d7f4810bf18ef76a505b89bf5aac3d8d7`
+returned FAIL with two P2 findings: simulated collaborators survived selection of
+external mode, and inherited scientific input/configuration was missing from
+native provenance. Those findings and the reported ICC campaigns (A: 44/44 and
+B: 21/21) retain their original scope; these corrections do not constitute
+independent validation, re-audit or closure.
+
+- Adapter `initialize` now selects the requested mode after checking lifecycle state; external selection uses only the explicitly supplied external collaborator and otherwise remains unready, while normal shutdown closes the currently selected collaborator.
+- AcquisitionNode captures the existing resolver's per-device parameters once for each prepared Experiment in private execution metadata, not another editable configuration owner; accepted `ExperimentConfiguration` still means the submitted values/overrides.
+- Native manifests/sidecars and ordinary scientific-product manifests/sidecars add `details.resolved_device_configuration`; native `details.experiment_configuration` is unchanged. Late identification/finality uses the original captured Experiment settings, not the current adapter or another resolution pass.
+- `AcquisitionNode._record_closed_loop_connection(connected)`: Writes known recipient connection observations, their authorized channel expectations and node-local occurrence time through selected scientific event streams under the existing reservation lock.
+- `NatsCommunicationBoundary._record_acquisition_connection(connected)`: Delegates known SDK connection observations to the existing AcquisitionNode owner without allowing a recording error to prevent SDK reconnection.
+- `NatsCommunicationBoundary._acquisition_disconnected()`: Records an actual SDK disconnect; existing connection/reconnection paths record known availability, retaining the existing publication wakeup and callbacks.
+
+Connection rows have `outcome="transport_connection"`, boolean `connected`,
+`channels` containing the applicable granted source/recipient identities and kind,
+and the existing scientific occurrence/Session/Experiment fields. They distinguish
+the recipient's connection to the broker from peer reachability or end-to-end
+delivery. No silence-based inference, reward-absence alarm, heartbeat, timeout X,
+new evidence type, transport message or automatic termination is added. A real SDK
+recipient disconnect/reconnect previously produced no such rows; the focused
+correction test now reads `[true, false, true]` after normal scientific finalization.
+Scientific recording errors retain the existing failure handling; transport loss
+itself does not fail the Experiment. Q030's full GUI warning remains deferred.
+
+Regression-first execution reproduced all five role mode failures, the inherited
+provenance omission and the missing connection history. The three correction
+methods subsequently passed. The focused CaBMI module run was **15 PASS, one
+error, no skips** across 16 methods. The inherited two-node timing check did not
+observe execution; targeted diagnostics established an explicit correct freshness
+rejection (source uncertainty about 74 ms plus delivery age about 46 ms, before
+receiver uncertainty), not an unavailable response. No timeout or admission bound
+was increased. The shared connection-error/confidentiality check passed in that
+targeted run. Earlier ICC successes are retained evidence, not rerun here.
+An expanded two-method follow-up passed, covering all requested mode transitions
+and persisted inherited/overridden provenance across successive Experiments,
+late native identification/finality, historical readback, durable handoff reopen
+and byte-preserving `copied_unverified` collection using controlled SFTP.
+These are overlapping developer checks, not additive independent coverage counts.
+
+For focused independent verification, use the public adapter initialize/readiness/
+shutdown lifecycle and the existing Experiment start/stop/native registration
+interfaces below. Compare `details.resolved_device_configuration` in original and
+late manifests, their metadata sidecars and saved collection handoffs; no constructor
+or public method signature changed. The actual SDK reconnect check uses only an
+isolated authenticated broker and deliberately closes its disposable client
+transport; an expected `UnexpectedEOF` diagnostic is not a production deployment
+finding. The three previously documented baseline Ingestor setup failures were
+not rerun or repaired. Physical qualification and external interfaces remain open.
+
 - `cabmi_devices.CaBMIDeviceAdapter(device_id, device_type, declared_capabilities, required, *, implementation=None)`: Wraps an explicitly supplied local scientific application without implementing its algorithms; `MicroscopeDeviceAdapter`, `SpeakerDeviceAdapter`, `WaterPumpDeviceAdapter` and `LickometerDeviceAdapter` share this constructor and the existing adapter lifecycle/configuration contract.
 - Adapter methods `get_session_parameter_definitions`, `initialize`, `check_ready`, `prepare_experiment`, `begin_experiment`, `end_experiment`, `collect_products`, `execute_closed_loop`, `stop`: Declare parameters and delegate Experiment-scoped scientific work, finalization and physical initiation to the device-specific implementation; `role` identifies the bounded device responsibility and `implementation` is the supplied collaborator.
 - `cabmi_devices.SimulatedCaBMIDevice()`: An explicit software-only collaborator whose `collections` queue supplies observations/decisions/files and whose `executions` list records simulated requests; `check_ready`, `prepare`, `start`, `stop`, `close`, `collect` and `execute` exercise the same adapter contract without hardware claims.

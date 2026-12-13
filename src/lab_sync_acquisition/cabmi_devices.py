@@ -13,6 +13,7 @@ class CaBMIDeviceAdapter(DeviceAdapter):
 
     def __init__(self, device_id, device_type, declared_capabilities, required, *, implementation=None):
         super().__init__(device_id, device_type, declared_capabilities, required)
+        self._external_implementation = implementation
         self.implementation = implementation
         self._experiment = None
 
@@ -27,11 +28,12 @@ class CaBMIDeviceAdapter(DeviceAdapter):
         return definitions
 
     def initialize(self, config):
+        self._require_state(DeviceAdapterState.DECLARED)
         self.validate_configuration(config)
         if config.get("implementation") not in {"external", "simulated"}:
             raise ValueError("An explicit external or simulated implementation is required")
-        if config["implementation"] == "simulated":
-            self.implementation = SimulatedCaBMIDevice()
+        self.implementation = (SimulatedCaBMIDevice() if config["implementation"] == "simulated"
+                               else self._external_implementation)
         super().initialize(deepcopy(config))
 
     def check_ready(self):

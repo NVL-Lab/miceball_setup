@@ -26,7 +26,7 @@ from lab_sync_acquisition.cabmi_devices import (
 )
 
 
-def scientific_devices(node="node"):
+def scientific_devices(node="node", *, injected=True):
     adapters, declarations, settings, outputs = [], [], {}, []
     for identity, cls in (("microscope", MicroscopeDeviceAdapter), ("cabmi", CaBMIDeviceAdapter),
                           ("speaker", SpeakerDeviceAdapter), ("pump", WaterPumpDeviceAdapter),
@@ -35,8 +35,9 @@ def scientific_devices(node="node"):
         if identity in {"microscope", "cabmi"}:
             products += (ScientificProductDeclaration("native", "native_recording", {}, "native"),)
         declaration = DeviceDeclaration(identity, identity, True, True, (identity,), products)
-        adapter = cls(identity, identity, (identity,), True, implementation=SimulatedCaBMIDevice())
-        config = {"implementation": "external"}
+        adapter = cls(identity, identity, (identity,), True,
+                      implementation=SimulatedCaBMIDevice() if injected else None)
+        config = {"implementation": "external" if injected else "simulated"}
         if identity == "cabmi":
             config["microscope_device"] = "microscope"
         if identity in {"speaker", "pump"}:
@@ -51,10 +52,15 @@ def scientific_devices(node="node"):
 
 
 @asynccontextmanager
-async def laboratory(test):
+async def laboratory(test, *, inherited_input=None, injected=True):
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        adapters, declarations, settings, outputs = scientific_devices()
+        adapters, declarations, settings, outputs = scientific_devices(injected=injected)
+        if inherited_input is not None:
+            settings["cabmi"]["input_path"] = str(inherited_input)
+            adapter = next(a for a in adapters if a.device_id == "cabmi")
+            adapter.shutdown()
+            adapter.initialize(settings["cabmi"])
         sync = SynchronizationManager()
         storage = PersistentStorageManager(root / "global", global_artifact_root=root / "artifacts")
         ingestor = InMemoryIngestor(storage_manager=storage)
@@ -75,7 +81,8 @@ async def laboratory(test):
         result = controller.start_session()
         assert result.succeeded, result.error
         configuration = ExperimentConfiguration(30, {"node": 10000000}, 10000000,
-            {"node": settings}, {"node": [d.device_id for d in declarations]})
+            None if inherited_input is not None else {"node": settings},
+            {"node": [d.device_id for d in declarations]})
         result = controller.start_experiment("experiment", scientific_outputs=outputs, configuration=configuration)
         assert result.succeeded, result.error
         for identity in ("microscope", "cabmi"):
@@ -98,6 +105,105 @@ def decision(kind="reward", sequence=1, event="reward-1"):
 
 @unittest.skipUnless(NATS_SERVER, "isolated nats-server unavailable")
 class CaBMIIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_framework_reconfiguration_cannot_start_missing_external_pump(self):
+        async with laboratory(self, injected=False) as (_, controller, node, adapters, _):
+            self.assertTrue(controller.stop_experiment("experiment").succeeded)
+            config = ExperimentConfiguration(30, {"node": 10000000}, 10000000,
+                {"node": {"pump": {"implementation": "external"}}}, {"node": list(adapters)})
+            result = controller.start_experiment("unavailable", scientific_outputs=scientific_devices()[3],
+                                                 configuration=config)
+            self.assertFalse(result.succeeded)
+            self.assertIsNone(adapters["pump"].implementation)
+            self.assertEqual(adapters["pump"].initialization_config["implementation"], "external")
+            self.assertFalse(adapters["pump"].check_ready().ready)
+            self.assertFalse(node.experiment_runtime_active)
+
+    async def test_resolved_inputs_survive_successive_experiments_and_late_native_confirmation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            first, second = Path(directory) / "first.npy", Path(directory) / "second.npy"
+            first.write_bytes(b"first scientific input")
+            second.write_bytes(b"second scientific input")
+            async with laboratory(self, inherited_input=first) as (root, controller, node, adapters, _):
+                self.assertEqual(adapters["cabmi"].implementation.configuration["input_path"], str(first))
+                original = next(m for m in node.local_storage_manager.manifests
+                                if m.source_component_id == "cabmi" and m.external_artifact_path)
+                self.assertEqual(original.details["resolved_device_configuration"]["input_path"], str(first))
+                self.assertIsNone(original.details["experiment_configuration"]["device_configurations"])
+                self.assertTrue(controller.stop_experiment("experiment").succeeded)
+                outputs = scientific_devices()[3]
+                config = ExperimentConfiguration(30, {"node": 10000000}, 10000000,
+                    {"node": {"cabmi": {"input_path": str(second)}}}, {"node": list(adapters)})
+                started = controller.start_experiment("second", scientific_outputs=outputs, configuration=config)
+                self.assertTrue(started.succeeded, started.error)
+                self.assertEqual(adapters["cabmi"].implementation.configuration["input_path"], str(second))
+                late = root / "science" / "late-first.native"
+                late.write_bytes(b"unchanged late original")
+                arguments = dict(source_device_id="cabmi", data_product_id="native", path=late,
+                    details={"recording_id": "first", "capture_id": "capture-actual"}, experiment_id="experiment")
+                registered = node.register_native_artifact(**arguments)
+                confirmed = node.register_native_artifact(**arguments, finalization_confirmed=True)
+                self.assertEqual(confirmed.storage_id, registered.storage_id)
+                self.assertEqual(confirmed.details["resolved_device_configuration"]["input_path"], str(first))
+                for identity in ("microscope", "cabmi"):
+                    path = root / "science" / f"second-{identity}.native"
+                    path.write_bytes(b"second original")
+                    manifest = node.register_native_artifact(source_device_id=identity, data_product_id="native",
+                        path=path, details={"recording_id": "second"}, finalization_confirmed=True)
+                    if identity == "cabmi":
+                        self.assertEqual(manifest.details["resolved_device_configuration"]["input_path"], str(second))
+                self.assertTrue(controller.stop_experiment("second").succeeded)
+                history = LocalStorageManager.read_historical_artifacts(root / "science", "node")
+                first_products = [entry for entry in history["artifacts"]
+                    if entry.get("manifest", {}).get("experiment_id") == "experiment"
+                    and entry["manifest"].get("source_component_id") == "cabmi"]
+                self.assertGreaterEqual(len(first_products), 3)
+                for entry in first_products:
+                    self.assertTrue(entry["identity_confirmed"], entry)
+                    self.assertEqual(entry["metadata"]["details"]["resolved_device_configuration"]["input_path"], str(first))
+                self.assertEqual(late.read_bytes(), b"unchanged late original")
+                from tests.test_artifact_retrieval import ArtifactRetrievalTests, SftpDouble
+                retrieval = ArtifactRetrievalTests()
+                owner = retrieval.storage(root / "collection")
+                handoff = retrieval.handoff(confirmed)
+                owner.write_artifact_collection_handoff("session", handoff)
+                reopened = retrieval.storage(root / "collection")
+                saved = reopened.read_artifact_collection_handoff("session")
+                self.assertEqual(saved, handoff)
+                ssh, _ = retrieval.ssh(SftpDouble({confirmed.external_artifact_path: late.read_bytes()}))
+                with ssh:
+                    result = reopened.collect_artifacts(saved)
+                copied, = result.artifact_results
+                self.assertEqual(copied.outcome, "success", copied.to_dict())
+                self.assertEqual(copied.verification_outcome, "copied_unverified")
+                self.assertFalse(result.succeeded)
+                self.assertEqual(saved["artifacts"][0]["artifact_manifest"]["details"]
+                                 ["resolved_device_configuration"]["input_path"], str(first))
+                self.assertEqual(Path(copied.global_destination).read_bytes(), late.read_bytes())
+
+    async def test_known_recipient_transport_loss_and_restoration_are_scientifically_recorded(self):
+        async with laboratory(self) as (_, controller, node, _, authority):
+            boundary = NatsCommunicationBoundary("acquisition_node", "node", authority.servers)
+            await boundary.connect()
+            self.addAsyncCleanup(boundary.close)
+            NatsAcquisitionNodeCommunication(boundary, node)
+            client = boundary._require_client()
+            restored = asyncio.Event()
+            original = client._reconnected_cb
+            async def reconnected():
+                await original()
+                restored.set()
+            client._reconnected_cb = reconnected
+            client.options["reconnect_time_wait"] = .01
+            client._transport.close()
+            await asyncio.wait_for(restored.wait(), 5)
+            self.assertTrue(node.experiment_runtime_active)
+            self.assertTrue(controller.stop_experiment("experiment").succeeded)
+            pump = next(m for m in node.local_storage_manager.manifests if m.source_component_id == "pump")
+            rows = [json.loads(line) for line in Path(pump.local_storage_path).read_text().splitlines()]
+            states = [row["connected"] for row in rows if row.get("outcome") == "transport_connection"]
+            self.assertEqual(states, [True, False, True])
+            self.assertTrue(all(row["channels"] for row in rows if row.get("outcome") == "transport_connection"))
+
     async def test_uncertain_physical_reward_is_not_replayed(self):
         async with laboratory(self) as (_, controller, node, adapters, _):
             calls = []
@@ -210,7 +316,12 @@ class CaBMIIntegrationTests(unittest.IsolatedAsyncioTestCase):
             "closed_loop_decisions": [decision()]})
         try:
             await fixture.transport_handler.start_acquisition_execution()
-            await asyncio.wait_for(received.wait(), 2)
+            try:
+                await asyncio.wait_for(received.wait(), 2)
+            except TimeoutError:
+                manifest = next(m for m in target.local_storage_manager.manifests if m.source_component_id == "pump")
+                target.local_storage_manager.flush(manifest.storage_id)
+                self.fail("No reward execution; actual recipient records: " + Path(manifest.local_storage_path).read_text())
         finally:
             await fixture.transport_handler.stop_acquisition_execution()
             await fixture.transport_handler._finish_evidence_publication()
@@ -390,6 +501,29 @@ class CaBMIIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
 
 class NativeFileOwnershipTests(unittest.TestCase):
+    def test_adapter_modes_select_the_requested_collaborator_across_reconfiguration(self):
+        from lab_sync_acquisition.deployment_configuration import create_installed_adapter
+        for name in ("cabmi", "slidebook_microscope", "speaker", "water_pump", "lickometer"):
+            with self.subTest(adapter=name):
+                adapter = create_installed_adapter(name, DeviceDeclaration(name, name, True, True, ()))
+                adapter.initialize({"implementation": "simulated"})
+                self.assertTrue(adapter.check_ready().ready)
+                adapter.shutdown()
+                adapter.initialize({"implementation": "external"})
+                self.assertIsNone(adapter.implementation)
+                self.assertFalse(adapter.check_ready().ready)
+                adapter.shutdown()
+                adapter.initialize({"implementation": "simulated"})
+                self.assertTrue(adapter.check_ready().ready)
+                adapter.shutdown()
+                external = SimulatedCaBMIDevice()  # Explicit injected collaborator, not an actual hardware claim.
+                adapter = type(adapter)(name, name, (), True, implementation=external)
+                for mode in ("external", "simulated", "simulated", "external", "external"):
+                    adapter.initialize({"implementation": mode, "input_path": mode})
+                    self.assertEqual(adapter.implementation is external, mode == "external")
+                    self.assertTrue(adapter.check_ready().ready)
+                    adapter.shutdown()
+
     def test_native_registration_and_finality_verify_the_concrete_required_filesystem(self):
         from tests.test_acquisition_filesystem import RequiredAcquisitionFilesystemTests
         fixture = RequiredAcquisitionFilesystemTests()

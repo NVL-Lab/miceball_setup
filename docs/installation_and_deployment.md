@@ -1646,6 +1646,14 @@ file explicitly and confirm writer finality before claiming complete finalizatio
 The running Session's Parameters workspace supplies the Controller-mediated operation.
 Do not delete originals on the basis of an unverified native copy.
 
+Bounded audit corrections (independent verification pending) preserve the explicitly
+supplied external collaborator across mode changes; selecting external without one
+remains unready rather than retaining a simulator. Scientific sidecars/manifests
+now preserve `details.resolved_device_configuration` for the prepared Experiment,
+including inherited inputs. Late file confirmation retains that original snapshot.
+Known recipient broker disconnect/reconnect observations use existing scientific
+event streams; they do not detect peer-only outages or implement Q030's warning.
+
 Existing source-specific NATS permissions must authorize only intended closed-loop
 publishers/recipients on `closed_loop.<session>.<experiment>.<source-node>.<target-node>.<channel>`.
 Controller-issued transient channel identities and current Experiment context are

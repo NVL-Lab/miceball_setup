@@ -544,11 +544,13 @@ class NatsCommunicationBoundary:
         failure = None
         try:
             await self._client.connect(**self._connect_options, allow_reconnect=False, error_cb=report_nats_error,
+                                       disconnected_cb=self._acquisition_disconnected,
                                        reconnected_cb=self._resume_acquisition_publication)
             # Arm runtime recovery only after the initial handshake. Passing these
             # options into connect() would also change initial failure behavior.
             self._client.options.update(allow_reconnect=True, max_reconnect_attempts=-1)
             self._jetstream = self._client.jetstream()
+            self._record_acquisition_connection(True)
         except Exception as error:
             failure = ConnectionError(f"NATS startup connection failed ({type(error).__name__})")
             try:
@@ -561,7 +563,20 @@ class NatsCommunicationBoundary:
         if failure is not None:
             raise failure
 
+    def _record_acquisition_connection(self, connected):
+        owner = getattr(self, "_runtime_service", None)
+        if isinstance(owner, AcquisitionNode):
+            try:
+                owner._record_closed_loop_connection(connected)
+            except Exception:
+                # Scientific persistence failure must not disable SDK reconnection.
+                logger.exception("closed_loop_connection_recording_unconfirmed")
+
+    async def _acquisition_disconnected(self):
+        self._record_acquisition_connection(False)
+
     async def _resume_acquisition_publication(self) -> None:
+        self._record_acquisition_connection(True)
         notification = getattr(self, "_acquisition_publication_notification", None)
         if notification is not None:
             notification.set()
@@ -2365,6 +2380,8 @@ class NatsAcquisitionNodeCommunication:
         self._boundary = boundary
         self._acquisition_node = acquisition_node
         boundary._runtime_service = acquisition_node
+        if boundary.connected:
+            boundary._record_acquisition_connection(True)
         self._results_by_command_id: dict[str, RuntimeCommandResultMessage] = {}
         self._commands_by_id: dict[str, dict[str, Any]] = {}
         self._published_runtime_evidence_count = 0

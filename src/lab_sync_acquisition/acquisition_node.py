@@ -127,6 +127,7 @@ class AcquisitionNode:
         self._scientific_output_storage_ids: dict[tuple[str, str, str], str] = {}
         self._prepared_scientific_outputs: dict[str, tuple[ScientificOutputSelection, ...]] = {}
         self._experiment_configurations: dict[str, ExperimentConfiguration] = {}
+        self._resolved_experiment_parameters: dict[str, dict[str, Any]] = {}
         self._experiment_deadline: dict[str, Any] | None = None
         self._closed_loop_grants = ()
         self._closed_loop_sequences = {}
@@ -490,6 +491,7 @@ class AcquisitionNode:
                 for adapter in selected_adapters}
             self._session_device_configurations = deepcopy(configurations)
             self._experiment_configurations.clear()
+            self._resolved_experiment_parameters.clear()
             self._experiment_deadline = None
             for adapter in selected_adapters:
                 self._initialization_touched_adapters.append(adapter)
@@ -694,6 +696,7 @@ class AcquisitionNode:
                 adapter.prepare_experiment(session_id=self._session_id, configuration=configuration,
                     selected_devices=self._experiment_adapters(configuration), products=products_by_device)
             self._experiment_configurations[experiment_id] = deepcopy(configuration)
+            self._resolved_experiment_parameters.setdefault(experiment_id, deepcopy(parameters_by_device))
             if outputs and not experiment_id:
                 raise ValueError("experiment_id is required")
             if outputs and self._local_storage_manager is None:
@@ -731,6 +734,8 @@ class AcquisitionNode:
                     data_product_id=product.data_product_id, artifact_type=product.product_type,
                     schema=product.stored_schema(parameters_by_device[output.source_device_id] or {}), storage_format=product.storage_format,
                     details={"storage_requirements": product.storage_requirements,
+                             "resolved_device_configuration": deepcopy(
+                                 self._resolved_experiment_parameters[experiment_id][output.source_device_id]),
                              "expected_data_size_bytes": product.expected_data_size_bytes,
                              "expected_acquisition_rate_hz": product.expected_acquisition_rate_hz},
                 )
@@ -1458,6 +1463,8 @@ class AcquisitionNode:
                 experiment_id=experiment_id, source_component_id=source_device_id,
                 data_product_id=data_product_id, artifact_type=product.product_type,
                 path=path, schema=product.schema, details={**details,
+                    "resolved_device_configuration": deepcopy(
+                        self._resolved_experiment_parameters[experiment_id][source_device_id]),
                     "experiment_configuration": self._experiment_configurations[experiment_id].to_dict()})
             if finalization_confirmed is True:
                 manifest = self._local_storage_manager.confirm_native_finalization(
@@ -1506,6 +1513,21 @@ class AcquisitionNode:
             self._prepared_scientific_outputs[context.experiment_id])
         if failures:
             raise failures[0]
+
+    def _record_closed_loop_connection(self, connected):
+        """Preserve known recipient transport state, not inferred scientific-message absence."""
+        with self._reservation_lock:
+            context = self._active_experiment_runtime_context
+            if context is None:
+                return
+            grants = [g for g in self._closed_loop_grants if g["target_node"] == self._node_id]
+            for device in sorted({g["target_device"] for g in grants}):
+                try:
+                    self._record_closed_loop(device, {"outcome": "transport_connection", "connected": connected,
+                        "channels": [deepcopy(g) for g in grants if g["target_device"] == device],
+                        "acquisition_node_local_time_s": monotonic()})
+                except Exception as error:
+                    self._record_scientific_failure(context.experiment_id, device, "recording", error)
 
     @service_operation(new_work=True)
     def queue_closed_loop_decision(self, source_device_id, decision):
