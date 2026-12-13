@@ -1,5 +1,15 @@
 # Open Architectural Questions
 
+**December 13, 2026 accepted CaBMI scope:** Decision 467 records the explicitly
+accepted minimum scientific loop, independent microscope/CaBMI devices, timing and
+native-file preservation. Bounded framework implementation and developer checks
+are present; external integration, independent validation/audit and physical
+qualification remain pending;
+see the [scope review](code_map.md#minimum-distributed-cabmi-integration-decision-467-scope-review).
+General Analysis, scientific visualization and full warning integration remain
+deferred. No question or milestone is closed and no new question record is needed;
+the 30-record/19-active inventory below is unchanged.
+
 **December 10, 2026 authorized closure:** D461/D464/D466 and the current
 D443/D456-D457 checkpoint scope are CLOSED within their validated software scopes.
 See the [canonical evidence, audit provenance and limitations](validated_workflows.md#december-10-2026---consolidated-bounded-closure).
@@ -551,6 +561,11 @@ reopen accepted installation settings or Session/device configuration boundaries
 
 ## Q026: What is the lightweight Analysis execution contract?
 
+Decision 467's minimum CaBMI Experiment does not require connected Analysis,
+integrated Suite2p, calibration execution or Q026 completion. Manual external
+preparation is permitted without fabricated framework Analysis execution records.
+Q026 remains OPEN for its broader accepted invocation/cleanup scope.
+
 **Status:** OPEN - Decisions 401, 403 and 425 settle ownership, interruption and
 admission requirements; implementation and detailed invocation remain outstanding.
 
@@ -618,6 +633,10 @@ design work; no general scheduler, job platform or recovery subsystem is authori
 
 ## Q027: How do Analysis products use existing scientific persistence and collection?
 
+Decision 467 accepts native microscope/CaBMI **Experiment** file registration under
+existing owners, not general Analysis-originated artifact support. This integration
+neither requires nor closes Q027; manually prepared files may be local inputs.
+
 **Status:** OPEN - Decisions 402 and 425 settle common ownership, output provenance
 and absence of required result timing; compatible implementation remains pending.
 
@@ -642,6 +661,10 @@ and immutability, existing artifact-plane responsibilities, and scientific versu
 operational evidence separation. Q002 retains broader Session Record evolution.
 
 ## Q028: How are scientific result acceptance and dependency provenance represented?
+
+Decision 467 requires actual local scientific input/configuration provenance and
+original-frame/decision/execution relationships for its Experiment products. It does
+not implement general Analysis result review/acceptance or close Q028.
 
 **Status:** OPEN - Decisions 400 and 425 settle traceability, valid-result retention,
 input/parameter provenance and invalid temporary-output disposal; representation
@@ -696,6 +719,12 @@ provenance apply; the missing general recorded-input execution contract is an
 implementation gap, not authority to reopen historical Sessions or alter evidence.
 
 ## Q029: What contracts deliver authorized scientific results to the GUI?
+
+Decision 467's bounded **scientific actuation** communication is accepted separately
+from GUI result/visualization delivery. Live cursor, neuronal activity, ROI/baseline
+views and integrated selection/calibration remain deferred; Q029 stays OPEN and is
+not an initial execution prerequisite. Do not use display telemetry as an actuator
+contract or interpret this exception as general inter-node streaming authorization.
 
 **Status:** OPEN - Decisions 404, 412-413 and 425 settle command/result direction,
 selected NATS visualization, browser control identity, takeover and authoritative
@@ -784,6 +813,27 @@ Concrete schemas, recipient authorization, buffering/backpressure and readback
 interfaces remain implementation work; large artifact transfer is not visualization.
 
 ## Q030: What GUI presentation and deployment design implements the accepted functional areas?
+
+### Decision 467 deferred closed-loop communication-loss warning
+
+**Architecture accepted; implementation/validation/audit deferred.** Warn when
+expected CaBMI-to-Jetson communication is absent longer than Administrator-configurable
+timeout X; **no numerical default for X is accepted**. The warning applies only
+when communication is expected, not to legitimate periods without rewards or other
+updates. Reuse existing warnings/notifications, resolve or update the underlying
+condition when communication returns, retain applicable historical evidence and
+acknowledgment semantics, and do not automatically terminate the Experiment.
+
+The initial integration retains sufficient expectations, valid-update receipt,
+interruption/restoration and scientific interpretation information, reusing existing
+connection/event information where sufficient. Do not add a monitoring service,
+comprehensive notification subsystem or unconditional heartbeat. Full warning and
+Administrator GUI controls are not prerequisites for initial CaBMI execution.
+This is deferred accepted work under Q030, not a new unresolved architecture
+question or a closure of the broader GUI scope. See
+[Decision 467](architecture_decisions.md#decision-467-minimum-distributed-cabmi-execution-preserves-independent-devices-bounded-closed-loop-communication-and-native-scientific-files).
+
+### Broader GUI scope (unchanged)
 
 Decision 465 accepts the complete Parameters procedure workspace, adjacent Step
 name/duration, compact device columns, responsive whole-Step packing and explicit

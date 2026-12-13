@@ -311,6 +311,15 @@ class DeviceAdapter:
             raise NotImplementedError("Adapter does not support the selected scientific products")
         return {"scientific_products": {}, "operational_evidence": ()}
 
+    def prepare_experiment(self, *, session_id, configuration, selected_devices, products) -> None:
+        """Prepare selected work without granting permission to execute it."""
+
+    def begin_experiment(self, *, session_id, context) -> None:
+        """Receive the node's admitted Experiment scope, not Session start alone."""
+
+    def end_experiment(self, *, session_id, experiment_id) -> None:
+        """Cooperatively stop scoped work before the node confirms finalization."""
+
     def _require_state(self, expected_state: DeviceAdapterState) -> None:
         if self._state is not expected_state:
             actual_state = self._state

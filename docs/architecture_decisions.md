@@ -4164,6 +4164,11 @@ Transport remains independent from scientific meaning.
 
 **Status:** Accepted
 
+**Bounded qualification (Decision 467):** Dedicated transient scientific frequency
+and reward communication is accepted only for the authorized minimum distributed
+CaBMI loop. It is not display telemetry, durable management command replay or a
+general scientific transport class; existing delivery obligations otherwise remain.
+
 The framework defines three runtime communication classes.
 
 ### JetStream Commands
@@ -4873,6 +4878,12 @@ This clarifies and narrows earlier acquisition-envelope/ingestion assumptions fo
 The Ingestor remains responsible for evidence intake and audit, but not for being the online transport path for all scientific data.
 
 ## Decision 149
+
+**Bounded qualification (Decision 467):** The accepted minimum CaBMI loop may send
+scientific frequency values and discrete reward decisions through dedicated Core
+NATS communication, without Controller relaying. The control/display-only wording
+below remains historical for that bounded exception; original frames, audio samples,
+general inter-node scientific streaming and artifact bytes remain outside this path.
 
 During acquisition, only runtime communication and display telemetry remain on the Control Plane.
 
@@ -5837,6 +5848,12 @@ The distinction between internal and external acquisition exists in the Artifact
 ## Decision 193: ArtifactManifest describes all locally managed scientific artifacts
 
 **Status:** Accepted
+
+**Native registration clarification (Decision 467):** LocalStorageManager explicitly
+registers native SlideBook/CaBMI files as selected Experiment scientific products,
+one manifest per file, without requiring a duplicate framework-written copy.
+Confirmed finality, original device/source associations and timing/index relationships
+remain required; an open native file is not collection-eligible merely by registration.
 
 **Clarification / supersession:** Decisions 248-249 supersede the implication
 that one external manifest represents both an external file and local timing/index
@@ -12271,6 +12288,11 @@ Decision 404 is not transfer of authoritative artifact bytes through NATS.
 
 **Status:** Accepted
 
+**Bounded clarification (Decision 467):** The minimum CaBMI integration requires
+separate microscope and CaBMI logical devices on the same node, without duplicate
+physical acquisition or scientific calculations. Between-Experiment Analysis remains
+separate and deferred; the candidate wording below is historical for this use case.
+
 Hardware/software directly involved in acquisition or closed-loop execution may
 use DeviceAdapter where compatible; CaBMI closed-loop processing is a candidate.
 Between-Experiment Analysis is separate, not automatically a DeviceAdapter
@@ -12289,6 +12311,12 @@ boundaries are unchanged; no Analysis timing schema is defined here.
 ## Decision 404: Controller command authority is distinct from direct GUI scientific-result delivery
 
 **Status:** Accepted
+
+**Bounded clarification (Decision 467):** Dedicated transient scientific frequency
+and reward communication between authorized CaBMI/Jetson participants is accepted
+for the minimum closed loop. It is not display telemetry or general scientific
+streaming. GUI scientific visualization remains deferred under Q029; Controller
+authorizes but does not relay individual scientific decisions.
 
 **Partially superseded/supplemented by Decision 425:** Selected bounded NATS
 visualization, including low-rate images and responsive scientific feedback, is
@@ -12322,6 +12350,12 @@ transport. This direction does not claim existing Analysis or GUI delivery suppo
 ## Decision 405: The initial CaBMI workflow is a concrete use case, not a mandatory protocol
 
 **Status:** Accepted
+
+**Initial operational scope (Decision 467):** Preparation, Suite2p and calibration
+may remain manual/external. The accepted minimum includes independent microscope
+and CaBMI devices, original imaging preservation and bounded distributed frequency/
+reward execution. It does not require connected Analysis or scientific visualization
+and does not close Q026-Q029 or demonstrate physical timing compliance.
 
 The initial scientific use case is:
 
@@ -13167,6 +13201,12 @@ configuration readback and initial-record preservation; do not restart this work
 ## Decision 425: Consolidated GUI operation, control, visualization and notification contracts
 
 **Status:** Accepted
+
+**Initial CaBMI scope (Decision 467):** Reuse configuration, local input selection,
+Experiment control/state and finalized artifact inspection/collection. Scientific
+preparation/Analysis and visualization remain deferred; the accepted future
+communication-loss warning has no default timeout X and does not automatically
+terminate Experiments. This does not close the broader GUI contracts below.
 
 **Subsequently qualified by Decision 465:** Current Step working parameters may
 be edited during acquisition, including executing, future and previous Steps.
@@ -16376,6 +16416,11 @@ closure is claimed.
 **Status:** Accepted; final local-browsing clarification synchronized;
 bounded developer implementation present, independent validation/audit pending.
 
+**Bounded clarification (Decision 467):** The local-only scientific-input browsing
+scope remains. Dedicated transient CaBMI-to-Jetson frequency/reward communication
+is separately accepted, not input-file staging, general streaming or completion of
+Analysis integration. Native recordings retain the existing scientific ownership.
+
 **Naming/repetition qualified by Decision 465:** Protocol Experiment names derive
 from the original Step name; Free Mode names and proposed repeat names remain
 editable. Use collision-free underscore repeat suffixes, not hyphen suffixes or
@@ -16921,7 +16966,219 @@ Historical implementation and validation records retain their original scopes.
 
 ---
 
+## Decision 467: Minimum distributed CaBMI execution preserves independent devices, bounded closed-loop communication and native scientific files
+
+**Status:** Accepted by the experimenter through the HLC/LLC handoff; synchronized
+December 13, 2026 before implementation. Production implementation, developer
+verification, independent validation, audit and physical qualification are pending.
+This records acceptance, not new acceptance by ICC or Codex.
+
+**December 13 developer status:** The bounded framework adapter, per-Experiment
+execution, Core frequency/reward, native registration/finality and minimum GUI
+integration are now implemented and developer-tested. This supersedes the initial
+implementation-pending status only within that software boundary. External local
+CaBMI/SlideBook and physical audio/pump/lick implementations remain unavailable;
+explicit simulated collaborators exercise the framework paths. Independent
+validation/audit and all physical qualification remain pending. See the
+[current interfaces and limitations](code_map.md#decision-467-developer-interfaces-and-verification).
+
+### Scope and independent device identities
+
+The initial objective is distributed closed-loop Experiments with synchronized,
+scientifically usable, retrievable recordings. CaBMI remains an independently
+maintained scientific application. Its team owns scientific calculations, decoding,
+reward criteria, calibration and SlideBook communication; do not rewrite or
+duplicate them in the framework or turn internal scientific stages into devices.
+
+The microscope through SlideBook and CaBMI are **separate first-class logical
+devices**, with separate DeviceAdapters, on the same microscope-computer
+AcquisitionNode and co-located LocalStorageManager. The microscope device owns
+the acquisition-facing representation and scientific products of original imaging:
+native files, actual capture/frame identities, available acquisition occurrence
+timestamps and timing provenance, applicable acquisition configuration, Session and
+Experiment associations, finalization and collection eligibility. Original imaging
+is a scientific recording, not merely a transient CaBMI input.
+
+The CaBMI device exposes extracted neuronal activity, cursor values, calculated
+audio frequencies, reward decisions, relevant scientific events, actual scientific
+inputs/calculation parameters and native CaBMI recordings. Preserve their relation
+to the original microscope capture/frame identities. CaBMI may continue reading
+SlideBook locally; frames need not pass through NATS, Controller, LocalStorageManager
+or an additional framework acquisition pipeline before scientific processing.
+
+Separate representation must not create competing physical microscope ownership,
+duplicate acquisition, duplicate authoritative original-file storage, independent
+or conflicting acquisition-time interpretations, or artificial coupling of CaBMI
+calculations to the framework. Reuse device participation, selected scientific
+products, authorization and local storage ownership. SlideBook may remain
+operator-controlled; automatic microscope start/stop is not required initially.
+
+On the Jetson, the existing AcquisitionNode and LocalStorageManager host speaker,
+water-pump and lickometer DeviceAdapters and their device-specific implementations,
+plus other existing behavioral devices where applicable. Reuse Controller,
+SynchronizationManager, Ingestor, StorageManager, GUI and the existing NATS server.
+Generic framework responsibilities are coordination, authorization, synchronization,
+communication, scientific preservation and operational evidence. Device-specific
+implementations own continuous sound/frequency changes and behavior between updates,
+TTL generation/duration, pump safeguards, and lick detection. Responsibility
+separation does not require separate processes, repositories or generic layers.
+
+### Bounded scientific closed-loop communication
+
+Use dedicated transient **Core NATS** communication on the existing server,
+logically separate from management communication and bounded so its transport can
+later be replaced without redesigning Controller or the wider framework.
+Controller authorizes the Experiment; it does not relay individual updates or
+reward decisions. GUI presence and round trips are outside the time-critical path.
+This is scientific closed-loop communication, not display telemetry relabeled as
+actuation and not authorization for general inter-node scientific streaming.
+
+CaBMI calculates frequency; Jetson generates continuous sound and adjusts it.
+Transmit values, not audio samples. Frequency updates preserve Session/Experiment
+context, authorized source identity, ordering, calculated frequency, decision
+occurrence time and associated microscope frame identity. Apply latest-valid-value
+semantics; obsolete updates must not accumulate for later playback. Applying a
+valid update requires no mandatory acknowledgment round trip. Physical sound and
+between-update behavior belong to the speaker implementation.
+
+Rewards are discrete events, separate from frequency updates. Preserve context,
+authorized source, unique reward event identity, decision occurrence time and frame
+association. Each valid event may produce **at most one physical TTL activation**.
+Reject unauthorized, obsolete, expired and duplicate events. Preserve duplicate
+protection across communication interruption/reconnection; never automatically
+replay uncertain or missed rewards. After restart or lost runtime context, reject
+events whose execution validity cannot be established rather than risk duplicate
+actuation. No exactly-once physical guarantee, durable actuation-replay infrastructure
+or new recovery machinery is authorized. Pump-specific implementation owns pulses
+and physical safeguards.
+
+Reuse Controller-authorized context, participant identities, transport authorization
+and autonomous local deadlines. Check source authorization and Experiment validity
+at **actual execution**, including queued/concurrent deliveries. Stop and expiry
+prevent subsequent actuation from obsolete Experiment messages; device-specific
+implementations perform physical cleanup and safe termination.
+
+Temporary CaBMI-to-Jetson communication loss does not automatically terminate the
+Experiment. CaBMI continues calculating/recording and independently operating
+devices continue recording where possible. Without fresh decisions, the speaker
+follows its own behavior and no new reward is delivered. Previously initiated
+actions may complete according to device-specific behavior. Obsolete/duplicate
+decisions cannot actuate late or twice. Fresh authorized decisions may resume after
+communication returns. Existing authorization, Stop, expiry and device-failure
+responsibilities remain; no generic automatic communication-loss termination policy
+is added.
+
+### Scientific timing and qualification
+
+Maximum end-to-end requirements are **20 ms from CaBMI frequency decision to actual
+sound update** and **100 ms from reward decision to actual Jetson TTL activation**.
+They are requirements, not measured guarantees. Measure microscope frame availability
+and CaBMI scientific processing separately. A software audio request timestamp
+does not independently establish acoustic output timing.
+
+Keep original frame identity/acquisition timing, scientific decision occurrence,
+communication receipt, requested operation, actual physical execution, and later
+collection/persistence time distinct. Reuse AcquisitionNode timestamp ownership and
+SynchronizationManager mappings; implementations expose native occurrence information
+and preserve local timing/mapping provenance sufficient to reconstruct Session Time.
+Never substitute collection/ingest time for acquisition or event occurrence time.
+Include synchronization/measurement uncertainty in latency and freshness evaluation;
+do not execute obsolete rewards when remaining validity cannot be established.
+Correlate microscope observations, CaBMI decisions and Jetson execution, including
+rejected or missed events. Missing reception is not proof of physical execution.
+
+### External scientific application interface and native files
+
+The CaBMI team provides preparation of selected inputs/parameters, readiness and
+execution status, Start/cooperative Stop, cursor/frequency outputs, actual reward
+decisions, capture/frame identifiers, decision occurrence timestamps, actual native
+output paths and completion/interruption/failure/file-finalization information.
+Choose exact local invocation/callback interfaces with that team. CaBMI need not
+implement framework services, NATS, Controller messaging or Session Time mapping.
+
+Reuse declarations/selections, LocalStorageManager, ArtifactManifest, Ingestor and
+StorageManager. Extend existing local storage only as needed to register native
+SlideBook/CaBMI files without general conversion or duplicate original storage.
+Keep **one ArtifactManifest per scientific file**, one authoritative storage owner,
+actual file location, originating Session/Experiment/node/device associations,
+applicable frame/timing information, scientific input/configuration provenance,
+finalization/collection eligibility and relationships among multi-file recordings
+and original/derived products. Microscope files are microscope products; CaBMI
+files are CaBMI products. Jetson observations and physical output events use
+existing scientific recording mechanisms.
+
+Explicit identification and finalization confirmation are acceptable for manually
+controlled SlideBook. Open, incomplete or unconfirmed files cannot be presented as
+successfully finalized or collection-eligible. Preserve partial recordings,
+capacity readiness, preservation, retrieval, required-filesystem checks and immutable
+finalized artifacts. Use existing global collection with only necessary native-file
+compatibility changes, not directory monitoring, active-Session cross-node file
+staging or another storage subsystem. Manually generated preparation/calibration
+files may be local inputs; do not fabricate framework Analysis execution records.
+General Analysis-originated artifact support is not part of this initial scope.
+
+### Minimum GUI and accepted deferred warning
+
+Reuse Protocol, the single editable Parameters workspace, Session, Experiment and
+Storage for device/Experiment configuration, separate microscope/CaBMI identities,
+local input selection, authorized Start/Stop, existing execution-state observation
+and inspection/collection of finalized artifacts. Scientific preparation, ROI
+identification, baseline review, neuron selection and calibration may remain manual
+or use existing CaBMI/SlideBook tools.
+
+Connected Analysis, integrated Suite2p, ROI/baseline visualization, GUI neuron
+selection/calibration, and live cursor/neuronal visualization are deferred.
+Q026-Q029 completion is neither a prerequisite nor a consequence of this slice.
+
+**Accepted but deferred:** GUI warning when expected closed-loop communication is
+absent longer than Administrator-configurable timeout **X**. No numerical default
+is accepted. Apply only when communication is expected; legitimate absence of
+rewards/other updates is not failure. Use existing warning/notification mechanisms,
+update or resolve the underlying condition on return, preserve historical evidence
+and acknowledgment semantics, and do not automatically terminate the Experiment.
+Initial execution retains sufficient scientific communication-health information:
+applicable expectations, valid-update receipt, interruption and restoration,
+reusing connection/event information where sufficient. No monitoring service,
+comprehensive notification subsystem or unconditional heartbeat is authorized.
+Full warning integration and Administrator GUI controls are not prerequisites.
+
+### Qualifications, exclusions and verification boundary
+
+This narrowly qualifies Decisions 115-149 and 404/405/425/462 wherever prior
+control/display-only or deferred-inter-node wording would exclude this particular
+scientific loop. Other general scientific streaming remains deferred. It specializes
+Decision 403's candidate CaBMI representation with required separate microscope and
+CaBMI devices. Decisions 164/193/201/248/370/377-380/394-395 retain timing, manifest,
+configuration, scientific ownership, mapping and lifecycle authority; explicit native
+registration realizes, not replaces, their external-product preservation contracts.
+Decision 465's single Parameters workspace and immutable executed snapshots remain.
+Historical validation and all prior bounded closures retain their original scope.
+
+Do not expand this into plugins, a scheduler, Analysis platform, recovery
+infrastructure, installer work, NWB export, automatic microscope control, holography,
+stimulation, unrelated architecture or CaBMI algorithm development/optimization.
+An initial simulated CaBMI producer may exercise the same applicable contract.
+Software verification must cover freshness/order, source/context authorization,
+reward identity/duplicates/reconnection, execution-time Stop/expiry, uninterrupted
+recording, fresh resumption, separate products, timing/frame correlation, native
+registration/finality/collection and existing GUI configuration/control.
+Independent validation/audit remain separate gates. Physical qualification must
+measure acoustic/TTL latency, continuous sound, actual pump/water behavior, lick
+detection/timing, concurrent synchronization/storage/behavioral load, frame
+availability/processing, approximately 30-minute operation and complete usable
+collected recordings including original imaging. Prior NATS benchmarks prove none
+of these end-to-end requirements. See the
+[implementation scope review](code_map.md#minimum-distributed-cabmi-integration-decision-467-scope-review)
+and [deferred warning tracking](open_questions.md#decision-467-deferred-closed-loop-communication-loss-warning).
+
+---
+
 # Accepted Architectural Principles
+
+Decision 467 accepts only the minimum distributed CaBMI loop with separate microscope
+and CaBMI devices, transient scientific frequency/reward communication, execution-time
+authorization, decision-to-output timing and native-file preservation; scientific GUI
+preparation/visualization and full communication-loss warning integration remain deferred.
 
 Decision 466 distinguishes activation communication uncertainty from confirmed
 scientific failure: valid completion of authorized acquisition also establishes

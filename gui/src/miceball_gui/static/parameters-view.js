@@ -37,6 +37,27 @@ panel.addEventListener('focusout', event => {
   if (event.target.matches('[data-parameter-fields] input, [data-parameter-fields] select, [data-parameter-fields] textarea')) recordInvalidControl('validate_parameters', event.target);
 });
 let message = '';
+
+function renderNativeArtifactIdentification() {
+  if (!state.connected || !state.controllerSnapshot?.status?.session_id) return;
+  const products = devices.flatMap(device => (device.declaration?.scientific_products || [])
+    .filter(product => product.storage_format === 'native').map(product => ({device, product})));
+  if (!products.length) return;
+  const snapshot = state.controllerSnapshot;
+  const section = document.createElement('details');
+  section.className = 'parameter-section';
+  section.dataset.disclosureKey = 'native-originals';
+  section.innerHTML = `<summary>Native scientific files</summary><form data-native-artifact class="parameter-section-body">
+    <fieldset ${snapshot.control?.controlling && snapshot.status.session_state === 'running' ? '' : 'disabled'}>
+    <label>Experiment<select name="experiment" required>${(snapshot.experiments || []).map(experiment => `<option value="${escape(experiment.experiment_id)}">${escape(experiment.experiment_id)}</option>`).join('')}</select></label>
+    <label>Scientific product<select name="source" required>${products.map(({device, product}) => `<option value="${escape(JSON.stringify({node_id: device.nodeId, source_device_id: device.deviceId, data_product_id: product.data_product_id}))}">${escape(device.nodeId)} / ${escape(device.name)} / ${escape(product.data_product_id)}</option>`).join('')}</select></label>
+    <label>Original file path on AcquisitionNode<input name="path" required></label>
+    <label>Recording identity<input name="recording" required></label>
+    <label>Microscope capture identity<input name="capture" required></label>
+    <label><input name="finalized" type="checkbox">Writer has closed this file; confirm finalization</label>
+    <button type="submit">Register file</button></fieldset></form>`;
+  panel.append(section);
+}
 let synchronizationSection, synchronizationDirty = false, administrativeSection;
 
 function renderDeviceValidationSettings() {
@@ -257,7 +278,7 @@ export function renderParameters() {
   }
   for (const control of panel.querySelectorAll('[data-experiment-duration]')) control.setCustomValidity(parameterIssue(
     {type: 'number', label: 'Duration', exclusiveMin: 0}, entryFor(control).configuration.durationSeconds));
-  renderDeviceValidationSettings(); renderSynchronizationSettings(); renderAdministrativeSettings(); updateTemplateRemoval();
+  renderDeviceValidationSettings(); renderSynchronizationSettings(); renderAdministrativeSettings(); renderNativeArtifactIdentification(); updateTemplateRemoval();
   for (const element of panel.querySelectorAll('[data-disclosure-key]')) if (disclosureStates.has(element.dataset.disclosureKey)) element.open = disclosureStates.get(element.dataset.disclosureKey);
   for (const entry of entries) if (entry.configuration) renderStorageEstimate(entry.configuration);
   state.actions.syncControls?.();
@@ -444,6 +465,22 @@ function updateParameterWorking(event) {
 panel.addEventListener('input', updateParameterWorking);
 panel.addEventListener('change', event => { if (event.target.type === 'checkbox' || event.target.tagName === 'SELECT') updateParameterWorking(event); });
 panel.addEventListener('submit', async event => {
+  if (event.target.matches('[data-native-artifact]')) {
+    event.preventDefault();
+    const form = event.target, fields = form.elements;
+    if (!form.reportValidity()) return;
+    const button = form.querySelector('button'); button.disabled = true;
+    try {
+      const result = await state.actions.registerNativeArtifact({...JSON.parse(fields.source.value),
+        experiment_id: fields.experiment.value, path: fields.path.value,
+        details: {recording_id: fields.recording.value, capture_id: fields.capture.value},
+        finalization_confirmed: fields.finalized.checked});
+      message = result.error || `Native file registration: ${result.status}.`;
+    } catch (error) { message = error.message; }
+    finally {button.disabled = false;}
+    panel.querySelector('#parameter-feedback').textContent = message;
+    return;
+  }
   if (!event.target.matches('[data-personal-experiment-template]')) return;
   event.preventDefault();
   const context = entryFor(event.target), card = event.target.closest('[data-parameter-occurrence]');

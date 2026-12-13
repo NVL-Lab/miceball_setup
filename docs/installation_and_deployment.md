@@ -1612,6 +1612,57 @@ confirmation or declare nonexistent isolation.
 
 ## 10. Scientific Recording, Synchronization And Preservation
 
+### Minimum CaBMI Framework Integration (Developer Implementation)
+
+[Decision 467](architecture_decisions.md#decision-467-minimum-distributed-cabmi-execution-preserves-independent-devices-bounded-closed-loop-communication-and-native-scientific-files)
+accepts microscope and CaBMI as separate logical devices on one microscope-computer
+AcquisitionNode/LocalStorageManager, with speaker, pump and lickometer adapters on
+the Jetson node. Reuse the existing framework services and NATS server. Dedicated
+transient Core closed-loop communication carries calculated frequency values and
+unique reward decisions, not audio samples, original frames or management-command
+relaying. Controller authorizes Experiment execution; GUI is not in the timing path.
+
+SlideBook can remain operator-controlled. Original native microscope recordings
+are scientific products, not expendable CaBMI inputs. Native files need explicit
+identification and confirmed finalization through existing local storage ownership,
+one manifest per file, actual frame/timing/configuration relationships and existing
+global collection. CaBMI-generated files belong to its separate device. Do not
+duplicate acquisition/storage, alter original files, or claim open/unconfirmed files
+are finalized. Preserve filesystem, capacity and scientific-data protections.
+External copies currently have no applicable structural verification contract and
+remain `copied_unverified`; a successful byte transfer is not verified preservation
+or authorization to delete originals.
+
+The existing loader now accepts explicit installed adapter names
+`slidebook_microscope`, `cabmi`, `speaker`, `water_pump` and `lickometer`, with
+`implementation="external"` or explicitly software-only `"simulated"`. The external
+choice remains unready without a supplied local implementation. No installer,
+deployed configuration or broker permissions were modified. CaBMI/hardware teams
+must supply supported local
+interfaces and actual device settings, not inferred pins, pulse lengths or audio
+behavior. See [exact interfaces, message fields and qualifications](code_map.md#decision-467-developer-interfaces-and-verification).
+Native files must be beneath the node's configured scientific root; register each
+file explicitly and confirm writer finality before claiming complete finalization.
+The running Session's Parameters workspace supplies the Controller-mediated operation.
+Do not delete originals on the basis of an unverified native copy.
+
+Existing source-specific NATS permissions must authorize only intended closed-loop
+publishers/recipients on `closed_loop.<session>.<experiment>.<source-node>.<target-node>.<channel>`.
+Controller-issued transient channel identities and current Experiment context are
+required in addition to source/target text. Deployment ACLs and real end-to-end
+closed-loop latency have not been qualified; no automatic broker provisioning or
+permission change is performed by this implementation.
+
+The accepted limits are 20 ms frequency-decision-to-actual-sound-update and 100 ms
+reward-decision-to-Jetson-TTL, with clock/measurement uncertainty accounted for;
+microscope frame availability and scientific decoding latency are separate measures.
+Existing NATS measurements do not certify compliance. Physical qualification must
+include original imaging and CaBMI/behavioral recordings, real audio/pump/lick
+operation, concurrent storage/synchronization and approximately 30-minute execution.
+Scientific GUI preparation/visualization and full communication-loss warning controls
+are deferred, not initial deployment prerequisites. No default warning timeout X is
+accepted; temporary communication loss alone does not automatically end the Experiment.
+
 ### Device Adapter Configuration And Selection
 
 Node hardware JSON requires exactly `node_id`, `role`, `local_storage_root`,

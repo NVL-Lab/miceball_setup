@@ -1351,6 +1351,9 @@ class NatsExternalSessionLaunchReceiver:
                 return ControllerCommandResult(request.operation, True, {"instance_id": instance,
                     "status": "unknown" if not same or target is None else result["status"] if result else "pending",
                     "result": result})
+            if request.operation == 'register_native_artifact':
+                return await self._controller.register_native_artifact(**request.parameters,
+                    expected_session_id=request.session_id)
             if request.operation == 'browse_scientific_inputs':
                 result = await self._controller.browse_scientific_inputs(**request.parameters,
                     expected_session_id=request.session_id)
@@ -2347,6 +2350,7 @@ class NatsAcquisitionNodeCommunication:
             "get_inventory", "update_device_configuration", "reserve", "release_reservation",
             "initialize_session", "abort_session_initialization",
             "prepare_experiment_scientific_outputs",
+            "register_native_artifact",
             "read_local_time", "accept_synchronization_quality", "activate_experiment_runtime",
             "finalize_experiment_scientific_outputs",
             "estimate_experiment_storage", "check_experiment_capacity", "read_experiment_expiry",
@@ -2365,6 +2369,8 @@ class NatsAcquisitionNodeCommunication:
         self._commands_by_id: dict[str, dict[str, Any]] = {}
         self._published_runtime_evidence_count = 0
         self._published_artifact_manifest_count = 0
+        self._closed_loop_subscriptions = {}
+        self._pending_frequencies = {}
         self._publication_lock = asyncio.Lock()
         self._publication_requested = asyncio.Event()
         self._publication_task: asyncio.Task | None = None
@@ -2437,6 +2443,7 @@ class NatsAcquisitionNodeCommunication:
                 self._acquisition_task = None
 
     async def _refresh_acquisition_execution(self) -> None:
+        await self._refresh_closed_loop_subscriptions()
         self._request_evidence_publication()
         async with self._acquisition_execution_lock:
             if self._sustained_acquisition_enabled and self._acquisition_node.experiment_runtime_active:
@@ -2453,6 +2460,7 @@ class NatsAcquisitionNodeCommunication:
                 if not self._acquisition_node.expire_experiment_if_due():
                     if self._acquisition_node.scientific_acquisition_active:
                         self._acquisition_node.run_one_iteration()
+                await self.publish_closed_loop_decisions()
             except Exception:
                 logger.exception("sustained_acquisition_failed")
                 try:
@@ -2460,12 +2468,85 @@ class NatsAcquisitionNodeCommunication:
                 except Exception:
                     logger.exception("sustained_acquisition_cleanup_unconfirmed")
                 self._request_evidence_publication()
+                await self._refresh_closed_loop_subscriptions()
                 return
             self._request_evidence_publication()
             if (self._acquisition_node.experiment_runtime_active
                     and not self._acquisition_node.scientific_acquisition_active):
                 await asyncio.sleep(self._acquisition_node.experiment_deadline_remaining_s)
             await asyncio.sleep(0)
+        await self._refresh_closed_loop_subscriptions()
+
+    async def _refresh_closed_loop_subscriptions(self):
+        from .closed_loop import closed_loop_subject
+        node = self._acquisition_node
+        context = node._active_experiment_runtime_context
+        wanted = {closed_loop_subject(node._session_id, context.experiment_id, grant): grant
+                  for grant in node._closed_loop_grants
+                  if context is not None and grant["target_node"] == node.node_id}
+        for subject in tuple(self._closed_loop_subscriptions):
+            if subject not in wanted:
+                await self._closed_loop_subscriptions.pop(subject).unsubscribe()
+                self._pending_frequencies.pop(subject, None)
+        for subject, grant in wanted.items():
+            if subject in self._closed_loop_subscriptions:
+                continue
+
+            def execute(data, received):
+                try:
+                    node.execute_closed_loop(data, received_local_time_s=received)
+                except Exception:
+                    logger.exception("closed_loop_execution_unconfirmed")
+
+            def execute_latest(subject):
+                pending = self._pending_frequencies.pop(subject, None)
+                if pending is not None:
+                    execute(*pending)
+
+            async def receive(message, subject=subject, grant=deepcopy(grant)):
+                from .closed_loop import validate_closed_loop_message
+                try:
+                    data = validate_closed_loop_message(json.loads(message.data))
+                    if message.subject != subject or any(data[k] != v for k, v in grant.items()):
+                        raise ValueError("Closed-loop transport/channel authorization mismatch")
+                    received = monotonic()
+                    if data["kind"] == "frequency":
+                        pending = self._pending_frequencies.get(subject)
+                        if pending is None:
+                            asyncio.get_running_loop().call_soon(execute_latest, subject)
+                        if pending is None or data["sequence"] > pending[0]["sequence"]:
+                            self._pending_frequencies[subject] = (data, received)
+                    else:
+                        execute(data, received)
+                except Exception:
+                    logger.exception("closed_loop_delivery_rejected")
+
+            self._closed_loop_subscriptions[subject] = await self._boundary._require_client().subscribe(
+                subject, cb=receive)
+        if wanted:
+            await self._boundary.flush()
+
+    async def publish_closed_loop_decisions(self):
+        """Attempt current Core delivery once; disconnect never creates actuation replay."""
+        from .closed_loop import closed_loop_subject
+        node = self._acquisition_node
+        with node._reservation_lock:
+            pending, node._closed_loop_outbox = node._closed_loop_outbox, []
+        for message in pending:
+            outcome = "transport_unavailable"
+            if self._boundary.connected and message["source_node"] == self._boundary.component_id:
+                try:
+                    await self._boundary._require_client().publish(closed_loop_subject(
+                        message["session_id"], message["experiment_id"], message),
+                        self._boundary._encode(message))
+                    outcome = "published_core_unconfirmed_execution"
+                except Exception:
+                    logger.warning("closed_loop_transport_unconfirmed")
+            with node._reservation_lock:
+                if (node._active_experiment_runtime_context is not None
+                        and node._active_experiment_runtime_context.experiment_id == message["experiment_id"]):
+                    node._record_closed_loop(message["source_device"], {**message,
+                        "outcome": outcome, "acquisition_node_local_time_s": monotonic()})
 
     async def _publish_acquisition_evidence(self):
         await self.publish_new_artifact_manifest_evidence()
@@ -2619,7 +2700,10 @@ class NatsAcquisitionNodeCommunication:
                 AcquisitionNode._validate_session_id(command.session_id)
             if command.command_type not in {"check_readiness", "get_inventory", "update_device_configuration", "reserve", "release_reservation", "initialize_session", "abort_session_initialization"} and command.session_id != self._acquisition_node.status()["session_id"]:
                 raise RuntimeError("Command session_id does not match AcquisitionNode")
-            if command.command_type == 'browse_scientific_inputs':
+            if command.command_type == 'register_native_artifact':
+                payload = {"manifest": self._acquisition_node.register_native_artifact(
+                    **{k: v for k, v in command.payload.items() if k != 'request_nonce'}).to_dict()}
+            elif command.command_type == 'browse_scientific_inputs':
                 payload = self._acquisition_node.browse_scientific_inputs(command.session_id,
                     **{k: v for k, v in command.payload.items() if k != 'request_nonce'})
                 if 'request_nonce' in command.payload:
@@ -2646,7 +2730,8 @@ class NatsAcquisitionNodeCommunication:
                 context = ActiveExperimentRuntimeContext.from_dict(command.payload["context"])
                 deadline = self._acquisition_node.activate_experiment_runtime(context,
                     tuple(ExperimentRuntimeHealthMapping.from_dict(m) for m in command.payload["health_mapping"]),
-                    authorized_mapping=command.payload.get("authorized_mapping"))
+                    authorized_mapping=command.payload.get("authorized_mapping"),
+                    closed_loop_grants=command.payload.get("closed_loop_grants", ()))
                 payload = {"confirmed": True, "experiment_id": context.experiment_id, "deadline": deadline}
             elif command.command_type == "finalize_experiment_scientific_outputs":
                 experiment_id = command.payload["experiment_id"]
@@ -2690,6 +2775,12 @@ class NatsAcquisitionNodeCommunication:
                                          for item in command.payload["scientific_outputs"]),
                     configuration=ExperimentConfiguration.from_dict(command.payload["configuration"]))
                 payload = {"experiment_id": experiment_id, "preparation": preparation.to_dict()}
+                if preparation.ready:
+                    payload["closed_loop_device_configurations"] = {
+                        adapter.device_id: deepcopy(adapter.initialization_config)
+                        for adapter in self._acquisition_node._experiment_adapters(
+                            self._acquisition_node._experiment_configurations[experiment_id])
+                        if getattr(adapter, "role", None) in {"speaker", "pump"}}
                 if preparation.required and not preparation.ready:
                     result = self._result(command, "failed", False, preparation.reason, payload)
                     self._results_by_command_id[command.command_id] = result

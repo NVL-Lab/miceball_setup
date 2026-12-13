@@ -743,6 +743,7 @@ state.actions.browseScientificInputs = async (node_id, path = null, offset = 0) 
       || result.node_id !== node_id || result.session_id !== session) throw new Error('Input navigation belongs to an obsolete Session or control grant.');
   return result;
 };
+state.actions.registerNativeArtifact = parameters => command('register_native_artifact', parameters);
 document.addEventListener('gui-destinations-changed', () => state.actions.refreshExpectedSize());
 document.addEventListener('change', event => {
   if (event.target.id === 'artifact-destination') state.actions.refreshExpectedSize();

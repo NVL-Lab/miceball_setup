@@ -604,9 +604,14 @@ def _read_historical_artifact(entry, root: Path, node_id: str, claims: dict, sou
         raise ValueError("metadata_identity_mismatch")
     if (not isinstance(metadata.get("data_product_id"), str) or not metadata["data_product_id"].strip()
             or not isinstance(metadata.get("schema"), dict) or not isinstance(metadata.get("details"), dict)
-            or metadata.get("storage_format") not in {"jsonl", "hdf5"}
+            or metadata.get("storage_format") not in {"jsonl", "hdf5", "native"}
             or any(data["details"].get(key) != value for key, value in metadata["details"].items())):
         raise ValueError("invalid_or_inconsistent_scientific_metadata")
+    if metadata["storage_format"] == "native" and manifest.lifecycle_state == "finalized" and original.exists():
+        info = original.stat()
+        if (manifest.details.get("finalization_confirmed") is not True
+                or manifest.details.get("native_file_identity") != [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns]):
+            raise ValueError("finalized_native_original_changed_or_unconfirmed")
     entry["identity_confirmed"] = True
     if manifest.lifecycle_state != "finalized":
         entry["issues"].append("not_finalized")
@@ -962,6 +967,82 @@ class LocalStorageManager:
             return {"ready": False, "reason": readiness.reason, "destination": str(self.root_path)}
         return inspect_storage_capacity(self.root_path, required_bytes)
 
+    def register_native_artifact(
+        self, *, experiment_id: str, source_component_id: str, data_product_id: str,
+        artifact_type: str, path: str | Path, schema: dict[str, Any],
+        details: dict[str, Any],
+    ) -> ArtifactManifest:
+        """Register one original file without opening, copying or finalizing its bytes."""
+        for value in (experiment_id, source_component_id, data_product_id, artifact_type):
+            if not isinstance(value, str) or not value or value in {".", ".."} or any(c in value for c in "/\\"):
+                raise ValueError("Concrete native artifact identities are required")
+        original = _historical_path(Path(path).absolute(), self.root_path.resolve(), self._required_filesystem)
+        json.dumps({"schema": schema, "details": details}, allow_nan=False)
+        for stream in self._streams.values():
+            previous = stream.manifest.external_artifact_path
+            if previous is not None and (Path(previous) == original or
+                    original.exists() and Path(previous).exists() and original.samefile(previous)):
+                if (stream.manifest.experiment_id == experiment_id
+                        and stream.manifest.source_component_id == source_component_id
+                        and stream.metadata["data_product_id"] == data_product_id
+                        and stream.metadata["schema"] == schema
+                        and stream.metadata["details"] == details):
+                    return (self.confirm_native_finalization(stream.manifest.storage_id, finalization_confirmed=True)
+                            if stream.finalized else stream.manifest)
+                raise ValueError("Native original already has a scientific owner")
+        inventory = self.read_historical_artifacts(self.root_path, self.acquisition_node_id,
+                                                   required_filesystem=self._required_filesystem)
+        for entry in inventory["artifacts"]:
+            previous = entry.get("original_path")
+            if previous and (Path(previous) == original or original.exists() and Path(previous).exists()
+                             and original.samefile(previous)):
+                raise ValueError("Native original already has a historical scientific owner")
+        storage_id, manifest_id = uuid4().hex, uuid4().hex
+        directory = self.root_path / self.session_id / experiment_id / storage_id
+        metadata_path, manifest_path = directory / "metadata.json", directory / "artifact_manifest.json"
+        verify_required_filesystem(self._required_filesystem, original, directory, metadata_path, manifest_path)
+        metadata = {"session_id": self.session_id, "experiment_id": experiment_id,
+                    "acquisition_node_id": self.acquisition_node_id,
+                    "source_component_id": source_component_id, "data_product_id": data_product_id,
+                    "artifact_type": artifact_type, "schema": deepcopy(schema),
+                    "details": deepcopy(details), "storage_format": "native"}
+        manifest = ArtifactManifest(manifest_id, self.session_id, experiment_id,
+            self.acquisition_node_id, source_component_id, artifact_type, "open", storage_id,
+            str(metadata_path), str(original), (str(metadata_path), str(original), str(manifest_path)),
+            {**deepcopy(details), "storage_format": "native", "data_product_id": data_product_id})
+        directory.mkdir(parents=True, exist_ok=False)
+        with metadata_path.open("x", encoding="utf-8") as output:
+            json.dump(metadata, output, allow_nan=False)
+            output.flush()
+            os.fsync(output.fileno())
+        self._write_manifest(manifest)
+        self._streams[storage_id] = _OpenStream(metadata, manifest, None)
+        self._record_evidence("manifest_created", "created", manifest=manifest)
+        return manifest
+
+    def confirm_native_finalization(self, storage_id: str, *, finalization_confirmed: bool) -> ArtifactManifest:
+        """Accept explicit writer/operator finality and preserve the original file identity."""
+        stream = self._require_stream(storage_id)
+        if stream.metadata["storage_format"] != "native" or finalization_confirmed is not True:
+            raise ValueError("Explicit native writer finalization confirmation is required")
+        path = _historical_path(Path(stream.manifest.external_artifact_path), self.root_path.resolve(),
+                                self._required_filesystem)
+        info = path.stat()
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("Native artifact must be a regular file")
+        identity = [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns]
+        if stream.finalized:
+            if stream.manifest.details["native_file_identity"] != identity:
+                raise RuntimeError("Finalized native original has changed")
+            return stream.manifest
+        manifest = replace(stream.manifest, lifecycle_state="finalized", details={
+            **stream.manifest.details, "native_file_identity": identity,
+            "finalization_outcome": "finalized", "finalization_confirmed": True})
+        self._write_manifest(manifest)
+        stream.manifest, stream.finalized = manifest, True
+        self._record_evidence("manifest_finalized", "finalized", manifest=manifest)
+        return manifest
+
     def create_stream(
         self,
         *,
@@ -1165,6 +1246,10 @@ class LocalStorageManager:
         """Close one stream and finalize its immutable manifest."""
 
         stream = self._require_stream(storage_id)
+        if stream.metadata["storage_format"] == "native":
+            if not stream.finalized:
+                raise RuntimeError("Native writer finalization remains unconfirmed")
+            return self.confirm_native_finalization(storage_id, finalization_confirmed=True)
         if stream.finalized:
             return stream.manifest
         try:

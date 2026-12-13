@@ -1,5 +1,32 @@
 # Framework Milestones
 
+## December 13, 2026 - Minimum CaBMI developer implementation pending independent verification
+
+Decision 467 records the explicitly accepted bounded distributed scientific loop,
+independent microscope/CaBMI devices, timing and native-file preservation. Architecture
+synchronization and the [implementation scope review](code_map.md#minimum-distributed-cabmi-integration-decision-467-scope-review)
+are retained. The subsequently authorized bounded framework implementation and
+developer software checks are present; independent validation/audit and physical
+qualification are not claimed. See the [implemented interfaces and remaining gaps](code_map.md#decision-467-developer-interfaces-and-verification).
+The CaBMI team retains ownership of scientific algorithms and SlideBook
+communication; actual local interfaces and physical-device behavior are external
+integration dependencies. A simulated producer can exercise the same contract first.
+
+Initial operation permits manual preparation/Suite2p/calibration and microscope
+control; it does not depend on Q026-Q029 completion. General Analysis, scientific
+visualization and full communication-loss warning integration remain deferred, with
+the warning tracked under existing Q030 and no default timeout X accepted. Software
+verification must cover execution-time authority, freshness/duplicates, Stop/expiry,
+continued recording/reconnection and native finality/collection. Subsequent lab
+qualification includes actual decision-to-acoustic-update <=20 ms, decision-to-TTL
+<=100 ms, pump/water and lick behavior, concurrent load, separate frame/decoding
+latencies, approximately 30-minute operation and complete usable collected original
+imaging/CaBMI/behavioral recordings. Earlier transport measurements are not proof.
+
+This adds no numbered milestone or question, closes nothing and preserves M015's
+precise incomplete scope, Q022/Q024 and other active work, prior bounded G5 closure,
+G2/Phase 16 closure and the Decision 453 graphical-installer deferral.
+
 ## December 10, 2026 - Authorized bounded closure
 
 D461, D464 and D466 are implemented, independently validated/audited and CLOSED

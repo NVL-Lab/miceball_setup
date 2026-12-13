@@ -44,6 +44,8 @@ class DeviceCollectionResult:
     source_device_id: str
     scientific_products: dict[str, tuple[dict[str, Any], ...]]
     operational_evidence: tuple[Any, ...]
+    native_artifacts: tuple[dict[str, Any], ...] = ()
+    closed_loop_decisions: tuple[dict[str, Any], ...] = ()
 
 
 class _PartialDeviceCollectionError(RuntimeError):
@@ -175,7 +177,9 @@ class DeviceManager:
         return tuple(results)
 
     def _product_collection_result(self, adapter, products, collected) -> DeviceCollectionResult:
-        if not isinstance(collected, dict) or set(collected) != {"scientific_products", "operational_evidence"}:
+        if (not isinstance(collected, dict)
+                or not {"scientific_products", "operational_evidence"}.issubset(collected)
+                or set(collected) - {"scientific_products", "operational_evidence", "native_artifacts", "closed_loop_decisions"}):
             raise ValueError("Adapter must separate product rows from operational evidence")
         rows = collected["scientific_products"]
         selected_ids = {product.data_product_id for product in products}
@@ -184,8 +188,14 @@ class DeviceManager:
         rows = {identity: tuple(values) for identity, values in rows.items()}
         if any(not isinstance(row, dict) for values in rows.values() for row in values):
             raise ValueError("Scientific observations must be plain row dictionaries")
+        native = tuple(collected.get("native_artifacts", ()))
+        decisions = tuple(collected.get("closed_loop_decisions", ()))
+        if any(not isinstance(item, dict) or item.get("data_product_id") not in selected_ids for item in native):
+            raise ValueError("Native artifact references an unselected scientific product")
+        if decisions and getattr(adapter, "role", None) != "cabmi":
+            raise ValueError("Only the CaBMI source may produce closed-loop scientific decisions")
         return DeviceCollectionResult(adapter.device_id, rows,
-            tuple(collected["operational_evidence"]))
+            tuple(collected["operational_evidence"]), native, decisions)
 
     def _call_lifecycle(
         self,

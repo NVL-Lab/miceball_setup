@@ -24,6 +24,16 @@ def _unique_object(pairs):
 def create_installed_adapter(name, declaration):
     """Construct an explicitly supported adapter without initializing hardware."""
     from lab_sync_acquisition.opencv_camera import SeeedIMX219OpenCVCameraAdapter
+    from lab_sync_acquisition.cabmi_devices import (
+        CaBMIDeviceAdapter, MicroscopeDeviceAdapter, SpeakerDeviceAdapter,
+        WaterPumpDeviceAdapter, LickometerDeviceAdapter,
+    )
+    devices = {"cabmi": CaBMIDeviceAdapter, "slidebook_microscope": MicroscopeDeviceAdapter,
+               "speaker": SpeakerDeviceAdapter, "water_pump": WaterPumpDeviceAdapter,
+               "lickometer": LickometerDeviceAdapter}
+    if name in devices:
+        return devices[name](declaration.device_id, declaration.device_type,
+                             declaration.declared_capabilities, declaration.required)
     if name != 'seeed_imx219_opencv':
         raise ValueError('Unsupported installed adapter')
     return SeeedIMX219OpenCVCameraAdapter(declaration.device_id, declaration.device_type,

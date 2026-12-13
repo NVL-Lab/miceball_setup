@@ -17,6 +17,7 @@ from uuid import uuid4
 
 from lab_sync_acquisition.acquisition_health import HealthInterpretationEvidence
 from lab_sync_acquisition.acquisition_node import AcquisitionNode
+from lab_sync_acquisition.closed_loop import experiment_closed_loop_grants
 from lab_sync_acquisition.communication import (
     GroupCommandOutcome,
     RuntimeEvidenceMessage,
@@ -1741,6 +1742,7 @@ class Controller:
                 validate_storage_capacity(capacity_reports)
                 session.record_service_readiness((ServiceReadiness(self._component_id,
                     "experiment_storage_capacity", True, True, str(capacity_reports)),))
+                closed_loop_parameters = {}
                 for node_id, participant in nodes.items():
                     prepared.append(participant)
                     result = await self._request_launched_runtime(participant, "prepare_experiment_scientific_outputs",
@@ -1749,6 +1751,7 @@ class Controller:
                          "configuration": configuration.to_dict()})
                     if result.payload.get("preparation", {}).get("ready") is not True:
                         raise RuntimeError("Experiment output preparation is unconfirmed")
+                    closed_loop_parameters[node_id] = result.payload.get("closed_loop_device_configurations", {})
                 assessment = await self._request_launched_runtime(self._synchronization_participant(),
                     "assess_synchronization", {"node_ids": list(nodes),
                                               "measurement_duration_s": configuration.duration_s})
@@ -1772,11 +1775,14 @@ class Controller:
                         "local_deadline_s": mapping["local_time_anchor_s"] + (
                             deadline - mapping["session_time_anchor_s"]) / mapping["scale"],
                         "mapping": mapping})
+                closed_loop_grants = experiment_closed_loop_grants(configuration, nodes,
+                    device_configurations=closed_loop_parameters)
                 # Acquisition context cannot precede the Controller-owned canonical start.
                 for participant in nodes.values():
                     activation = await self._request_launched_runtime(participant, "activate_experiment_runtime",
                         {"context": ActiveExperimentRuntimeContext(experiment_id, start_time, configuration.duration_s).to_dict(),
                          "authorized_mapping": authorized_mappings[participant.component_id],
+                         "closed_loop_grants": list(closed_loop_grants),
                          "health_mapping": [item.to_dict() for item in health_by_node.get(participant.component_id, ())]})
                     if activation is None:
                         raise RuntimeError("Experiment activation confirmation is unavailable")
@@ -2769,7 +2775,13 @@ class Controller:
                         experiment_id=experiment_id,
                         experiment_start_session_time_s=experiment_start_session_time_s,
                         duration_s=accepted_configuration.duration_s,
-                    ), active_runtime_health_mapping
+                    ), active_runtime_health_mapping,
+                    closed_loop_grants=experiment_closed_loop_grants(
+                            accepted_configuration, {self._acquisition_node.node_id: self._acquisition_node},
+                            device_configurations={self._acquisition_node.node_id: {
+                                adapter.device_id: adapter.initialization_config
+                                for adapter in self._acquisition_node._experiment_adapters(accepted_configuration)
+                                if getattr(adapter, "role", None) in {"speaker", "pump"}}})
                 )
                 self._remember_experiment_deadline(self._acquisition_node.node_id, experiment_id, deadline)
             except Exception as error:
@@ -3609,6 +3621,32 @@ class Controller:
             if result.payload.get('session_id') != session.session_id or result.payload.get('node_id') != node_id:
                 raise RuntimeError('Input navigation response identity is unconfirmed')
             return ControllerCommandResult('browse_scientific_inputs', True, deepcopy(result.payload))
+
+    @service_operation()
+    async def register_native_artifact(self, node_id, *, experiment_id, source_device_id,
+                                       data_product_id, path, details, finalization_confirmed,
+                                       expected_session_id=None):
+        """Mediate explicit per-file original identification and writer finality at its owner."""
+        async with self._experiment_operation_lock:
+            session = self._require_session(expected_session_id=expected_session_id)
+            self._require_launched_workflow()
+            if (session.current_state != SessionState.RUNNING or self._normal_stop_task is not None
+                    or self._normal_stop_owns_cleanup(session)):
+                raise RuntimeError("Native identification requires a running Session outside Session cleanup")
+            matches = [p for p in self._reserved_participants
+                       if p.component_type == "acquisition_node" and p.component_id == node_id]
+            if len(matches) != 1:
+                raise ValueError("Native identification requires a reserved AcquisitionNode")
+            result = await self._request_launched_runtime(matches[0], "register_native_artifact", {
+                "experiment_id": experiment_id, "source_device_id": source_device_id,
+                "data_product_id": data_product_id, "path": path, "details": details,
+                "finalization_confirmed": finalization_confirmed})
+            manifest = result.payload.get("manifest", {})
+            if any(manifest.get(key) != value for key, value in {
+                    "session_id": session.session_id, "experiment_id": experiment_id,
+                    "acquisition_node_id": node_id, "source_component_id": source_device_id}.items()):
+                raise RuntimeError("Native artifact owner confirmation is mismatched")
+            return ControllerCommandResult("register_native_artifact", True, deepcopy(result.payload))
 
     @service_operation()
     async def read_application_progression(self, *, expected_session_id=None, decision=None):

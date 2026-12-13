@@ -1,5 +1,240 @@
 # Code Map
 
+## Minimum distributed CaBMI integration (Decision 467 scope review)
+
+**December 13, 2026: bounded developer implementation and software verification;
+independent validation/audit and physical qualification pending.** The original
+scope assessment below is retained as planning history; current interfaces and
+external integration limitations follow here.
+
+### Decision 467 developer interfaces and verification
+
+- `cabmi_devices.CaBMIDeviceAdapter(device_id, device_type, declared_capabilities, required, *, implementation=None)`: Wraps an explicitly supplied local scientific application without implementing its algorithms; `MicroscopeDeviceAdapter`, `SpeakerDeviceAdapter`, `WaterPumpDeviceAdapter` and `LickometerDeviceAdapter` share this constructor and the existing adapter lifecycle/configuration contract.
+- Adapter methods `get_session_parameter_definitions`, `initialize`, `check_ready`, `prepare_experiment`, `begin_experiment`, `end_experiment`, `collect_products`, `execute_closed_loop`, `stop`: Declare parameters and delegate Experiment-scoped scientific work, finalization and physical initiation to the device-specific implementation; `role` identifies the bounded device responsibility and `implementation` is the supplied collaborator.
+- `cabmi_devices.SimulatedCaBMIDevice()`: An explicit software-only collaborator whose `collections` queue supplies observations/decisions/files and whose `executions` list records simulated requests; `check_ready`, `prepare`, `start`, `stop`, `close`, `collect` and `execute` exercise the same adapter contract without hardware claims.
+- `DeviceAdapter.prepare_experiment(*, session_id, configuration, selected_devices, products)`, `begin_experiment(*, session_id, context)`, `end_experiment(*, session_id, experiment_id)`: No-op-compatible per-Experiment hooks at existing preparation, activation and termination boundaries; Session device startup alone does not start CaBMI science.
+- `DeviceCollectionResult`: Adds default-empty `native_artifacts` and `closed_loop_decisions` tuples to the existing device/product result, retaining ordinary product rows and operational evidence separately.
+- `closed_loop.experiment_closed_loop_grants(configuration, nodes, *, device_configurations=None)`: Issues transient Experiment channel identities from Controller-confirmed participants and resolved prepared target settings, including inherited installation/Session settings.
+- `closed_loop.closed_loop_subject(session_id, experiment_id, grant)`: Builds the dedicated source/recipient Core subject using that Controller-issued channel identity.
+- `closed_loop.validate_closed_loop_message(message)`: Validates complete scientific occurrence and correlation fields without conferring execution permission.
+- `AcquisitionNode.closed_loop_time(local_time_s)`: Maps a node-local occurrence through existing authorized mapping history and projects its measured uncertainty using the existing clock interval function and configured rate envelope.
+- `AcquisitionNode.queue_closed_loop_decision(source_device_id, decision)`: Records a CaBMI source decision and retains only the latest pending frequency per channel, with discrete non-replayable reward attempts.
+- `AcquisitionNode.execute_closed_loop(message, *, received_local_time_s=None)`: Checks current scope, exact granted source/target, freshness, sequence/reward identity and Stop/expiry at serialized physical initiation; reserves reward identity before an uncertain device call.
+- `AcquisitionNode.activate_experiment_runtime(context, health_mapping, *, authorized_mapping=None, closed_loop_grants=())`: Extends existing activation with exact Controller-issued channel grants and per-Experiment adapter notification; identical activation preserves the scope and conflicting grants are refused.
+- `NatsAcquisitionNodeCommunication.publish_closed_loop_decisions()`: Attempts dedicated Core publication once, recording unconfirmed execution/unavailable transport without durable actuation replay.
+- `LocalStorageManager.register_native_artifact(*, experiment_id, source_component_id, data_product_id, artifact_type, path, schema, details)`: Registers one original file under existing local ownership with one manifest and no native-byte copy.
+- `LocalStorageManager.confirm_native_finalization(storage_id, *, finalization_confirmed)`: Requires explicit true writer/operator finality and preserves the original filesystem identity; ordinary finalization cannot manufacture this confirmation.
+- `AcquisitionNode.register_native_artifact(*, source_device_id, data_product_id, path, details, finalization_confirmed=False, experiment_id=None)`: Requires a prepared selected native product in the current Session and preserves its accepted Experiment configuration; explicit Experiment identity permits confirmation after unconfirmed Stop.
+- `Controller.register_native_artifact(node_id, *, experiment_id, source_device_id, data_product_id, path, details, finalization_confirmed, expected_session_id=None)`: Mediates native identification through current reserved owner command admission and validates the returned manifest identity.
+- GUI `register_native_artifact`: Existing authenticated WebSocket/Controller mutation, not a read-only operation; Parameters supplies explicit node/product/Experiment, original path, recording/capture identity and optional writer-finality confirmation, while existing Storage handles inspection/collection.
+- GUI `parameters-view.renderNativeArtifactIdentification`: Renders the bounded native-file form in the existing Parameters workspace without modifying immutable Experiment settings or creating a second configuration owner.
+
+Installed adapter names are `slidebook_microscope`, `cabmi`, `speaker`, `water_pump`
+and `lickometer`. Parameters are `implementation` (`external` or `simulated`),
+optional `input_path`/`native_path`, CaBMI `microscope_device`, and speaker/pump
+`source_node`, `source_device`, `source_kind` (`frequency`/`reward` respectively).
+No external implementation is silently substituted: unavailable physical/local
+application collaborators remain unready. Native products declare
+`storage_format="native"`; explicit recording/preservation budgets are required
+where automatic estimates are unavailable. Closed-loop participants select a
+JSONL `closed_loop_events` product; CaBMI additionally requires its co-located
+participating microscope and selected native original product.
+
+The collaborator methods are `check_ready() -> True`,
+`prepare(configuration, *, session_id)`, `start(*, session_id, experiment_id)`,
+`stop(*, session_id, experiment_id)`, `close()`,
+`collect(products, *, session_id, experiment_id) -> dict`, and, for output devices,
+`execute(message) -> dict`. Physical initiation must occur synchronously within
+`execute`, not in an independently queued action after it returns; device-specific
+Stop must safely terminate its work. A reported execution timestamp must be in the
+node monotonic domain or explicitly converted by that implementation. The actual
+CaBMI/SlideBook/audio/TTL/lick interfaces are not implemented or qualified here.
+`collect` must drain available local observations without waiting for a future
+frame or running blocking scientific computation on the framework event loop;
+the independently running CaBMI application retains that scientific work.
+For the microscope, collaborator Start/Stop means observation/registration lifetime,
+not starting or stopping SlideBook acquisition. Original SlideBook elapsed/frame
+clocks require actual association/conversion evidence; they must not be passed as
+node monotonic times merely because both are numeric.
+
+A decision contains `kind`, nonnegative integer `sequence`, unique `event_id`,
+`frame={capture_id, frame_index, ...}`, `decision_local_time_s` in the source node's
+monotonic domain, and `frequency_hz` (positive for frequency, null for reward).
+The node adds `session_id`, `experiment_id`, `channel_id`, source/target node/device,
+mapped `decision_session_time_s` and `uncertainty_s`. Scientific source, receipt,
+request, rejected/unconfirmed and reported execution records retain these identities.
+Core subjects are `closed_loop.<session>.<experiment>.<source-node>.<target-node>.<channel>`;
+channel capabilities arrive only through Controller-authorized activation. Existing
+broker authentication/appropriate source-specific permissions remain prerequisites;
+self-declared source text alone is not accepted. No broker configuration was changed.
+Degraded/unconfirmed timing retains source scientific observations and an explicit
+`timing_unconfirmed` decision outcome without sending an actuation request; it does
+not itself classify the CaBMI device as scientifically failed.
+
+Native paths remain under the existing node scientific root, with existing alias
+and required-filesystem checks. Missing identification or writer finality blocks
+successful finalization, but partial files remain inspectable/retrievable. A stat
+identity check protects finalized originals during readback; it is not content
+verification. Native collection uses the existing exact-source SFTP and deterministic
+destination, remains `copied_unverified`, and does not authorize verified-original
+deletion. No general format verifier or scientific conversion was added.
+
+Developer verification uses `tests/test_cabmi_integration.py` and
+`gui/tests/test_cabmi_parameters.py`; real disposable authenticated NATS covers
+Controller claims/current registration, separate nodes, sustained CaBMI collection,
+Core reward execution, native owner registration and Stop. Fine clock resolution is
+explicitly modeled in the distributed behavior check; this is not physical timing
+qualification. The browser check uses real HTTP/Edge with controlled WebSocket
+replies, not live deployment. Base adapter/manager/storage regressions passed.
+Three selected legacy sustained-acquisition checks failed in setup at mandatory
+Ingestor readiness and provide no passing regression evidence; the same three
+failures were reproduced from baseline HEAD in an isolated source/test copy and
+the fixtures were not altered. The integrated run was 55 tests: 52 passed, three
+baseline failures, no skips. After the final closed-loop corrections, all 11
+`tests.test_cabmi_integration` tests passed again; these are overlapping checks,
+not an additional independent coverage count. The browser method passed using
+headless Edge/Playwright; the base adapter/manager/storage selection was 40/40.
+Two subsequent targeted methods also passed: concrete native filesystem protection
+and reward refusal on a fresh node with no runtime context (the latter extends an
+already counted method). Thus 12 distinct new framework methods have passing
+developer evidence, not a single new 12-method full run or independent validation.
+Independent validation/audit, actual CaBMI/SlideBook integration, source-specific
+deployment ACL qualification, physical output latency and 30-minute operation remain
+outstanding. Q026-Q030 and earlier closure boundaries are unchanged.
+
+Run the new framework examples with `python -B -m unittest tests.test_cabmi_integration -q`
+and the browser example with `python -B -m unittest gui.tests.test_cabmi_parameters -q`
+using the checkout's `src` and `gui/src` on `PYTHONPATH`, an isolated `nats-server`
+available through `LAB_SYNC_NATS_SERVER`/PATH, and Node/Playwright for the browser
+test. `LAB_SYNC_PLAYWRIGHT_MODULE` may identify an existing Playwright installation;
+`LAB_SYNC_BROWSER_CHANNEL=msedge` was used here. On Windows, sandbox restrictions
+initially prevented native atomic file publication and browser startup; final
+verification used authorized disposable execution outside that sandbox, not live
+framework processes or deployment directories.
+
+### Retained pre-implementation assessment
+See [Decision 467](architecture_decisions.md#decision-467-minimum-distributed-cabmi-execution-preserves-independent-devices-bounded-closed-loop-communication-and-native-scientific-files).
+Framework inspected: `ad47451215a2b3018f5d222267cad81cf2500fc6`, initially clean.
+Reuse the previous assessment of CaBMI main `a6cd5e7c7d21177d6b8b95e05b3c08e6b202ae4e`.
+The separate technical review examined development `0a56f48bf1ef47313bbbf73e5d42157e15bb1409`;
+current remote review head is `4dcedc122518eee83d0d9edf94b059914161f57b` (its commit
+diff was inspected, not a new complete review). It fixes the SBAccess baseline's
+array dimensions, not the entire external execution/interface dependency. Local
+`making_gui` at `3c67811cbc5c1534c6dc8ac9f687fcbc5a59402e`, its uncommitted GUI edit and
+SlideBook cache remain untouched. CaBMI main is unchanged. No old finding is assumed
+to remain unfixed in future CaBMI work without that team's confirmation.
+
+### Reusable entry points and necessary changes
+
+| Existing owner / source entry points | Proposed minimum change, not implemented |
+| --- | --- |
+| `deployment_configuration.create_installed_adapter`, `service_startup.load_acquisition_node` | Extend the existing explicit supported-adapter construction for microscope, CaBMI, speaker, pump and lickometer; preserve validation and configuration loading. No installer work, plugin discovery or dynamic service registry. |
+| `DeviceAdapter` lifecycle/configuration/`collect_products`, `DeviceManager.collect_products` | Concrete adapters wrap externally supplied scientific/hardware implementations. Separate microscope and CaBMI identities/products share local observation access without another camera acquisition pipeline. DeviceManager remains orchestration, not Analysis or closed-loop science. |
+| `Controller.start_launched_experiment`, local `start_experiment`, `_request_launched_runtime` | Reuse selected-device/readiness/capacity checks, original authorization, current participant instances and synchronization assessment; convey only necessary source/recipient authorization through existing Experiment preparation/activation, not a second control interface. Cover both local and distributed paths. |
+| `AcquisitionNode._prepare_experiment_scientific_outputs`, `activate_experiment_runtime`, `finalize_experiment_scientific_outputs`, `clear_experiment_runtime_context`, `_stop_runtime` | Prepare external inputs and selected products; add only needed adapter-facing per-Experiment activation/termination notification at these existing boundaries. Session-level `adapter.start()` is not permission to start closed-loop science. Serialize execution validity and physical initiation with existing reservation/admission context so queued callbacks cannot actuate after Stop/expiry. Preserve failed cleanup, partial files and completion proofs. |
+| `NatsCommunicationBoundary`, `NatsAcquisitionNodeCommunication` connection/execution/publication lifetime | Add a bounded dedicated Core closed-loop publisher/receiver, reusing the owned client, source/current-instance authorization and Experiment context. Do not repurpose `RuntimeTelemetryMessage`, JetStream commands/results, or general GUI subscriptions as actuation. Keep wire translation separate from scientific/physical implementation and reuse current task/subscription cleanup. |
+| `AcquisitionNode._with_session_time`, mapping activation history, `SynchronizationManager` mappings | Preserve native source-frame/decision/receipt/execution occurrences; map node-local times through existing authority and retain original device time/association evidence. Never assign observation-drain or persistence time as exposure/execution time. Clock-domain conversion must be explicit, not an assumed equivalence with SlideBook elapsed time. No estimator change is needed. |
+| `LocalStorageManager.create_stream`, `append_rows`, `finalize_stream`, historical inventory and required-filesystem helpers | Extend these owned mechanisms for explicit native-file registration/finality without opening native files as JSONL/HDF5 streams. Preserve actual path, per-file manifest, selected device/product, multi-file and original/derived relationships, timing/index sidecars, explicit finalization proof and partial/unconfirmed obligations. Registration must not copy, rename or modify original imaging. |
+| `PersistentStorageManager._retrieve_artifact`, `_verify_artifact`, `_validate_artifact_collection_handoff`; Ingestor manifest intake/handoff | Reuse exact-source SSH/SFTP, deterministic destinations and durable owner outcomes. Native registration must feed existing manifests/handoffs. Limit changes to demonstrated native metadata/path compatibility. External formats currently yield `copied_unverified`; preserve that truthful distinction and existing aggregate/authorized-deletion checks, rather than invent a verifier or silently call native copies verified. |
+| GUI inventory/Parameters, `connected.js` input browsing and preparation, backend existing operations, Storage detail/results | Reuse device definitions and the single Parameters workspace. Add only missing selection/explicit native identification/finalization submission needed by the adapter contract, through existing Controller-mediated operations. Do not manufacture recording satisfaction as scientific execution. Reuse final artifact inventory/outcomes; no Analysis or visualization implementation. |
+
+### Single coherent implementation boundary and ordering
+
+1. Agree the small external local CaBMI/SlideBook and physical-device callables with
+   their owners; use a deterministic simulated producer/device implementation first
+   where the real application is not ready. Expose actual inputs/parameters, status,
+   Start/cooperative Stop, outputs/events with frame and occurrence identities, native
+   paths and finality. CaBMI is not required to implement NATS or framework clocks.
+2. Extend existing device/product/local-file ownership and per-Experiment runtime
+   preparation/termination as a shared contract, then connect the five concrete
+   adapters. The microscope adapter observes/registers original acquisition, not a
+   competing physical capture. The CaBMI adapter alone invokes CaBMI science.
+   Its explicit configuration identifies the co-located microscope source; validate
+   the applicable participating device/product and capture relationship during
+   preparation, without choosing the first device or adding a generic dependency
+   graph/registry. Preserve required original imaging as well as derived outputs;
+   do not silently substitute CaBMI processed-frame counters for microscope identity.
+3. Implement bounded Core frequency/reward translation under the same authoritative
+   activation and lifetime. Keep one latest valid frequency per applicable recipient
+   rather than a backlog. Keep reward-event duplicate protection within the retained
+   valid Experiment context across reconnects; reserve identity before physical
+   initiation, do not replay uncertain events, and fail closed after context loss.
+   This is temporary execution protection, not another persistent result database.
+4. Wire occurrences/physical outcomes and communication-health information into
+   selected local scientific streams, and native files into existing registration,
+   finalization, handoff and global collection. Reuse explicit recording/preservation
+   budgets where automatic estimates are unavailable. Do not disguise every native
+   product as a camera or impose format conversion.
+5. Connect only any demonstrated missing GUI preparation/finality controls and run
+   integrated software verification before ICC independent validation and audit.
+   All steps remain one coherent implementation, not separate lifecycle authorities.
+
+Likely production files are the existing `device_adapter.py`, `device_manager.py`,
+`device.py`, `acquisition_node.py`, `controller.py`, `nats_communication.py`,
+`deployment_configuration.py`, `local_storage.py`, and only necessary native
+compatibility branches in `storage.py`; `service_startup.py` needs changes only if
+existing construction cannot supply collaborators. Concrete adapter modules and a
+small closed-loop message/validation module are justified by actual device-specific
+ownership, not a generic manager or plugin framework. Exact new module/API names
+are implementation choices for the authorized slice, not accepted public APIs.
+GUI files are limited to affected Parameters/input/Storage controls plus backend or
+external request validation only if explicit finality needs an additional operation
+within the existing Controller channel. No generic Analysis changes or unrelated
+reconstruction parser work is needed: timing/index sidecars retain native-file
+relationships without interpreting SlideBook/CaBMI scientific contents.
+
+### Impact and invariant coverage
+
+| Invariant | Existing enforcement / concrete gap / selected verification |
+| --- | --- |
+| Independent logical devices, one original acquisition/storage owner | Existing declarations, selected products and LSM manifests apply. No microscope/CaBMI adapters exist; verify separate device/product manifests, shared actual frame identity, no duplicate capture or original-file copy, and refusal of conflicting ownership. |
+| Actual authorization through termination | Existing Controller exclusivity, current-instance registration, Experiment context, `_reservation_lock`, service-operation admission and deadlines apply. Existing runtime context lacks dedicated closed-loop source grants and per-Experiment adapter notification. Test unauthorized/replacement sources, activation uncertainty, local/distributed calls, concurrent/queued execution versus Stop, expiry, failure and Session Kill. Never use observation/GUI authority as control permission. |
+| Frequency freshness and reward at-most-once | New bounded Core use is accepted but not implemented. Test reordered/coalesced frequency delivery; expired, duplicate, contradictory and wrong-context rewards; reconnect without losing identities; no automatic replay or post-restart acceptance without valid context; a failed/uncertain actuator call cannot cause a second TTL. Check immediately before initiation under the same existing serialization boundary. |
+| Scientific timing and communication interruption | Existing affine maps, provenance and separate evidence publisher apply. Test native/source clock distinctions, explicit occurrence preservation through delayed collection, uncertainty-aware freshness, continued CaBMI/lick recording during loss, connection/update receipt information, and fresh-only resumption. A legitimate interval without rewards is not a communication-loss detector. No timer/default X or new automatic termination policy. |
+| Native-file finality, capacity and scientific preservation | Current LSM creates only JSONL/HDF5 streams; historical sources remain root/filesystem checked. Test actual native paths, multi-file association, partial/open/unconfirmed/changing files, required filesystem/alias and immutable-finalized protections, explicit byte budgets, source untouched after collection, durable manifests, restart/readback and clear finalization failures. Do not bypass these protections to accept arbitrary paths. |
+| Truthful retrieval/GUI state | Existing native `external_artifact_path` retrieval and copied-versus-verified outcomes are reusable; external reconstruction is not an implemented native decoder. Test native byte-preserving collection, per-file failures, `copied_unverified`, no unsafe original deletion, correct GUI device/parameter/input association, View Only/control restrictions and original executed snapshots unchanged. |
+
+### Focused verification and external dependencies
+
+Extend public workflow coverage in `tests/test_device_adapter.py`,
+`tests/test_device_manager.py`, `tests/test_product_acquisition.py`,
+`tests/test_scientific_output_preparation.py`, `tests/test_remote_acquisition_node.py`,
+`tests/test_experiment_scientific_finalization.py`, `tests/test_local_storage.py`,
+`tests/test_historical_artifact_inventory.py`, `tests/test_acquisition_filesystem.py`,
+`tests/test_artifact_retrieval.py`, `tests/test_artifact_verification.py`,
+`tests/test_remote_saved_collection.py`, and affected `gui/tests/test_backend.py`
+and browser tests only where changes actually affect them. Add bounded public
+closed-loop/native-file workflow tests where none exist; use isolated authenticated
+NATS and simulated hardware, not production connections or mocked successful
+preservation. Do not run every listed module automatically or repeat closed campaigns.
+Required gaps are execution-race fencing, duplicate TTL prevention, shared original
+ownership, native finality and actual occurrence correlation; timing limits are not
+proved by a software return value. No tests were run for this assessment.
+
+The external CaBMI team must confirm its supported callable/version and address or
+explicitly account for commented audio, direct startup/in-loop serial rewards,
+data-versus-`bmi_info` preservation, processed-frame versus SlideBook identity,
+processing-duration `time_vector`, and disabled save commands. Exposing decisions
+must not also leave competing direct physical rewards enabled. These are integration
+dependencies, not authorization to modify external science. The separate development
+review is not runtime/hardware validation and its findings require version-specific
+confirmation; current hardware models, pins, pulse/audio behavior and supported
+SlideBook metadata semantics must come from their owners, not invented defaults.
+
+No concrete architecture conflict is established by this source review: Decision
+467 settles the formerly missing bounded actuation and native registration scope.
+Exact callables/wire fields/subject spelling and adapter modules are ordinary
+implementation choices to agree within it. Keep native copies `copied_unverified`
+where no applicable structural contract exists; stronger format verification or
+changed deletion guarantees would be additional scope, not an implicit requirement.
+Physical microscope-to-node timing anchors, original-file closure and real device
+behavior remain external evidence prerequisites, not assumptions. A simulated
+producer can verify the same contract before those prerequisites are available.
+Lab readiness still requires actual acoustic update <=20 ms and TTL activation
+<=100 ms after their respective decisions, uncertainty-aware measurement, independent
+pump/water and lick qualification, concurrent storage/synchronization load and an
+approximately 30-minute complete recording/collection run. None is newly validated.
+
 ## December 10, 2026 closure status
 
 D461/D464/D466 are CLOSED within their validated and audited software scopes;

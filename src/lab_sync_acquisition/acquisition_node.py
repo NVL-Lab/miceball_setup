@@ -128,6 +128,10 @@ class AcquisitionNode:
         self._prepared_scientific_outputs: dict[str, tuple[ScientificOutputSelection, ...]] = {}
         self._experiment_configurations: dict[str, ExperimentConfiguration] = {}
         self._experiment_deadline: dict[str, Any] | None = None
+        self._closed_loop_grants = ()
+        self._closed_loop_sequences = {}
+        self._closed_loop_rewards = set()
+        self._closed_loop_outbox = []
         self._session_device_configurations: dict[str, Any] | None = None
         self._ended_experiment_ids: set[str] = set()
         self._artifact_manifest_evidence: list[RuntimeEvidenceMessage] = []
@@ -681,6 +685,14 @@ class AcquisitionNode:
                     adapter.start()
                 if self._running and adapter.state != DeviceAdapterState.RUNNING:
                     raise RuntimeError(f"Experiment device is not running: {adapter.device_id}")
+            products_by_device = {}
+            for output in outputs:
+                device = next(d for d in self._device_declarations if d.device_id == output.source_device_id)
+                product = next(p for p in device.scientific_products if p.data_product_id == output.data_product_id)
+                products_by_device.setdefault(device.device_id, []).append(product)
+            for adapter, _ in resolved:
+                adapter.prepare_experiment(session_id=self._session_id, configuration=configuration,
+                    selected_devices=self._experiment_adapters(configuration), products=products_by_device)
             self._experiment_configurations[experiment_id] = deepcopy(configuration)
             if outputs and not experiment_id:
                 raise ValueError("experiment_id is required")
@@ -710,6 +722,8 @@ class AcquisitionNode:
                         raise ValueError("Prepared scientific stream is finalized and cannot reopen")
                     continue
                 product = products[0]
+                if product.storage_format == "native":
+                    continue
                 manifest = manager.create_stream(
                     session_id=self._session_id, experiment_id=experiment_id,
                     acquisition_node_id=self._node_id,
@@ -883,16 +897,40 @@ class AcquisitionNode:
     @service_operation()
     def finalize_experiment_scientific_outputs(self, experiment_id: str) -> tuple[ArtifactManifest, ...]:
         """Attempt every prepared stream, preserving artifacts and reporting all failures."""
+        with self._reservation_lock:
+            return self._finalize_experiment_outputs(experiment_id)
+
+    def _finalize_experiment_outputs(self, experiment_id):
         context = self._active_experiment_runtime_context
         self._ended_experiment_ids.add(experiment_id)
+        configuration = self._experiment_configurations.get(experiment_id)
+        failures = []
+        if configuration is not None:
+            for adapter in self._experiment_adapters(configuration):
+                try:
+                    adapter.end_experiment(session_id=self._session_id, experiment_id=experiment_id)
+                except Exception as error:
+                    failures.append(f"{adapter.device_id}: {type(error).__name__}: {error}")
         if (self._active_experiment_runtime_context is not None
                 and self._active_experiment_runtime_context.experiment_id == experiment_id):
             self.clear_experiment_runtime_context()
         if self._active_experiment_id == experiment_id:
             self.clear_experiment_runtime_health_mapping()
         manifests = []
-        failures = []
-        for (owner_experiment_id, source_device_id, _product_id), storage_id in self._scientific_output_storage_ids.items():
+        streams = list(self._scientific_output_storage_ids.items())
+        if self._local_storage_manager is not None:
+            streams.extend(((m.experiment_id, m.source_component_id, "native"), m.storage_id)
+                for m in self._local_storage_manager.manifests if m.external_artifact_path is not None)
+            for output in self._prepared_scientific_outputs.get(experiment_id, ()):
+                product = next(p for d in self._device_declarations if d.device_id == output.source_device_id
+                               for p in d.scientific_products if p.data_product_id == output.data_product_id)
+                if product.storage_format == "native" and not any(
+                        manifest.experiment_id == experiment_id
+                        and manifest.source_component_id == output.source_device_id
+                        and manifest.details.get("data_product_id") == output.data_product_id
+                        for manifest in self._local_storage_manager.manifests):
+                    failures.append(f"{output.source_device_id}/{output.data_product_id}: native file identification is unconfirmed")
+        for (owner_experiment_id, source_device_id, _product_id), storage_id in streams:
             if owner_experiment_id != experiment_id:
                 continue
             try:
@@ -990,6 +1028,10 @@ class AcquisitionNode:
 
         self._active_experiment_runtime_context = None
         self._experiment_deadline = None
+        self._closed_loop_grants = ()
+        self._closed_loop_sequences.clear()
+        self._closed_loop_rewards.clear()
+        self._closed_loop_outbox.clear()
 
     @service_operation()
     def receive_active_synchronization_mapping(
@@ -1108,7 +1150,8 @@ class AcquisitionNode:
     @service_operation(new_work=True)
     def activate_experiment_runtime(self, context: ActiveExperimentRuntimeContext,
                                     health_mapping: Iterable[ExperimentRuntimeHealthMapping], *,
-                                    authorized_mapping: dict[str, Any] | None = None) -> dict[str, Any]:
+                                     authorized_mapping: dict[str, Any] | None = None,
+                                     closed_loop_grants=()) -> dict[str, Any]:
         """Atomically apply Controller context without resetting a repeated health scope."""
         with self._reservation_lock:
             mapping = tuple(health_mapping)
@@ -1129,7 +1172,8 @@ class AcquisitionNode:
                 raise RuntimeError("Experiment activation requires ready, running devices")
             if self._active_experiment_runtime_context is not None:
                 if (self._active_experiment_runtime_context != context
-                        or self._active_experiment_runtime_health_mapping != mapping):
+                        or self._active_experiment_runtime_health_mapping != mapping
+                        or self._closed_loop_grants != tuple(closed_loop_grants)):
                     raise ValueError("Conflicting active Experiment context")
                 return deepcopy(self._experiment_deadline)
             session_deadline = context.experiment_start_session_time_s + context.duration_s
@@ -1151,6 +1195,9 @@ class AcquisitionNode:
                 "local_deadline_s": local_deadline, "mapping": timing_mapping}
             self.activate_experiment_runtime_context(context)
             self.activate_experiment_runtime_health_mapping(context.experiment_id, mapping)
+            self._closed_loop_grants = deepcopy(tuple(closed_loop_grants))
+            for adapter in adapters:
+                adapter.begin_experiment(session_id=self._session_id, context=context)
             return deepcopy(self._experiment_deadline)
 
     @service_operation()
@@ -1345,6 +1392,17 @@ class AcquisitionNode:
         context = self._active_experiment_runtime_context
         failures = []
         count = 0
+        for item in result.native_artifacts:
+            try:
+                manifest = self.register_native_artifact(source_device_id=result.source_device_id, **item)
+                count += int(manifest.lifecycle_state == "finalized")
+            except Exception as error:
+                failures.append(error)
+        for decision in result.closed_loop_decisions:
+            try:
+                self.queue_closed_loop_decision(result.source_device_id, decision)
+            except Exception as error:
+                failures.append(error)
         for product_id, rows in result.scientific_products.items():
             try:
                 if context is None or not any(output.source_device_id == result.source_device_id
@@ -1377,6 +1435,174 @@ class AcquisitionNode:
                 except Exception as error:
                     failures.append(error)
         return count, tuple(failures)
+
+    @service_operation()
+    def register_native_artifact(self, *, source_device_id, data_product_id, path,
+                                 details, finalization_confirmed=False, experiment_id=None):
+        """Register a selected device's original, retaining unconfirmed native finality."""
+        with self._reservation_lock:
+            context = self._active_experiment_runtime_context
+            experiment_id = experiment_id or (context.experiment_id if context else None)
+            if self._local_storage_manager is None or experiment_id not in self._prepared_scientific_outputs:
+                raise RuntimeError("Native registration requires this Session's prepared Experiment and local storage")
+            if finalization_confirmed is not True and finalization_confirmed is not False:
+                raise ValueError("Explicit boolean native finalization confirmation is required")
+            outputs = self._prepared_scientific_outputs[experiment_id]
+            if not any(o.source_device_id == source_device_id and o.data_product_id == data_product_id for o in outputs):
+                raise ValueError("Native artifact product is not selected")
+            device = next(d for d in self._device_declarations if d.device_id == source_device_id)
+            product = next(p for p in device.scientific_products if p.data_product_id == data_product_id)
+            if product.storage_format != "native":
+                raise ValueError("Native registration requires a declared native product")
+            manifest = self._local_storage_manager.register_native_artifact(
+                experiment_id=experiment_id, source_component_id=source_device_id,
+                data_product_id=data_product_id, artifact_type=product.product_type,
+                path=path, schema=product.schema, details={**details,
+                    "experiment_configuration": self._experiment_configurations[experiment_id].to_dict()})
+            if finalization_confirmed is True:
+                manifest = self._local_storage_manager.confirm_native_finalization(
+                    manifest.storage_id, finalization_confirmed=True)
+            self._record_artifact_manifest(manifest)
+            return manifest
+
+    def closed_loop_time(self, local_time_s):
+        """Return mapped occurrence time and the accepted conservative quality envelope."""
+        if type(local_time_s) not in (int, float) or not isfinite(local_time_s):
+            raise ValueError("A finite native node-local occurrence time is required")
+        if not self._synchronization_readiness(local_time_s).ready:
+            raise RuntimeError("Closed-loop timing quality is unconfirmed")
+        if self._synchronization_manager is not None:
+            from time import get_clock_info
+            return (local_time_s - self._synchronization_manager.local_deadline_for_session_time(0),
+                    get_clock_info("monotonic").resolution)
+        quality = next(item["quality"] for item in reversed(self._synchronization_quality_history)
+                       if item["session_id"] == self._session_id and item["applied_local_time_s"] <= local_time_s)
+        mapping = quality["mapping"]
+        mapped = mapping["session_time_anchor_s"] + mapping["scale"] * (local_time_s - mapping["local_time_anchor_s"])
+        from .synchronization import project_clock_interval
+        from math import inf, nextafter
+        anchor = quality["measured_local_time_s"]
+        center = mapping["session_time_anchor_s"] + mapping["scale"] * (anchor - mapping["local_time_anchor_s"])
+        config = quality["configuration"]
+        lower, upper = project_clock_interval(local_time_s, anchor,
+            nextafter(center - quality["uncertainty_s"], -inf),
+            nextafter(center + quality["uncertainty_s"], inf),
+            config["initial_scale"] - config["clock_rate_error_bound"],
+            config["initial_scale"] + config["clock_rate_error_bound"])
+        return mapped, nextafter(max(abs(mapped - lower), abs(upper - mapped)), inf)
+
+    def _record_closed_loop(self, device_id, row):
+        from .device_manager import DeviceCollectionResult
+        context = self._active_experiment_runtime_context
+        if context is None:
+            return
+        products = {p.data_product_id: (row,) for d in self._device_declarations if d.device_id == device_id
+                    for p in d.scientific_products if p.product_type == "closed_loop_events"
+                    and any(o.source_device_id == device_id and o.data_product_id == p.data_product_id
+                            for o in self._prepared_scientific_outputs[context.experiment_id])}
+        if not products:
+            raise RuntimeError("Closed-loop scientific event recording must be selected")
+        _, failures = self._persist_product_collection(DeviceCollectionResult(device_id, products, ()),
+            self._prepared_scientific_outputs[context.experiment_id])
+        if failures:
+            raise failures[0]
+
+    @service_operation(new_work=True)
+    def queue_closed_loop_decision(self, source_device_id, decision):
+        """Record source occurrences before making a transient non-replayable delivery attempt."""
+        from .closed_loop import validate_closed_loop_message
+        with self._reservation_lock:
+            if not self.experiment_runtime_active or self.experiment_deadline_remaining_s <= 0:
+                raise RuntimeError("No valid Experiment execution scope")
+            context = self._active_experiment_runtime_context
+            source = next(a for a in self._experiment_adapters(self._experiment_configurations[context.experiment_id])
+                          if a.device_id == source_device_id)
+            if getattr(source, "role", None) != "cabmi":
+                raise ValueError("Only the authorized CaBMI device produces decisions")
+            local = decision["decision_local_time_s"]
+            try:
+                session_time, uncertainty = self.closed_loop_time(local)
+            except RuntimeError as error:
+                self._record_closed_loop(source_device_id, {**decision, "outcome": "timing_unconfirmed",
+                    "reason": str(error), "acquisition_node_local_time_s": local})
+                return
+            self._record_closed_loop(source_device_id, {**decision, "outcome": "decision",
+                "decision_session_time_s": session_time, "uncertainty_s": uncertainty,
+                "acquisition_node_local_time_s": local})
+            for grant in self._closed_loop_grants:
+                if (grant["source_node"], grant["source_device"]) != (self._node_id, source_device_id):
+                    continue
+                if grant["kind"] != decision["kind"]:
+                    continue
+                message = validate_closed_loop_message({**decision, **grant, "session_id": self._session_id,
+                    "experiment_id": context.experiment_id, "decision_session_time_s": session_time,
+                    "uncertainty_s": uncertainty})
+                if message["kind"] == "frequency":
+                    previous = next((m for m in self._closed_loop_outbox
+                                     if m["channel_id"] == message["channel_id"]), None)
+                    if previous is not None and previous["sequence"] >= message["sequence"]:
+                        continue
+                    self._closed_loop_outbox = [m for m in self._closed_loop_outbox
+                        if not (m["channel_id"] == message["channel_id"] and m["kind"] == "frequency")]
+                self._closed_loop_outbox.append(message)
+
+    @service_operation(new_work=True)
+    def execute_closed_loop(self, message, *, received_local_time_s=None):
+        """Fence actual physical initiation with the same node lock as Stop and expiry."""
+        from .closed_loop import validate_closed_loop_message
+        message = validate_closed_loop_message(message)
+        with self._reservation_lock:
+            context = self._active_experiment_runtime_context
+            if (not self.experiment_runtime_active or self.experiment_deadline_remaining_s <= 0
+                    or context.experiment_id in self._ended_experiment_ids
+                    or message["session_id"] != self._session_id or message["experiment_id"] != context.experiment_id):
+                return {"accepted": False, "reason": "Experiment authorization is absent or expired"}
+            grant = next((g for g in self._closed_loop_grants if all(message[k] == v for k, v in g.items())), None)
+            if grant is None or grant["target_node"] != self._node_id:
+                return {"accepted": False, "reason": "Source/channel authorization mismatch"}
+            received = monotonic() if received_local_time_s is None else received_local_time_s
+            adapter = next(a for a in self._experiment_adapters(self._experiment_configurations[context.experiment_id])
+                           if a.device_id == grant["target_device"])
+            row = {**message, "received_local_time_s": received, "acquisition_node_local_time_s": received}
+            try:
+                now, uncertainty = self.closed_loop_time(monotonic())
+            except RuntimeError as error:
+                self._record_closed_loop(adapter.device_id, {**row, "outcome": "rejected", "reason": str(error)})
+                return {"accepted": False, "reason": str(error)}
+            age = now - message["decision_session_time_s"]
+            envelope = uncertainty + message["uncertainty_s"]
+            budget = 0.020 if message["kind"] == "frequency" else 0.100
+            key = (message["channel_id"], message["kind"])
+            reason = None
+            if age + envelope > budget or age < -envelope:
+                reason = "Scientific decision is stale or its freshness is unconfirmed"
+            elif message["kind"] == "frequency" and message["sequence"] <= self._closed_loop_sequences.get(key, -1):
+                reason = "Obsolete frequency update"
+            elif message["kind"] == "reward" and (message["channel_id"], message["event_id"]) in self._closed_loop_rewards:
+                reason = "Duplicate reward event"
+            if reason:
+                self._record_closed_loop(adapter.device_id, {**row, "outcome": "rejected", "reason": reason})
+                return {"accepted": False, "reason": reason}
+            # Preserve identity before calling hardware: uncertainty must never authorize replay.
+            self._closed_loop_sequences[key] = message["sequence"]
+            if message["kind"] == "reward":
+                self._closed_loop_rewards.add((message["channel_id"], message["event_id"]))
+            self._record_closed_loop(adapter.device_id, {**row, "outcome": "requested"})
+            # Local persistence can block; check the deadline and freshness again at initiation.
+            now, uncertainty = self.closed_loop_time(monotonic())
+            if (self.experiment_deadline_remaining_s <= 0
+                    or now - message["decision_session_time_s"] + uncertainty + message["uncertainty_s"] > budget):
+                self._record_closed_loop(adapter.device_id, {**row, "outcome": "rejected_before_execution"})
+                return {"accepted": False, "reason": "Validity elapsed before physical initiation"}
+            try:
+                execution = adapter.execute_closed_loop(message)
+            except Exception:
+                self._record_closed_loop(adapter.device_id, {**row, "outcome": "execution_unconfirmed"})
+                raise
+            execution_local = execution.get("execution_local_time_s") if isinstance(execution, dict) else None
+            self._record_closed_loop(adapter.device_id, {**row, "outcome": "execution_report", "execution": execution,
+                **({"acquisition_node_local_time_s": execution_local} if execution_local is not None else {})})
+            return {"accepted": True, "execution": execution}
 
     def _failed_scientific_devices(self, experiment_id: str) -> set[str]:
         """Derive isolated devices from retained, Session-scoped confirmed failure evidence."""
@@ -1736,7 +1962,7 @@ class AcquisitionNode:
         timestamped_row = dict(row)
         remote = self._synchronization_source_id is not None
         if remote or "session_time_s" not in row:
-            local = row.get("acquisition_node_local_time_s", monotonic()) if remote else monotonic()
+            local = row.get("acquisition_node_local_time_s", monotonic())
             if type(local) not in (int, float) or not isfinite(local):
                 raise ValueError("Observation local time must be finite")
             if remote:
@@ -1749,7 +1975,9 @@ class AcquisitionNode:
                 if "session_time_s" in row and row["session_time_s"] != mapped:
                     raise ValueError("Observation Session Time conflicts with authorized mapping")
             else:
-                mapped = self._session_time(local)
+                mapped = (local - self._synchronization_manager.local_deadline_for_session_time(0)
+                          if self._synchronization_manager is not None
+                          and "acquisition_node_local_time_s" in row else self._session_time(local))
             timestamped_row.update(
                 session_time_s=mapped,
                 acquisition_node_local_time_s=local,

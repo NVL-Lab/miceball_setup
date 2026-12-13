@@ -1,5 +1,40 @@
 # Future GUI Design Notes
 
+## Decision 467 minimum CaBMI scope (developer implementation; independent verification pending)
+
+Existing inventory/Parameters controls expose the five supported adapter roles,
+their locally selected path/configuration values and scientific products. During
+a running accepted Session, Parameters includes explicit native-file registration
+and writer-finality confirmation under current Controller control. Existing Storage
+continues artifact inspection/collection with truthful native `copied_unverified`
+outcomes. The controlled browser developer test covers native identity submission
+and View Only; it does not establish real CaBMI execution or physical qualification.
+See [current interfaces](code_map.md#decision-467-developer-interfaces-and-verification).
+
+The December 13 accepted minimum uses existing Protocol, the single Parameters
+workspace, Session, Experiment and Storage: configure applicable devices/Experiment,
+show separate microscope and CaBMI identities, select locally accessible scientific
+inputs, request authorized Start/Stop, observe existing device/Experiment state and
+inspect/collect finalized scientific products. Microscope and CaBMI original/derived
+products are distinct; manual SlideBook control and external preparation/calibration
+are permitted. Do not represent a manual operation as framework Analysis execution.
+
+Connected Analysis, integrated Suite2p, ROI/baseline displays, GUI neuron selection/
+calibration, and live cursor/neuronal visualization remain deferred, not prerequisites.
+Controller and the existing node retain execution authority; GUI/backend calculations
+and round trips are outside the scientific closed loop. Preserve Decision 465's
+working configuration and immutable execution captures, and View Only restrictions.
+
+The accepted communication-loss warning and Administrator timeout X controls are
+deferred under [Q030](open_questions.md#decision-467-deferred-closed-loop-communication-loss-warning).
+No numerical X is accepted. Initial scientific execution retains sufficient expectation,
+receipt and interruption/restoration information; do not add an unconditional heartbeat,
+new monitoring system or automatic Experiment termination. Reuse existing warnings,
+condition resolution/history and acknowledgment when that future work is authorized.
+This status does not close Q026-Q030 or establish implemented GUI functionality.
+See [Decision 467](architecture_decisions.md#decision-467-minimum-distributed-cabmi-execution-preserves-independent-devices-bounded-closed-loop-communication-and-native-scientific-files)
+and the [proposed scope](code_map.md#minimum-distributed-cabmi-integration-decision-467-scope-review).
+
 ## December 10, 2026 bounded observation closure
 
 D461, including the accepted live passive observation clarification, is CLOSED
