@@ -1,5 +1,22 @@
 # Framework Milestones
 
+## December 14, 2026 - Decision 467 bounded framework software closure
+
+ICC accepted closure at `c376013c881952ec6b806e829211a86a546187f5` after independent
+correction validation and focused re-audit PASS, with timing attribution
+INCONCLUSIVE. Both original P2 findings are resolved; the original audit FAIL and
+all stage-specific verification counts remain in the
+[canonical evidence and limitations](validated_workflows.md#decision-467---bounded-framework-software-closure).
+This supersedes only the software verification-pending status in the December 13
+entry below; it does not qualify reliable timely distributed reward delivery,
+external CaBMI/SlideBook or physical audio/pump/lick integration, deployment ACLs,
+physical latency, concurrent hardware load or approximately 30-minute real operation.
+
+Q026-Q029 remain OPEN; Q030's communication-loss warning and Administrator timeout
+remain deferred without an accepted numerical default. No numbered milestone is
+added or closed. M015, Q022/Q024 and other active work retain their existing scope;
+prior G5, G2/Phase 16 closures and Decision 453 deferral are unchanged.
+
 ## December 13, 2026 - Minimum CaBMI developer implementation pending independent verification
 
 Decision 467 records the explicitly accepted bounded distributed scientific loop,

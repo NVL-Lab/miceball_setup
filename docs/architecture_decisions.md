@@ -16989,6 +16989,17 @@ existing scientific streams. See the [correction history and verification limits
 Accepted architecture is unchanged; correction validation, independent re-audit and
 closure remain pending. The prior ICC campaigns are retained, not newly executed.
 
+**December 14, 2026 bounded closure:** The framework software implementation at
+`c376013c881952ec6b806e829211a86a546187f5` is implemented, independently validated,
+independently re-audited and CLOSED within the authorized software scope. This
+supersedes the preceding pending statuses only within that boundary. The original
+audit FAIL is retained; both P2 findings and the recipient connection-history gap
+are resolved. The focused re-audit passed with timing attribution INCONCLUSIVE.
+Reliable timely distributed reward delivery, actual external application
+integration and physical qualification are explicitly excluded. Accepted contracts
+are unchanged; Q026-Q029 and Q030's deferred warning remain OPEN. See the
+[canonical verification history, closure scope and limitations](validated_workflows.md#decision-467---bounded-framework-software-closure).
+
 ### Scope and independent device identities
 
 The initial objective is distributed closed-loop Experiments with synchronized,

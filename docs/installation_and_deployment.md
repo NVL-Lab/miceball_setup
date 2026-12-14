@@ -1614,6 +1614,12 @@ confirmation or declare nonexistent isolation.
 
 ### Minimum CaBMI Framework Integration (Developer Implementation)
 
+**December 14, 2026 status:** Bounded framework software at `c376013` is CLOSED
+after independent validation and focused re-audit PASS, with timing attribution
+INCONCLUSIVE; this supersedes the earlier developer-only status, not deployment
+qualification. Reliable timely distributed reward delivery and external/physical
+integration remain unqualified. See the [canonical evidence and limitations](validated_workflows.md#decision-467---bounded-framework-software-closure).
+
 [Decision 467](architecture_decisions.md#decision-467-minimum-distributed-cabmi-execution-preserves-independent-devices-bounded-closed-loop-communication-and-native-scientific-files)
 accepts microscope and CaBMI as separate logical devices on one microscope-computer
 AcquisitionNode/LocalStorageManager, with speaker, pump and lickometer adapters on
@@ -1646,7 +1652,7 @@ file explicitly and confirm writer finality before claiming complete finalizatio
 The running Session's Parameters workspace supplies the Controller-mediated operation.
 Do not delete originals on the basis of an unverified native copy.
 
-Bounded audit corrections (independent verification pending) preserve the explicitly
+Independently validated and re-audited bounded corrections preserve the explicitly
 supplied external collaborator across mode changes; selecting external without one
 remains unready rather than retaining a simulator. Scientific sidecars/manifests
 now preserve `details.resolved_device_configuration` for the prepared Experiment,

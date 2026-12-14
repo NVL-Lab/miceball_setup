@@ -7329,6 +7329,141 @@ continuous indices, increasing timestamps and no synchronization-degraded frames
 No camera correction, recovery policy or acquisition redesign follows from this
 temporary-device evidence.
 
+## Decision 467 - Bounded framework software closure
+
+**December 14, 2026: CLOSED within the independently validated and audited
+framework software scope at `c376013c881952ec6b806e829211a86a546187f5`.** ICC accepted
+the focused re-audit PASS with timing attribution INCONCLUSIVE. This excludes
+reliable timely distributed reward delivery, external application integration and
+physical laboratory qualification. Accepted architecture and timing requirements
+are unchanged. See [Decision 467](architecture_decisions.md#decision-467-minimum-distributed-cabmi-execution-preserves-independent-devices-bounded-closed-loop-communication-and-native-scientific-files)
+and the [implemented interfaces](code_map.md#decision-467-developer-interfaces-and-verification).
+
+### Closed software scope
+
+The framework implements independent microscope/CaBMI identities, explicit
+external/simulated collaborator boundaries and Experiment-specific scientific
+execution; Controller-issued authorization for dedicated transient Core NATS
+frequency/reward communication; latest-valid-frequency and reward duplicate
+protection; conservative freshness enforcement and execution-time Stop/deadline
+fencing. Scientific recording can continue during interruption, with decision,
+frame and occurrence correlation. Native registration/finality, resolved scientific
+input/configuration provenance and existing artifact preservation/collection are
+included, along with bounded GUI configuration and native-file interfaces.
+
+Native copies remain `copied_unverified` where applicable and do not authorize
+verified-original deletion. Recipient SDK observations establish known
+recipient-to-broker connectivity, not source availability, peer reachability or
+end-to-end delivery. They add no silence inference, heartbeat or automatic
+termination. GUI browser verification used controlled WebSocket infrastructure,
+not independently validated connected CaBMI GUI operation.
+
+### Retained verification and correction history
+
+These are reported historical results, not checks rerun for documentation closure.
+Counts describe their respective stages and overlap; they must not be added into
+an aggregate independent coverage count.
+
+- **Original developer verification:** The integrated selection ran 55 tests:
+  52 PASS and three baseline Ingestor-readiness setup failures, no skips. The same
+  three failures were reproduced in an isolated baseline copy; they are not passing
+  regression evidence. After the original closed-loop corrections, all 11 CaBMI
+  integration methods passed again. The browser method passed with headless
+  Edge/Playwright and controlled WebSocket replies; adapter/manager/storage checks
+  passed 40/40. Two subsequent targeted methods passed, one extending an already
+  counted method: 12 distinct new framework methods had passing developer evidence,
+  not a new 12-method run. See the [retained developer record](code_map.md#decision-467-developer-interfaces-and-verification).
+- **Original ICC validation at `81a2a31d7f4810bf18ef76a505b89bf5aac3d8d7`:**
+  Distributed workflow 44/44 PASS; execution boundaries 21/21 PASS. The distributed
+  campaign used disposable authenticated NATS, separate AcquisitionNodes, five
+  logical devices, simulated collaborators and controlled SFTP collection. Fine
+  clock-resolution information was modeled. Its approximately 15.0123 ms simulated
+  reward decision-to-execution interval is not physical latency qualification or
+  evidence of consistently successful timely distributed delivery. These counts
+  retain their original scope, harness correction history and evidence limitations;
+  they do not revalidate the corrected revision. The execution-boundary campaign
+  exercised the actual configured 30-second deadline, explicit invocation of node
+  expiry finalization, uncertain reward non-replay and concurrent Stop serialization.
+- **Original independent audit at `81a2a31`: FAIL.** P2-1: selecting external mode
+  could retain a simulated collaborator and incorrectly report Ready. P2-2:
+  inherited scientific input and resolved configuration provenance were missing
+  from persisted scientific records. Recipient-only interruption/restoration
+  history was additionally not established. This failed audit remains historical
+  evidence, not retrospectively a PASS.
+- **Bounded corrections at `c376013`:** All five adapter roles select the requested
+  collaborator; unavailable external implementations remain unready and supplied
+  external collaborators survive supported transitions. Per-Experiment resolved
+  settings are retained in native and ordinary
+  `details.resolved_device_configuration`; late native identification/finality uses
+  the original Experiment's snapshot. Actual SDK recipient connection observations
+  enter existing scientific event streams. Accepted configuration semantics,
+  original scientific bytes and preservation guarantees are unchanged.
+- **Developer correction verification:** Regression-first reproduction covered
+  the mode/provenance defects and missing connection history. Initial correction
+  checks 3/3 PASS; the focused 16-method integration module returned 15 PASS, one
+  error, no skips. Targeted distributed diagnostics established a freshness
+  rejection, not timely execution; the shared connection-error confidentiality
+  check passed. Expanded correction follow-up 2/2 PASS. These checks overlap; the
+  three original baseline setup failures were not rerun or repaired.
+- **ICC correction validation at `c376013`: 70 assertions PASS, zero FAIL.**
+  Manual IPython execution used a separately authored script, developer fixture
+  reuse and substantial scenario overlap, without invoking developer test methods.
+  This is not 70 independently designed test scenarios. It covered all five roles,
+  transitions/cleanup, actual framework reconfiguration, inherited/overridden
+  inputs, successive Experiments, late native identification/finality, historical
+  provenance, durable collection handoffs, unchanged scientific bytes and actual
+  recipient SDK disconnect/reconnect. Disposable real NATS and simulated
+  scientific/hardware collaborators were used; deliberate interruption produced
+  an expected `UnexpectedEOF` diagnostic followed by reconnection.
+- **Focused re-audit at `c376013`: PASS for bounded corrections; timing attribution
+  INCONCLUSIVE.** Both P2 findings were resolved; recipient connection history was
+  resolved within the broker-connectivity scope. No new confirmed P0-P3 defect or
+  architectural conflict was found. This was a distinct read-only verification
+  stage in the existing Codex chat, not a fresh-agent audit. Source/diff inspection
+  and retained ICC runtime evidence support the dispositions; unsuccessful new
+  probes below add no passing delivery evidence.
+
+### Unresolved timing and re-audit execution limitations
+
+The unsuccessful corrected developer distributed check reported approximately
+74 ms source uncertainty, 46 ms delivery age and additional recipient uncertainty.
+The first two components already exceeded the accepted 100 ms reward limit; the
+framework correctly rejected the reward. This demonstrates conservative freshness
+enforcement, not successful timely distributed reward delivery.
+
+The correction diff does not change synchronization estimation, freshness limits
+or decision routing, but smaller elapsed-time effects from additional metadata
+work were not excluded. Actual-clock comparative probes stopped during setup:
+original revision at unconfirmed `start_runtime`, corrected revision at unconfirmed
+reservation cleanup. Neither reached decision delivery. Environmental variability
+versus correction-induced performance contribution therefore remains unresolved;
+there was no successful comparative latency measurement and no demonstrated
+absence of a performance regression.
+
+The first re-audit probe accidentally discovered imported developer test classes.
+Its original-revision run reported 9 PASS, 2 FAIL and 2 ERROR; the corrected run was
+interrupted. The restricted two-probe comparison subsequently failed during setup
+as described above. These executions are verification limitations, not additional
+independent coverage. Disposable source directories were removed, no NATS servers
+remained, and the repository was unchanged. No freshness limits, clock assumptions
+or timing requirements were changed to obtain a PASS.
+
+### Outstanding external and physical obligations
+
+Actual CaBMI application integration, SlideBook observations/native imaging, actual
+microscope frame timing and writer finality, physical speaker/pump-TTL/lickometer
+implementations and source-specific deployment ACL qualification remain open.
+Reliable timely distributed decision delivery and comparative timing attribution
+remain unqualified. Actual acoustic latency <=20 ms, reward-to-TTL latency <=100 ms,
+physical water delivery and lick detection, concurrent physical acquisition/storage
+load, approximately 30-minute real operation and complete scientifically usable
+real recordings have not been established.
+
+Q026-Q029 remain OPEN. Q030's accepted communication-loss warning and
+Administrator-configurable timeout remain deferred; no numerical default is
+accepted. No unrelated question, milestone, earlier bounded closure or external
+integration obligation is closed by this software disposition.
+
 ## CaBMI transport feasibility, not scientific requirements
 
 Earlier sequential four-byte request/reply benchmark: 1,000 measured exchanges per

@@ -1,11 +1,10 @@
 # Open Architectural Questions
 
-**December 13, 2026 accepted CaBMI scope:** Decision 467 records the explicitly
-accepted minimum scientific loop, independent microscope/CaBMI devices, timing and
-native-file preservation. Bounded framework implementation and developer checks
-are present; external integration, independent validation/audit and physical
-qualification remain pending;
-see the [scope review](code_map.md#minimum-distributed-cabmi-integration-decision-467-scope-review).
+**December 14, 2026 bounded CaBMI software closure:** Decision 467's framework
+software at `c376013` is CLOSED after independent validation and focused re-audit
+PASS, with timing attribution INCONCLUSIVE. Reliable timely distributed reward
+delivery, external CaBMI/SlideBook integration and physical qualification remain
+outstanding; see the [canonical scope, evidence and limitations](validated_workflows.md#decision-467---bounded-framework-software-closure).
 General Analysis, scientific visualization and full warning integration remain
 deferred. No question or milestone is closed and no new question record is needed;
 the 30-record/19-active inventory below is unchanged.
@@ -832,8 +831,10 @@ Administrator GUI controls are not prerequisites for initial CaBMI execution.
 The bounded audit correction now records known recipient SDK connection changes
 in existing scientific streams, alongside channel expectations and receipt/execution
 records. This establishes only observed broker-connection state, not peer
-reachability or a failure inferred from reward absence. Developer verification
-is present; focused independent validation and re-audit remain pending.
+reachability or a failure inferred from reward absence. Independent correction
+validation and focused re-audit now support bounded software closure, not the
+deferred warning or broader Q030 scope; see the
+[canonical verification record](validated_workflows.md#decision-467---bounded-framework-software-closure).
 This is deferred accepted work under Q030, not a new unresolved architecture
 question or a closure of the broader GUI scope. See
 [Decision 467](architecture_decisions.md#decision-467-minimum-distributed-cabmi-execution-preserves-independent-devices-bounded-closed-loop-communication-and-native-scientific-files).

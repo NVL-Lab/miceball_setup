@@ -2,9 +2,11 @@
 
 ## Minimum distributed CaBMI integration (Decision 467 scope review)
 
-**December 13, 2026: bounded developer implementation and software verification;
-independent validation/audit and physical qualification pending.** The original
-scope assessment below is retained as planning history; current interfaces and
+**December 14, 2026: bounded framework software CLOSED at `c376013` after independent
+validation and focused re-audit PASS; timing attribution INCONCLUSIVE.** Reliable
+timely distributed reward delivery, external integration and physical qualification
+are excluded. See the [canonical closure evidence and limitations](validated_workflows.md#decision-467---bounded-framework-software-closure).
+The original scope assessment below is retained as planning history; current interfaces and
 external integration limitations follow here.
 
 ### Decision 467 developer interfaces and verification
@@ -15,8 +17,12 @@ The original independent audit at `81a2a31d7f4810bf18ef76a505b89bf5aac3d8d7`
 returned FAIL with two P2 findings: simulated collaborators survived selection of
 external mode, and inherited scientific input/configuration was missing from
 native provenance. Those findings and the reported ICC campaigns (A: 44/44 and
-B: 21/21) retain their original scope; these corrections do not constitute
-independent validation, re-audit or closure.
+B: 21/21) retain their original scope. The developer correction record below does
+not itself constitute independent verification. Subsequent ICC correction
+validation (70 assertions PASS with fixture reuse and overlapping scenarios) and
+focused re-audit PASS support the bounded closure linked above; the original FAIL
+is not rewritten. Timely distributed delivery and its performance attribution
+remain unqualified.
 
 - Adapter `initialize` now selects the requested mode after checking lifecycle state; external selection uses only the explicitly supplied external collaborator and otherwise remains unready, while normal shutdown closes the currently selected collaborator.
 - AcquisitionNode captures the existing resolver's per-device parameters once for each prepared Experiment in private execution metadata, not another editable configuration owner; accepted `ExperimentConfiguration` still means the submitted values/overrides.
@@ -150,9 +156,12 @@ Two subsequent targeted methods also passed: concrete native filesystem protecti
 and reward refusal on a fresh node with no runtime context (the latter extends an
 already counted method). Thus 12 distinct new framework methods have passing
 developer evidence, not a single new 12-method full run or independent validation.
-Independent validation/audit, actual CaBMI/SlideBook integration, source-specific
-deployment ACL qualification, physical output latency and 30-minute operation remain
-outstanding. Q026-Q030 and earlier closure boundaries are unchanged.
+The preceding developer results retain their original scope; subsequent independent
+validation and focused re-audit close only the bounded framework software scope
+described in the canonical record above. Actual CaBMI/SlideBook integration,
+source-specific deployment ACL qualification, reliable timely distributed delivery,
+comparative timing attribution, physical output latency and 30-minute operation
+remain outstanding. Q026-Q030 and earlier closure boundaries are unchanged.
 
 Run the new framework examples with `python -B -m unittest tests.test_cabmi_integration -q`
 and the browser example with `python -B -m unittest gui.tests.test_cabmi_parameters -q`
